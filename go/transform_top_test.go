@@ -126,6 +126,52 @@ func TestTopSecurityExchangeBesideScheme(t *testing.T) {
 	}
 }
 
+// The scopes keep their declared order only through Parse.
+func clientCredentialsInfo(t *testing.T, tokenURL string, scopes string) map[string]any {
+	t.Helper()
+	def, err := Parse("OpenAPI", `{"openapi":"3.0.3","info":{"title":"T","version":"1"},
+		"servers":[{"url":"https://api.example.com/v1"}],
+		"security":[{"oauth":[]}],
+		"paths":{"/auth/token":{"post":{"security":[],"responses":{"200":{"content":{
+			"application/json":{"schema":{"type":"object",
+				"properties":{"access_token":{"type":"string"}}}}}}}}}},
+		"components":{"securitySchemes":{"oauth":{"type":"oauth2","flows":{
+			"authorizationCode":{"authorizationUrl":"https://api.example.com/authorize",
+				"tokenUrl":"https://api.example.com/code-token","scopes":{"admin":"Administer"}},
+			"clientCredentials":{"tokenUrl":"`+tokenURL+`"`+scopes+`}}}}}}`,
+		map[string]string{"file": "oauth.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return topWith(t, def, ApiDefOptions{})
+}
+
+func TestTopSecurityDeclaredFlowOutranksTokenEndpoint(t *testing.T) {
+	info := clientCredentialsInfo(t, "https://api.example.com/v1/oauth/token",
+		`,"scopes":{"write":"Write items","read":"Read items"}`)
+	want := map[string]any{
+		"scheme": "oauth", "type": "oauth2", "in": "header", "name": "Authorization", "prefix": "Bearer",
+		"exchange": map[string]any{
+			"active": true, "grant": "client_credentials", "method": "POST", "response": "access_token",
+			"scope": "write read", "path": "oauth/token",
+		},
+	}
+	if !reflect.DeepEqual(info["security"], want) {
+		t.Errorf("security = %v, want %v", info["security"], want)
+	}
+}
+
+func TestTopSecurityTokenURLOutsideServerKeptWhole(t *testing.T) {
+	security, _ := clientCredentialsInfo(t, "https://auth.example.com/oauth/token", "")["security"].(map[string]any)
+	want := map[string]any{
+		"active": true, "grant": "client_credentials", "method": "POST", "response": "access_token",
+		"url": "https://auth.example.com/oauth/token",
+	}
+	if !reflect.DeepEqual(security["exchange"], want) {
+		t.Errorf("exchange = %v, want %v", security["exchange"], want)
+	}
+}
+
 func TestTopSecurityParseKeepsDeclaredOrder(t *testing.T) {
 	def, err := Parse("OpenAPI", `{"openapi":"3.0.0","info":{"title":"t","version":"1"},
 		"paths":{"/x":{"get":{"responses":{"200":{"description":"ok"}}}}},

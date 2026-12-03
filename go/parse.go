@@ -45,12 +45,17 @@ func Parse(kind string, source string, meta map[string]string) (map[string]any, 
 // its security schemes, which its plain maps lose.
 const schemeOrderKey = "x-apidef-scheme-order"
 
+// scopeOrderKey annotates it, per scheme, with the declared order of the
+// scopes of its client-credentials flow.
+const scopeOrderKey = "x-apidef-scope-order"
+
 func parseOpenAPI(source string, meta map[string]string) (map[string]any, error) {
 	var parsed map[string]any
 
 	// Use tabnas/yaml to parse (handles both JSON and YAML)
 	result, err := yaml.Parse(source)
 	schemeOrder := declaredSchemeOrder(result)
+	scopeOrder := declaredScopeOrder(result)
 	annotateExamplesOrder(result, "")
 	// tabnas/yaml returns insertion-ordered *tabnas.OrderedMap nodes;
 	// apidef works on plain maps, so flatten them back.
@@ -91,6 +96,10 @@ func parseOpenAPI(source string, meta map[string]string) (map[string]any, error)
 	delete(parsed, schemeOrderKey)
 	if 0 < len(schemeOrder) {
 		parsed[schemeOrderKey] = schemeOrder
+	}
+	delete(parsed, scopeOrderKey)
+	if 0 < len(scopeOrder) {
+		parsed[scopeOrderKey] = scopeOrder
 	}
 
 	if paths, ok := parsed["paths"].(map[string]any); ok {
@@ -234,6 +243,40 @@ func dropIgnoredHeaders(parsed map[string]any) {
 // declaredSchemeOrder reads the scheme names from the ordered parse, in the
 // order the TypeScript's Object.keys gives them.
 func declaredSchemeOrder(root any) []string {
+	if schemes := orderedSchemes(root); schemes != nil {
+		return jsKeyOrder(schemes.Keys)
+	}
+	return nil
+}
+
+// declaredScopeOrder reads the scope names of each scheme's client-credentials
+// flow from the ordered parse, as declaredSchemeOrder reads the schemes. A
+// scheme given by reference has none.
+func declaredScopeOrder(root any) map[string][]string {
+	schemes := orderedSchemes(root)
+	if schemes == nil {
+		return nil
+	}
+	out := map[string][]string{}
+	for _, name := range schemes.Keys {
+		flow, _ := schemes.Vals[name].(*tabnas.OrderedMap)
+		if flow == nil {
+			continue
+		}
+		if flows, ok := flow.Vals["flows"].(*tabnas.OrderedMap); ok {
+			flow, _ = flows.Vals["clientCredentials"].(*tabnas.OrderedMap)
+		}
+		if flow == nil {
+			continue
+		}
+		if scopes, ok := flow.Vals["scopes"].(*tabnas.OrderedMap); ok {
+			out[name] = jsKeyOrder(scopes.Keys)
+		}
+	}
+	return out
+}
+
+func orderedSchemes(root any) *tabnas.OrderedMap {
 	doc, _ := root.(*tabnas.OrderedMap)
 	if doc == nil {
 		return nil
@@ -245,10 +288,8 @@ func declaredSchemeOrder(root any) []string {
 	if schemes == nil {
 		schemes = doc.Vals["securityDefinitions"]
 	}
-	if ordered, ok := schemes.(*tabnas.OrderedMap); ok {
-		return jsKeyOrder(ordered.Keys)
-	}
-	return nil
+	ordered, _ := schemes.(*tabnas.OrderedMap)
+	return ordered
 }
 
 // jsKeyOrder puts array index keys first, ascending, as JavaScript orders
