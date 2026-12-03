@@ -31,6 +31,21 @@ var generateFiles = []string{
 	"flow/" + generatePrefix + "flow-index.aontu",
 }
 
+const generateOAuthDef = "oauth.yaml"
+
+const generateOAuthSchemes = `  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes:
+            planets:write: Change planets
+            planets:read: Read planets
+security:
+  - oauth: []
+`
+
 func stageGenerate(t *testing.T) string {
 	t.Helper()
 	return stageGenerateGuide(t, "guide: {}")
@@ -382,6 +397,38 @@ func TestGenerateParseFailureWritesWarnings(t *testing.T) {
 	}
 	if text, _ := readWarnings(t, folder); !strings.Contains(text, "!! BUILD FAILED !!") {
 		t.Errorf("warnings: %q", text)
+	}
+}
+
+func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
+	folder := stageGenerate(t)
+	defdir := filepath.Join(filepath.Dir(folder), "def")
+	src, err := os.ReadFile(filepath.Join(defdir, generateDef))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(defdir, generateOAuthDef),
+		append(src, generateOAuthSchemes...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	inProject(t, folder)
+
+	res, err := generateDefAt(folder, generateOAuthDef)
+
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v res=%+v", err, res)
+	}
+	want := strings.Join([]string{
+		"        exchange: {",
+		"          grant: \"client_credentials\"",
+		"          method: \"POST\"",
+		"          path: \"oauth/token\"",
+		"          response: \"access_token\"",
+		"          scope: \"planets:write planets:read\"",
+		"        }",
+	}, "\n")
+	if info := readGenerated(t, folder, "api/"+generatePrefix+"api-info.aontu"); !strings.Contains(info, want) {
+		t.Errorf("api-info.aontu:\n%s", info)
 	}
 }
 

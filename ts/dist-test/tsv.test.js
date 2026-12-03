@@ -1304,6 +1304,32 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-token-target', () => {
+    const rows = loadTsv('token-target');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.deepStrictEqual((0, top_2.tokenTarget)(JSON.parse(row.token), JSON.parse(row.server)), JSON.parse(row.expected));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-client-credentials', () => {
+    const rows = loadTsv('client-credentials');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const warnings = [];
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({
+                apimodel,
+                def: await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }),
+                warn: (warning) => warnings.push(warning),
+            });
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange));
+            node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-ignored-headers', () => {
     const rows = loadTsv('ignored-headers');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

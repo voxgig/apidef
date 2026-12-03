@@ -54,17 +54,9 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 
 	normalizeServers(ctx, kit)
 	ensureServer(ctx, kit)
-	warnIgnoredHeaders(ctx, def)
-	warnDuplicateParams(ctx, def)
 
 	infoMap, _ := kit["info"].(map[string]any)
-	if summary, ok := resolveSummary(def); ok {
-		infoMap["summary"] = summary
-	}
 	infoServers, _ := infoMap["servers"].([]any)
-	if website, ok := resolveWebsite(def, infoServers); ok {
-		infoMap["website"] = website
-	}
 	if true == def["graphql"] {
 		// A GraphQL schema declares no HTTP auth, so only the auth option sets it.
 		if auth := ctx.Opts.Auth; auth != nil {
@@ -83,10 +75,28 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	} else if !specDeclaresAuth(def) {
 		infoMap["auth"] = false
 	} else if security := resolveSecurity(def); security != nil {
-		if exchange := findAuthExchange(def); exchange != nil {
+		var server any
+		if 0 < len(infoServers) {
+			server = infoServers[0]
+		}
+		exchange := declaredExchange(ctx, def, security["scheme"].(string), server)
+		if exchange == nil {
+			exchange = findAuthExchange(def)
+		}
+		if exchange != nil {
 			security["exchange"] = exchange
 		}
 		infoMap["security"] = security
+	}
+
+	warnIgnoredHeaders(ctx, def)
+	warnDuplicateParams(ctx, def)
+
+	if summary, ok := resolveSummary(def); ok {
+		infoMap["summary"] = summary
+	}
+	if website, ok := resolveWebsite(def, infoServers); ok {
+		infoMap["website"] = website
 	}
 
 	return &TransformResult{OK: true, Msg: "top"}, nil
@@ -451,6 +461,233 @@ func findAuthExchange(def map[string]any) map[string]any {
 	}
 
 	return nil
+}
+
+// declaredExchange mirrors ts/src/transform/top.ts.
+func declaredExchange(ctx *ApiDefContext, def map[string]any, schemeName string, server any) map[string]any {
+	flow := clientCredentialsFlow(securitySchemes(def)[schemeName])
+	if flow == nil {
+		return nil
+	}
+
+	tokenURL, _ := flow["tokenUrl"].(string)
+	tokenURL = jsTrim(tokenURL)
+	target := tokenTarget(tokenURL, server)
+	if target == nil {
+		if ctx.Warn != nil {
+			reason := "with no token URL"
+			if "" != tokenURL {
+				reason = "whose token URL `" + tokenURL + "` resolves to neither a path under the server URL `" +
+					serverURL(server) + "` nor an absolute http(s) URL, with every variable filled"
+			}
+			ctx.Warn.Warn(map[string]any{
+				"note": "oauth2 scheme `" + schemeName + "` declares a client-credentials flow " + reason +
+					": no exchange is taken from it",
+			})
+		}
+		return nil
+	}
+
+	out := map[string]any{
+		"grant":    "client_credentials",
+		"method":   "POST",
+		"response": "access_token",
+	}
+	if scope := strings.Join(scopeNames(def, schemeName, flow["scopes"]), " "); "" != scope {
+		out["scope"] = scope
+	}
+	maps.Copy(out, target)
+	return out
+}
+
+// clientCredentialsFlow mirrors ts/src/transform/top.ts.
+func clientCredentialsFlow(scheme any) map[string]any {
+	declared, _ := scheme.(map[string]any)
+	if kind, ok := declared["type"].(string); !ok || "oauth2" != strings.ToLower(kind) {
+		return nil
+	}
+	if flows, ok := declared["flows"].(map[string]any); ok {
+		flow, _ := flows["clientCredentials"].(map[string]any)
+		return flow
+	}
+	if "application" == declared["flow"] {
+		return declared
+	}
+	return nil
+}
+
+// scopeNames is the TypeScript's Object.keys(scopes), in the order Parse
+// recorded; a definition built some other way has none to keep.
+func scopeNames(def map[string]any, schemeName string, scopes any) []string {
+	declared, _ := scopes.(map[string]any)
+	recorded, _ := def[scopeOrderKey].(map[string][]string)
+	order := recorded[schemeName]
+	if order == nil {
+		order = jsKeyOrder(sortedKeys(declared))
+	}
+	names := []string{}
+	for _, name := range order {
+		if _, ok := declared[name]; ok && "" != name && "$ref" != name && "x-ref" != name {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+func serverURL(server any) string {
+	declared, _ := server.(map[string]any)
+	url, _ := declared["url"].(string)
+	return url
+}
+
+var (
+	urlAuthorityRE   = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?//[^/?#]*`)
+	uriSchemeRE      = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
+	httpAuthorityRE  = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]?://[^/?#]`)
+	serverVariableRE = regexp.MustCompile(`\{([^{}]+)\}`)
+)
+
+// tokenTarget mirrors ts/src/transform/top.ts.
+func tokenTarget(tokenURL string, server any) map[string]any {
+	declared, _ := server.(map[string]any)
+	ref := withDefaults(jsTrim(tokenURL), declared["variables"])
+	if "" == ref {
+		return nil
+	}
+	base := withDefaults(jsTrim(serverURL(server)), declared["variables"])
+	target := resolveReference(base, ref)
+	if path, ok := pathUnder(target, base); ok {
+		if strings.ContainsAny(path, "{}") {
+			return nil
+		}
+		return map[string]any{"path": path}
+	}
+	if !httpAuthorityRE.MatchString(target) || strings.ContainsAny(target, "{}") {
+		return nil
+	}
+	colon := strings.Index(target, ":")
+	return map[string]any{"url": asciiLower(target[:colon]) + target[colon:]}
+}
+
+func withDefaults(url string, variables any) string {
+	declared, _ := variables.(map[string]any)
+	return serverVariableRE.ReplaceAllStringFunc(url, func(whole string) string {
+		variable, _ := declared[whole[1:len(whole)-1]].(map[string]any)
+		if value, ok := variable["default"].(string); ok && "" != value {
+			return value
+		}
+		return whole
+	})
+}
+
+type urlParts struct {
+	origin, path, suffix string
+}
+
+// splitURL mirrors ts/src/transform/top.ts.
+func splitURL(url string) urlParts {
+	origin := urlAuthorityRE.FindString(url)
+	if "" == origin {
+		if lead := leadingVariableRE.FindStringSubmatch(url); lead != nil {
+			origin = "{" + lead[1] + "}"
+		}
+	}
+	rest := url[len(origin):]
+	if at := strings.IndexAny(rest, "?#"); 0 <= at {
+		return urlParts{origin, rest[:at], rest[at:]}
+	}
+	return urlParts{origin, rest, ""}
+}
+
+// resolveReference mirrors ts/src/transform/top.ts.
+func resolveReference(base string, ref string) string {
+	r := splitURL(ref)
+	if "" == r.origin && uriSchemeRE.MatchString(ref) {
+		return ref
+	}
+	b := splitURL(base)
+	origin, path := r.origin, r.path
+	if strings.HasPrefix(origin, "//") {
+		scheme := uriSchemeRE.FindString(b.origin)
+		if "" == scheme {
+			scheme = "https:"
+		}
+		origin = scheme + origin
+	} else if "" == origin {
+		origin = b.origin
+		if "" == r.path {
+			path = b.path
+		} else if !strings.HasPrefix(r.path, "/") {
+			if "" != b.origin && "" == b.path {
+				path = "/" + r.path
+			} else {
+				path = b.path[:strings.LastIndex(b.path, "/")+1] + r.path
+			}
+		}
+	}
+	return origin + removeDotSegments(path) + r.suffix
+}
+
+// removeDotSegments mirrors ts/src/transform/top.ts.
+func removeDotSegments(path string) string {
+	input, output := path, ""
+	dropLast := func() string {
+		return output[:max(0, strings.LastIndex(output, "/"))]
+	}
+	for "" != input {
+		switch {
+		case strings.HasPrefix(input, "../"):
+			input = input[3:]
+		case strings.HasPrefix(input, "./") || strings.HasPrefix(input, "/./"):
+			input = input[2:]
+		case "/." == input:
+			input = "/"
+		case strings.HasPrefix(input, "/../"):
+			input = input[3:]
+			output = dropLast()
+		case "/.." == input:
+			input = "/"
+			output = dropLast()
+		case "." == input || ".." == input:
+			input = ""
+		default:
+			end := len(input)
+			if next := strings.Index(input[1:], "/"); 0 <= next {
+				end = next + 1
+			}
+			output += input[:end]
+			input = input[end:]
+		}
+	}
+	return output
+}
+
+// pathUnder mirrors ts/src/transform/top.ts.
+func pathUnder(target string, base string) (string, bool) {
+	b := splitURL(base)
+	t := splitURL(target)
+	if "" != b.suffix || asciiLower(b.origin) != asciiLower(t.origin) {
+		return "", false
+	}
+	prefix := strings.TrimRight(b.path, "/") + "/"
+	if !strings.HasPrefix(t.path, prefix) {
+		return "", false
+	}
+	path := strings.TrimLeft(t.path[len(prefix):], "/")
+	if "" == path {
+		return "", false
+	}
+	return path + t.suffix, true
+}
+
+func asciiLower(text string) string {
+	out := []byte(text)
+	for i, c := range out {
+		if 'A' <= c && c <= 'Z' {
+			out[i] = c + 'a' - 'A'
+		}
+	}
+	return string(out)
 }
 
 // ensureServer mirrors ts/src/transform/top.ts: a definition that names no
