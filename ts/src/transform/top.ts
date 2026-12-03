@@ -586,8 +586,10 @@ function clientCredentialsFlow(scheme: any): any {
 }
 
 
+// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
 function scopeNames(scopes: any): string[] {
-  return isObject(scopes) ? Object.keys(scopes).filter((name) => '' !== name) : []
+  return isObject(scopes) ? Object.keys(scopes).filter((name) =>
+    '' !== name && '$ref' !== name && 'x-ref' !== name) : []
 }
 
 

@@ -488,8 +488,9 @@ function clientCredentialsFlow(scheme) {
     }
     return 'application' === scheme.flow ? scheme : null;
 }
+// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
 function scopeNames(scopes) {
-    return isObject(scopes) ? Object.keys(scopes).filter((name) => '' !== name) : [];
+    return isObject(scopes) ? Object.keys(scopes).filter((name) => '' !== name && '$ref' !== name && 'x-ref' !== name) : [];
 }
 function serverUrl(server) {
     return isObject(server) && 'string' === typeof server.url ? server.url : '';

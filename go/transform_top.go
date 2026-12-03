@@ -528,7 +528,7 @@ func scopeNames(def map[string]any, schemeName string, scopes any) []string {
 	}
 	names := []string{}
 	for _, name := range order {
-		if _, ok := declared[name]; ok && "" != name {
+		if _, ok := declared[name]; ok && "" != name && "$ref" != name && "x-ref" != name {
 			names = append(names, name)
 		}
 	}
