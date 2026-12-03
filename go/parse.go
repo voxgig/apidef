@@ -259,12 +259,15 @@ func declaredScopeOrder(root any) map[string][]string {
 	}
 	out := map[string][]string{}
 	for _, name := range schemes.Keys {
-		flow, _ := schemes.Vals[name].(*tabnas.OrderedMap)
-		if flow == nil {
+		scheme, _ := schemes.Vals[name].(*tabnas.OrderedMap)
+		if scheme == nil {
 			continue
 		}
-		if flows, ok := flow.Vals["flows"].(*tabnas.OrderedMap); ok {
+		flow := scheme
+		if flows, ok := scheme.Vals["flows"].(*tabnas.OrderedMap); ok {
 			flow, _ = flows.Vals["clientCredentials"].(*tabnas.OrderedMap)
+		} else if "application" != scheme.Vals["flow"] {
+			continue
 		}
 		if flow == nil {
 			continue

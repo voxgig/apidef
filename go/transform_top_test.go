@@ -146,6 +146,32 @@ func clientCredentialsInfo(t *testing.T, tokenURL string, scopes string) map[str
 	return topWith(t, def, ApiDefOptions{})
 }
 
+func TestParseRecordsScopeOrderOfClientCredentialsFlowsOnly(t *testing.T) {
+	for _, c := range []struct{ name, src string }{
+		{"swagger", `{"swagger":"2.0","info":{"title":"T","version":"1"},"paths":{},
+			"securityDefinitions":{
+				"implicit":{"type":"oauth2","flow":"implicit","authorizationUrl":"https://a.example/auth",
+					"scopes":{"b":"B","a":"A"}},
+				"app":{"type":"oauth2","flow":"application","tokenUrl":"https://a.example/token",
+					"scopes":{"d":"D","c":"C"}}}}`},
+		{"openapi", `{"openapi":"3.0.3","info":{"title":"T","version":"1"},"paths":{},
+			"components":{"securitySchemes":{"app":{"type":"oauth2","flows":{
+				"authorizationCode":{"authorizationUrl":"https://a.example/auth",
+					"tokenUrl":"https://a.example/code","scopes":{"b":"B","a":"A"}},
+				"clientCredentials":{"tokenUrl":"https://a.example/token",
+					"scopes":{"d":"D","c":"C"}}}}}}}`},
+	} {
+		def, err := Parse("OpenAPI", c.src, map[string]string{"file": c.name + ".json"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := map[string][]string{"app": {"d", "c"}}
+		if !reflect.DeepEqual(def[scopeOrderKey], want) {
+			t.Errorf("%s: %s = %v, want %v", c.name, scopeOrderKey, def[scopeOrderKey], want)
+		}
+	}
+}
+
 func TestTopSecurityDeclaredFlowOutranksTokenEndpoint(t *testing.T) {
 	info := clientCredentialsInfo(t, "https://api.example.com/v1/oauth/token",
 		`,"scopes":{"write":"Write items","read":"Read items"}`)
