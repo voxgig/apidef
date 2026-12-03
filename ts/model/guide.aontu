@@ -102,5 +102,33 @@ guide: entity: &: {
 }
 
 
+# Security schemes the definition does not declare, by name. Each hmac default is PayConex's.
+guide: security: &: {
+  type: 'hmac' | 'http' | 'apiKey' | 'oauth2' | 'openIdConnect'
+  primary?: boolean
+
+  hmac?: {
+    header: *'authorization' | string
+    value: *'Hmac id="{id}", nonce="{nonce}", timestamp="{timestamp}", response="{signature}"' | string
+    sign: *'{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}' | string
+    digest: *'sha256' | 'sha512'
+    key: *'utf8' | 'hex' | 'base64'
+    output: *'hex' | 'base64' | 'base64url'
+    body: { digest: *'sha256' | 'sha512', output: *'hex' | 'base64' | 'base64url' }
+    nonce: { bytes: *32 | number, output: *'hex' | 'base64' | 'base64url' }
+    time: *'unix' | 'unixms' | 'iso'
+    path: *'path' | 'path+query'
+  }
+}
+
+
+# Servers by name: a url the definition declares names its server, and any other adds one.
+guide: server: &: {
+  url?: string
+  description?: string
+  scheme?: string
+}
+
+
 
 
