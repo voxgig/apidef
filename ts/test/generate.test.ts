@@ -289,7 +289,6 @@ describe('generate', () => {
     const info = read(folder, 'api/' + PREFIX + 'api-info.aontu')
     assert.ok(info.includes([
       '        exchange: {',
-      '          active: true',
       '          grant: "client_credentials"',
       '          method: "POST"',
       '          path: "oauth/token"',

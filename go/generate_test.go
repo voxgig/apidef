@@ -420,7 +420,6 @@ func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
 	}
 	want := strings.Join([]string{
 		"        exchange: {",
-		"          active: true",
 		"          grant: \"client_credentials\"",
 		"          method: \"POST\"",
 		"          path: \"oauth/token\"",

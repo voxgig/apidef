@@ -258,7 +258,6 @@ function meta(folder) {
         const info = read(folder, 'api/' + PREFIX + 'api-info.aontu');
         node_assert_1.default.ok(info.includes([
             '        exchange: {',
-            '          active: true',
             '          grant: "client_credentials"',
             '          method: "POST"',
             '          path: "oauth/token"',

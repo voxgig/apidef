@@ -78,7 +78,6 @@ spec, given such a flow with `tokenUrl: /oauth/token`, writes:
 
 ```jsonic
 exchange: {
-  active: true
   grant: "client_credentials"
   method: "POST"
   path: "oauth/token"
@@ -88,9 +87,9 @@ exchange: {
 ```
 
 `scope` joins the flow's scope names with spaces, in the order the spec
-declares them, and is absent when it declares none. `active` is `true`
-because the spec declares the grant; a caller that does not want the
-exchange sets `exchange.active` to `false`.
+declares them, and is absent when it declares none. The exchange carries no
+`active`, because whether a client runs it is the project's choice rather
+than the spec's: the project switches it on in its own model.
 
 The token URL is resolved against the first server URL as RFC 3986
 resolves a reference, so a server URL without a trailing slash drops its
@@ -116,7 +115,7 @@ credential for an access token: a `POST` that clears the spec's `security`
 and answers with a token field, in a spec whose own `security` requires a
 credential. It is written as `{ path, method, response, request }`, with
 `request` only when the operation takes a credential field apidef looks
-for, and without `active`. Each case is a row in `test/auth-exchange.tsv`.
+for. Each case is a row in `test/auth-exchange.tsv`.
 
 ## `ModelEntity`
 

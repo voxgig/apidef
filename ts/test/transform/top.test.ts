@@ -243,7 +243,7 @@ describe('transform-top security', () => {
     assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security, {
       scheme: 'oauth', type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
       exchange: {
-        active: true, grant: 'client_credentials', method: 'POST', response: 'access_token',
+        grant: 'client_credentials', method: 'POST', response: 'access_token',
         scope: 'write read', path: 'oauth/token',
       },
     })
@@ -253,7 +253,7 @@ describe('transform-top security', () => {
     const ctx = makeCtx(clientCredentials('https://auth.example.com/oauth/token'))
     await topTransform(ctx)
     assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security.exchange, {
-      active: true, grant: 'client_credentials', method: 'POST', response: 'access_token',
+      grant: 'client_credentials', method: 'POST', response: 'access_token',
       url: 'https://auth.example.com/oauth/token',
     })
   })

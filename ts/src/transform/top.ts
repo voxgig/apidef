@@ -563,7 +563,6 @@ function declaredExchange(
 
   const scope = scopeNames(flow.scopes).join(' ')
   return {
-    active: true,
     grant: 'client_credentials',
     method: 'POST',
     response: 'access_token',

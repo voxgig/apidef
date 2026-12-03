@@ -489,7 +489,6 @@ func declaredExchange(ctx *ApiDefContext, def map[string]any, schemeName string,
 	}
 
 	out := map[string]any{
-		"active":   true,
 		"grant":    "client_credentials",
 		"method":   "POST",
 		"response": "access_token",

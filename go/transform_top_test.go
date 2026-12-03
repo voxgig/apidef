@@ -178,7 +178,7 @@ func TestTopSecurityDeclaredFlowOutranksTokenEndpoint(t *testing.T) {
 	want := map[string]any{
 		"scheme": "oauth", "type": "oauth2", "in": "header", "name": "Authorization", "prefix": "Bearer",
 		"exchange": map[string]any{
-			"active": true, "grant": "client_credentials", "method": "POST", "response": "access_token",
+			"grant": "client_credentials", "method": "POST", "response": "access_token",
 			"scope": "write read", "path": "oauth/token",
 		},
 	}
@@ -190,7 +190,7 @@ func TestTopSecurityDeclaredFlowOutranksTokenEndpoint(t *testing.T) {
 func TestTopSecurityTokenURLOutsideServerKeptWhole(t *testing.T) {
 	security, _ := clientCredentialsInfo(t, "https://auth.example.com/oauth/token", "")["security"].(map[string]any)
 	want := map[string]any{
-		"active": true, "grant": "client_credentials", "method": "POST", "response": "access_token",
+		"grant": "client_credentials", "method": "POST", "response": "access_token",
 		"url": "https://auth.example.com/oauth/token",
 	}
 	if !reflect.DeepEqual(security["exchange"], want) {

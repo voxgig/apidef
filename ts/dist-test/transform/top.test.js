@@ -191,7 +191,7 @@ function makeCtx(def) {
         node_assert_1.default.deepStrictEqual(ctx.apimodel.main[types_1.KIT].info.security, {
             scheme: 'oauth', type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
             exchange: {
-                active: true, grant: 'client_credentials', method: 'POST', response: 'access_token',
+                grant: 'client_credentials', method: 'POST', response: 'access_token',
                 scope: 'write read', path: 'oauth/token',
             },
         });
@@ -200,7 +200,7 @@ function makeCtx(def) {
         const ctx = makeCtx(clientCredentials('https://auth.example.com/oauth/token'));
         await (0, top_1.topTransform)(ctx);
         node_assert_1.default.deepStrictEqual(ctx.apimodel.main[types_1.KIT].info.security.exchange, {
-            active: true, grant: 'client_credentials', method: 'POST', response: 'access_token',
+            grant: 'client_credentials', method: 'POST', response: 'access_token',
             url: 'https://auth.example.com/oauth/token',
         });
     });
