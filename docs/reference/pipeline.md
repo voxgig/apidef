@@ -123,6 +123,18 @@ entry file. Warnings collected during the run are
 written to `apidef-warnings.txt`, and `result.reload` reports whether anything
 changed on disk.
 
+Then the entity and flow files of an earlier run that this run did not write
+are removed. A file in `entity/` or `flow/` goes when its name carries the
+output prefix and ends in `.aontu` or `.aon`, and its text opens with the head
+apidef writes there: `# Entity: ` for an entity, and for a flow a `# <name>`
+line, a blank line and `main: <namespace>: flow: <name>:`
+(`test/own-model-file.tsv`). A file without that head stays. So does a name
+that resolves to a file this run wrote. When a run writes
+`BasicIframeInstanceFlow.aontu` where an earlier one wrote
+`BasicIFrameInstanceFlow.aontu`, a case-sensitive volume holds two files and
+the earlier one is removed, while a case-insensitive volume, the default on
+macOS and Windows, holds one file, the one this run wrote, and it stays.
+
 `jostraca` also keeps its own record under `<folder>/.jostraca/`: a meta log of
 the run and a baseline copy of each generated file. The Go port runs this stage
 through the Go module of `jostraca` with the same options, and its result

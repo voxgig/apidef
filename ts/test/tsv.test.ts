@@ -54,6 +54,7 @@ import {
   find,
   loadFile,
   sortedKeys,
+  ownModelFile,
 } from '../dist/utility'
 
 import {
@@ -1835,6 +1836,15 @@ describe('tsv-base-guide-header', () => {
   for (const row of loadTsv('base-guide-header')) {
     test(row.prefix || 'no prefix', () => {
       assert.deepStrictEqual(baseGuideHeader(row.prefix), JSON.parse(row.expected))
+    })
+  }
+})
+
+
+describe('tsv-own-model-file', () => {
+  for (const row of loadTsv('own-model-file')) {
+    test(row.name, () => {
+      assert.strictEqual(ownModelFile(row.kind, JSON.parse(row.src)), JSON.parse(row.expected))
     })
   }
 })

@@ -64,6 +64,8 @@ exports.debugpathOn = debugpathOn;
 exports.findPathsWithPrefix = findPathsWithPrefix;
 exports.writeFileSyncWarn = writeFileSyncWarn;
 exports.removeLegacyAon = removeLegacyAon;
+exports.ownModelFile = ownModelFile;
+exports.gcModelFiles = gcModelFiles;
 exports.warnOnError = warnOnError;
 exports.relativizePath = relativizePath;
 exports.getModelPath = getModelPath;
@@ -154,6 +156,72 @@ function removeLegacyAon(fs, log, file) {
             note: 'could not remove ' + relativizePath(legacy) + ': ' + err?.message,
         });
         return false;
+    }
+}
+// The head of each kind of model file apidef writes, whatever its namespace.
+// Whitespace is listed, as JavaScript's \s matches more than Go's.
+const MODEL_FILE_HEAD = new Map([
+    ['entity', /^# Entity: /],
+    ['flow', /^# [^ \t\r\n:]+\r?\n\r?\nmain: [^ \t\r\n:]+: flow: [^ \t\r\n:]+:\r?\n/],
+]);
+function ownModelFile(kind, src) {
+    return MODEL_FILE_HEAD.get(kind)?.test(src) ?? false;
+}
+// Removes apidef's model files of a kind that this run did not write. A
+// case-insensitive volume holds a case-only rename as one file, so a name that
+// is the same file as a kept one stays, whatever its case.
+function gcModelFiles(fs, log, modelFolder, kind, prefix, keep) {
+    const removed = [];
+    const folder = node_path_1.default.join(modelFolder, kind);
+    let entries = [];
+    try {
+        entries = fs.readdirSync(folder);
+    }
+    catch (_err) {
+        return removed;
+    }
+    const kept = new Set(keep);
+    const keptIds = new Set(keep.map((name) => fileId(fs, node_path_1.default.join(folder, name))));
+    for (const entry of entries) {
+        // `.aon` is what a project generated before the rename still holds.
+        if (!entry.endsWith('.aontu') && !entry.endsWith('.aon')) {
+            continue;
+        }
+        if (!entry.startsWith(prefix) || kept.has(entry)) {
+            continue;
+        }
+        const file = node_path_1.default.join(folder, entry);
+        const id = fileId(fs, file);
+        if (undefined !== id && keptIds.has(id)) {
+            continue;
+        }
+        try {
+            if (!ownModelFile(kind, String(fs.readFileSync(file)))) {
+                continue;
+            }
+            fs.unlinkSync(file);
+            removed.push(entry);
+            log?.info?.({
+                point: kind + '-gc', file: entry,
+                note: `removed orphaned ${kind} model file ${entry} (no longer derived from the def)`,
+            });
+        }
+        catch (err) {
+            log?.warn?.({
+                point: kind + '-gc-failed', file: entry, err,
+                note: `could not gc ${entry}: ${err?.message}`,
+            });
+        }
+    }
+    return removed;
+}
+function fileId(fs, file) {
+    try {
+        const stat = fs.statSync(file, { bigint: true });
+        return stat.dev + ':' + stat.ino;
+    }
+    catch (_err) {
+        return undefined;
     }
 }
 function getdlog(tagin, filepath) {

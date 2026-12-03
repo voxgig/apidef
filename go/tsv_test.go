@@ -1087,6 +1087,28 @@ func TestTsvBaseGuideHeader(t *testing.T) {
 	}
 }
 
+func TestTsvOwnModelFile(t *testing.T) {
+	rows := loadTsv(t, "own-model-file")
+	if len(rows) == 0 {
+		t.Fatal("no own-model-file rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var src string
+			if err := json.Unmarshal([]byte(row["src"]), &src); err != nil {
+				t.Fatal(err)
+			}
+			var want bool
+			if err := json.Unmarshal([]byte(row["expected"]), &want); err != nil {
+				t.Fatal(err)
+			}
+			if got := ownModelFile(row["kind"], src); got != want {
+				t.Errorf("ownModelFile(%q, %q) = %v, want %v", row["kind"], src, got, want)
+			}
+		})
+	}
+}
+
 func TestTsvGuideQuote(t *testing.T) {
 	rows := loadTsv(t, "guide-quote")
 	if len(rows) == 0 {

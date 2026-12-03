@@ -1,0 +1,27 @@
+name	kind	src	expected
+entity file	entity	"# Entity: planet\n\nmain: kit: entity: planet: {\n\n  alias: field: {}\n"	true
+entity file in crlf	entity	"# Entity: planet\r\n\r\nmain: kit: entity: planet: {\r\n"	true
+hand-written entity fragment	entity	"# my hand-written model fragment\nfoo: 1\n"	false
+entity head after a blank line	entity	"\n# Entity: planet\n"	false
+entity index	entity	"# Entity Models\n\n@\"./planet.aontu\""	false
+flow file	flow	"# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:\n{\n  entity: \"planet\",\n  kind: \"basic\",\n  name: \"BasicPlanetFlow\"\n}"	true
+file flow	flow	"# FileUploadFlow\n\nmain: kit: flow: FileUploadFlow:\n{\n  entity: \"upload\",\n  kind: \"file\"\n}"	true
+flow file in the sdk namespace	flow	"# BasicPlanetFlow\n\nmain: sdk: flow: BasicPlanetFlow:\n{\n}"	true
+flow file in crlf	flow	"# BasicPlanetFlow\r\n\r\nmain: kit: flow: BasicPlanetFlow:\r\n{\r\n}\r\n"	true
+flow whose title is not its name	flow	"# undefined\n\nmain: kit: flow: BasicPlanetFlow:\n{\n}"	true
+flow named with a non-ascii letter	flow	"# BasicCaf\u00e9MenuFlow\n\nmain: kit: flow: BasicCaf\u00e9MenuFlow:\n{\n}"	true
+flow named with a no-break space	flow	"# Basic\u00a0Flow\n\nmain: kit: flow: Basic\u00a0Flow:\n{\n}"	true
+flow index	flow	"# Flows\n\n@\"./BasicPlanetFlow.aontu\""	false
+title with spaces	flow	"# My custom flow\n\nmain: kit: flow: MyFlow:\n{\n}"	false
+no blank line after the title	flow	"# MyFlow\nmain: kit: flow: MyFlow:\n{\n}"	false
+body on the key line	flow	"# MyFlow\n\nmain: kit: flow: MyFlow: {\n}"	false
+key with a space	flow	"# MyFlow\n\nmain: kit: flow: My Flow:\n{\n}"	false
+tab after the hash	flow	"#\tMyFlow\n\nmain: kit: flow: MyFlow:\n{\n}"	false
+head without its line end	flow	"# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:"	false
+byte order mark	flow	"\ufeff# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:\n{\n  entity: \"planet\",\n  kind: \"basic\",\n  name: \"BasicPlanetFlow\"\n}"	false
+entity file in the flow folder	flow	"# Entity: planet\n\nmain: kit: entity: planet: {\n"	false
+flow file in the entity folder	entity	"# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:\n{\n  entity: \"planet\",\n  kind: \"basic\",\n  name: \"BasicPlanetFlow\"\n}"	false
+legacy placeholder	flow	"# old\n"	false
+empty file	flow	""	false
+kind with no head	api	"# API Information\n\nmain: kit: info: {}\n"	false
+no kind		"# Entity: planet\n"	false
