@@ -3,6 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.topTransform = void 0;
 exports.stringifyInfoScalars = stringifyInfoScalars;
 exports.resolveSecurity = resolveSecurity;
+exports.withGuideSecurity = withGuideSecurity;
+exports.withGuideServers = withGuideServers;
+exports.guideDeclarationErrors = guideDeclarationErrors;
+exports.templateTokens = templateTokens;
 exports.resolveSummary = resolveSummary;
 exports.ensureDescription = ensureDescription;
 exports.resolveWebsite = resolveWebsite;
@@ -14,7 +18,7 @@ const utility_1 = require("../utility");
 const resolved_1 = require("../resolved");
 const parse_1 = require("../parse");
 const topTransform = async function (ctx) {
-    const { apimodel, def } = ctx;
+    const { apimodel, def, guide } = ctx;
     const kit = apimodel.main[types_1.KIT];
     kit.info = stringifyInfoScalars(def.info ?? {});
     kit.info.servers = stringifyInfoScalars(def.servers ?? []);
@@ -24,6 +28,9 @@ const topTransform = async function (ctx) {
     // letters, synthesise a sentence from the title so the api-info.aontu (and
     // the docs generated from it) never carry an empty/degenerate description.
     kit.info.description = ensureDescription(kit.info);
+    let security = null;
+    let exchange = null;
+    let unsecured = false;
     if (true === def.graphql) {
         // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
         // report every secured GraphQL API (Linear included) as public and
@@ -33,10 +40,10 @@ const topTransform = async function (ctx) {
         const authopt = ctx.opts?.auth;
         if (null != authopt) {
             if (false === authopt.active) {
-                kit.info.auth = false;
+                unsecured = true;
             }
             else {
-                kit.info.security = {
+                security = {
                     scheme: authopt.scheme ?? 'apikey',
                     type: authopt.type ?? 'apiKey',
                     in: authopt.in ?? 'header',
@@ -47,20 +54,25 @@ const topTransform = async function (ctx) {
         }
     }
     else if (!specDeclaresAuth(def)) {
-        kit.info.auth = false;
+        unsecured = true;
     }
     else {
         // Describe the primary security scheme so generators can emit the
         // API's actual credential format instead of assuming `Bearer` —
         // e.g. Statuspage documents `Authorization: OAuth <key>`.
-        const security = resolveSecurity(def);
-        if (null != security) {
-            kit.info.security = security;
-            const exchange = findAuthExchange(def);
-            if (null != exchange) {
-                kit.info.security.exchange = exchange;
-            }
+        security = resolveSecurity(def);
+        exchange = null == security ? null : findAuthExchange(def);
+    }
+    // A scheme the guide declares secures even an API the definition leaves open.
+    security = withGuideSecurity(security, guide, def);
+    if (null != security) {
+        kit.info.security = security;
+        if (null != exchange) {
+            kit.info.security.exchange = exchange;
         }
+    }
+    else if (unsecured) {
+        kit.info.auth = false;
     }
     if (def.host) {
         kit.info.servers.push({
@@ -86,6 +98,7 @@ const topTransform = async function (ctx) {
             });
         }
     }
+    kit.info.servers = withGuideServers(kit.info.servers, guide);
     // No server named: the `server` option, else a `base` variable the caller fills.
     const firstServerUrl = kit.info.servers?.[0]?.url;
     if (null == firstServerUrl || '' === String(firstServerUrl).trim()) {
@@ -418,6 +431,187 @@ function describeScheme(def, schemeName, scheme) {
         }
     }
     return out;
+}
+function definedScheme(def, name) {
+    const defined = def?.components?.securitySchemes ?? def?.securityDefinitions;
+    const scheme = isObject(defined) && Object.prototype.hasOwnProperty.call(defined, name) ?
+        defined[name] : undefined;
+    return isObject(scheme) ? scheme : undefined;
+}
+// With no primary on either side, the guide's first scheme is the primary. A
+// definition scheme only a guide server names joins the alternatives, so the
+// model describes every scheme a server names.
+function withGuideSecurity(security, guide, def) {
+    const declared = isObject(guide?.security) ? guide.security : {};
+    const names = (0, utility_1.sortedKeys)(declared).filter((name) => isObject(declared[name]));
+    const primary = names.find((name) => true === declared[name].primary) ??
+        (null == security ? names[0] : undefined);
+    let out = security;
+    const alternatives = [...(security?.alternatives ?? [])];
+    if (null != primary) {
+        out = guideScheme(def, primary, declared[primary]);
+        if (null != security) {
+            alternatives.unshift([withoutAlternatives(security)]);
+        }
+    }
+    for (const name of names) {
+        if (name !== primary) {
+            alternatives.push([guideScheme(def, name, declared[name])]);
+        }
+    }
+    for (const name of serverSchemes(guide)) {
+        const scheme = definedScheme(def, name);
+        if (null == scheme || describes(out, alternatives, name)) {
+            continue;
+        }
+        if (null == out) {
+            out = describeScheme(def, name, scheme);
+        }
+        else {
+            alternatives.push([describeScheme(def, name, scheme)]);
+        }
+    }
+    if (null == out) {
+        return null;
+    }
+    const scheme = withoutAlternatives(out);
+    return 0 < alternatives.length ? { ...scheme, alternatives } : scheme;
+}
+function withoutAlternatives(security) {
+    const { alternatives: _, ...scheme } = security;
+    return scheme;
+}
+function guideScheme(def, name, entry) {
+    if ('hmac' !== entry.type) {
+        return describeScheme(def, name, entry);
+    }
+    const out = { scheme: name, type: 'hmac' };
+    if (isObject(entry.hmac)) {
+        out.hmac = (0, struct_1.clone)(entry.hmac);
+    }
+    return out;
+}
+function serverSchemes(guide) {
+    const servers = isObject(guide?.server) ? guide.server : {};
+    return [...new Set((0, utility_1.sortedKeys)(servers)
+            .map((name) => servers[name]?.scheme)
+            .filter((scheme) => 'string' === typeof scheme))];
+}
+function describes(primary, alternatives, name) {
+    return name === primary?.scheme ||
+        alternatives.some((set) => set.some((scheme) => name === scheme?.scheme));
+}
+// A guide url is read as a definition server's url is, and matches one
+// whatever trailing slash either has.
+function withGuideServers(servers, guide) {
+    const declared = isObject(guide?.server) ? guide.server : {};
+    const out = [...servers];
+    for (const name of (0, utility_1.sortedKeys)(declared)) {
+        const entry = declared[name];
+        if ('string' !== typeof entry?.url) {
+            continue;
+        }
+        const url = withScheme(entry.url);
+        const settings = { name };
+        for (const key of ['description', 'scheme']) {
+            if ('string' === typeof entry[key]) {
+                settings[key] = entry[key];
+            }
+        }
+        let named = false;
+        out.forEach((server, i) => {
+            if ('string' === typeof server?.url && serverUrlKey(server.url) === serverUrlKey(url)) {
+                out[i] = { ...server, ...settings };
+                named = true;
+            }
+        });
+        if (!named) {
+            out.push({ url, ...settings });
+        }
+    }
+    return out;
+}
+function serverUrlKey(url) {
+    return url.replace(/\/+$/, '');
+}
+const HMAC_TOKENS = [
+    'method', 'path', 'query', 'host', 'contenttype', 'nonce', 'timestamp', 'bodyhash', 'id',
+    'signature',
+];
+const TEMPLATE_TOKEN_RE = /\{([^{}]*)\}/g;
+// Any brace pair holding no brace is a token: a template has no literal braces.
+function templateTokens(template) {
+    return [...template.matchAll(TEMPLATE_TOKEN_RE)].map((match) => match[1]);
+}
+function guideError(...parts) {
+    return '@voxgig/apidef: guide: ' + parts.join(': ');
+}
+function tick(name) {
+    return '`' + name + '`';
+}
+// The guide stage fails on these as it does on a schema error.
+function guideDeclarationErrors(guide, def) {
+    const errs = [];
+    const security = isObject(guide?.security) ? guide.security : {};
+    const servers = isObject(guide?.server) ? guide.server : {};
+    const names = (0, utility_1.sortedKeys)(security);
+    for (const name of names) {
+        const where = 'security scheme ' + tick(name);
+        if (null != definedScheme(def, name)) {
+            errs.push(guideError(where, 'the definition declares this scheme already'));
+        }
+        if ('hmac' === security[name]?.type) {
+            errs.push(...templateErrors(where, 'value', security[name].hmac?.value));
+            errs.push(...templateErrors(where, 'sign', security[name].hmac?.sign));
+        }
+    }
+    const primaries = names.filter((name) => true === security[name]?.primary);
+    if (1 < primaries.length) {
+        errs.push(guideError('more than one security scheme is primary: ' +
+            primaries.map(tick).join(', ')));
+    }
+    const urls = new Map();
+    for (const name of (0, utility_1.sortedKeys)(servers)) {
+        const entry = servers[name];
+        const where = 'server ' + tick(name);
+        if ('string' !== typeof entry?.url) {
+            errs.push(guideError(where, 'no url, so it neither names a server of the definition nor adds one'));
+        }
+        else {
+            const key = serverUrlKey(withScheme(entry.url));
+            const first = urls.get(key);
+            if (null == first) {
+                urls.set(key, name);
+            }
+            else {
+                errs.push(guideError(where, 'url ' + tick(entry.url) + ' is also the url of server ' + tick(first)));
+            }
+        }
+        const scheme = entry?.scheme;
+        if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+            !Object.prototype.hasOwnProperty.call(security, scheme)) {
+            errs.push(guideError(where, 'scheme ' + tick(scheme) +
+                ' is not a security scheme the definition or the guide declares'));
+        }
+    }
+    return errs;
+}
+function templateErrors(where, field, template) {
+    if ('string' !== typeof template) {
+        return [guideError(where, 'hmac.' + field + ' is not a template string')];
+    }
+    const errs = [];
+    for (const token of new Set(templateTokens(template))) {
+        if (!HMAC_TOKENS.includes(token)) {
+            errs.push(guideError(where, 'hmac.' + field + ' names the unknown token {' + token +
+                '}; the tokens are ' + HMAC_TOKENS.slice(0, -1).join(', ') + ' and ' +
+                HMAC_TOKENS[HMAC_TOKENS.length - 1]));
+        }
+        else if ('sign' === field && 'signature' === token) {
+            errs.push(guideError(where, 'hmac.sign names {signature}, which only hmac.value may name'));
+        }
+    }
+    return errs;
 }
 function findAuthExchange(def) {
     const secured = (0, utility_1.specSecuredByDefault)(def);
