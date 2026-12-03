@@ -10,6 +10,13 @@ main: kit: info: { # API metadata.
   security?: %security-scheme & { # Authentication scheme the client sends.
     alternatives?: [ &: [ &: %security-scheme ] ] # Other accepted credentials; each inner list is sent together.
   }
+  servers?: [ &: { # Servers the API answers at, the default first.
+    url?: string # Server URL, its variables in braces.
+    description?: string # What the server is for.
+    variables?: top # Server variables by name, each with its default.
+    name?: string # Server name, from the guide.
+    scheme?: string # Security scheme the server uses by default, from the guide.
+  } ]
 }
 
 main: kit: entity: &: { # Entities indexed by name.
@@ -55,11 +62,29 @@ main: kit: flow: &: { # Flows indexed by name.
 
 main: kit: type: type({ # Reusable model types.
   %security-scheme: { # One credential and where it is sent.
-    scheme?: string # Scheme identifier in the source definition.
-    type?: string # Authentication mechanism.
-    in?: string # Request location of the credential.
-    name?: string # Credential parameter or header name.
-    prefix?: string # Prefix placed before the credential value.
+    scheme?: string # Scheme name, as the definition or the guide declares it.
+    type?: string # Authentication mechanism: an OpenAPI security scheme type, or hmac.
+    in?: string # Request location of the credential, for an OpenAPI type.
+    name?: string # Credential parameter or header name, for an OpenAPI type.
+    prefix?: string # Prefix placed before the credential value, for an OpenAPI type.
+    hmac?: { # How an hmac scheme signs each request, from the guide.
+      header: string # Header that carries the signature.
+      value: string # Template of the header value, its tokens in braces.
+      sign: string # Template of the string to sign, its tokens in braces.
+      digest: 'sha256' | 'sha512' # Digest of the signature.
+      key: 'utf8' | 'hex' | 'base64' # How the secret is read as the key.
+      output: 'hex' | 'base64' | 'base64url' # Encoding of the signature.
+      body?: { # Hash of the request body; optional only because a required map generates an empty one in every scheme.
+        digest: 'sha256' | 'sha512' # Digest of the body hash.
+        output: 'hex' | 'base64' | 'base64url' # Encoding of the body hash.
+      }
+      nonce?: { # Single-use value signed with each request; optional as body is.
+        bytes: number # Count of random bytes in the nonce.
+        output: 'hex' | 'base64' | 'base64url' # Encoding of the nonce.
+      }
+      time: 'unix' | 'unixms' | 'iso' # Form of the timestamp.
+      path: 'path' | 'path+query' # Whether the signed path carries the query.
+    }
   }
 
   %flow-step: { # One operation invocation in a flow.

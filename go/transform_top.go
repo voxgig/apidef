@@ -53,17 +53,23 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	}
 
 	normalizeServers(ctx, kit)
+	infoMap, _ := kit["info"].(map[string]any)
+	defServers, _ := infoMap["servers"].([]any)
+	infoMap["servers"] = withGuideServers(defServers, ctx.Guide)
 	ensureServer(ctx, kit)
 
-	infoMap, _ := kit["info"].(map[string]any)
+	infoMap, _ = kit["info"].(map[string]any)
 	infoServers, _ := infoMap["servers"].([]any)
+
+	var security, exchange map[string]any
+	unsecured := false
 	if true == def["graphql"] {
 		// A GraphQL schema declares no HTTP auth, so only the auth option sets it.
 		if auth := ctx.Opts.Auth; auth != nil {
 			if auth.Active != nil && !*auth.Active {
-				infoMap["auth"] = false
+				unsecured = true
 			} else {
-				infoMap["security"] = map[string]any{
+				security = map[string]any{
 					"scheme": optionOr(auth.Scheme, "apikey"),
 					"type":   optionOr(auth.Type, "apiKey"),
 					"in":     optionOr(auth.In, "header"),
@@ -73,20 +79,26 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 			}
 		}
 	} else if !specDeclaresAuth(def) {
-		infoMap["auth"] = false
-	} else if security := resolveSecurity(def); security != nil {
+		unsecured = true
+	} else if security = resolveSecurity(def); security != nil {
 		var server any
 		if 0 < len(infoServers) {
 			server = infoServers[0]
 		}
-		exchange := declaredExchange(ctx, def, security["scheme"].(string), server)
+		exchange = declaredExchange(ctx, def, security["scheme"].(string), server)
 		if exchange == nil {
 			exchange = findAuthExchange(def)
 		}
+	}
+
+	// A scheme the guide declares secures even an API the definition leaves open.
+	if security = withGuideSecurity(security, ctx.Guide, def); security != nil {
 		if exchange != nil {
 			security["exchange"] = exchange
 		}
 		infoMap["security"] = security
+	} else if unsecured {
+		infoMap["auth"] = false
 	}
 
 	warnIgnoredHeaders(ctx, def)
@@ -311,6 +323,265 @@ func describeScheme(def map[string]any, name string, scheme map[string]any) map[
 	}
 
 	return out
+}
+
+func definedScheme(def map[string]any, name string) map[string]any {
+	scheme, _ := securitySchemes(def)[name].(map[string]any)
+	return scheme
+}
+
+// withGuideSecurity mirrors ts/src/transform/top.ts.
+func withGuideSecurity(security map[string]any, guide map[string]any, def map[string]any) map[string]any {
+	declared, _ := guide["security"].(map[string]any)
+	names := []string{}
+	for _, name := range sortedKeys(declared) {
+		if _, ok := declared[name].(map[string]any); ok {
+			names = append(names, name)
+		}
+	}
+	primary, hasPrimary := "", false
+	for _, name := range names {
+		if true == declared[name].(map[string]any)["primary"] {
+			primary, hasPrimary = name, true
+			break
+		}
+	}
+	if !hasPrimary && security == nil && 0 < len(names) {
+		primary, hasPrimary = names[0], true
+	}
+
+	out := security
+	alternatives := []any{}
+	if alts, ok := security["alternatives"].([]any); ok {
+		alternatives = append(alternatives, alts...)
+	}
+
+	if hasPrimary {
+		out = guideScheme(def, primary, declared[primary].(map[string]any))
+		if security != nil {
+			alternatives = append([]any{[]any{withoutAlternatives(security)}}, alternatives...)
+		}
+	}
+
+	for _, name := range names {
+		if !hasPrimary || name != primary {
+			alternatives = append(alternatives, []any{guideScheme(def, name, declared[name].(map[string]any))})
+		}
+	}
+
+	for _, name := range serverSchemes(guide) {
+		scheme := definedScheme(def, name)
+		if scheme == nil || describes(out, alternatives, name) {
+			continue
+		}
+		if out == nil {
+			out = describeScheme(def, name, scheme)
+		} else {
+			alternatives = append(alternatives, []any{describeScheme(def, name, scheme)})
+		}
+	}
+
+	if out == nil {
+		return nil
+	}
+	scheme := withoutAlternatives(out)
+	if 0 < len(alternatives) {
+		scheme["alternatives"] = alternatives
+	}
+	return scheme
+}
+
+func withoutAlternatives(security map[string]any) map[string]any {
+	scheme := maps.Clone(security)
+	delete(scheme, "alternatives")
+	return scheme
+}
+
+func guideScheme(def map[string]any, name string, entry map[string]any) map[string]any {
+	if "hmac" != entry["type"] {
+		return describeScheme(def, name, entry)
+	}
+	out := map[string]any{"scheme": name, "type": "hmac"}
+	if hmac, ok := entry["hmac"].(map[string]any); ok {
+		out["hmac"] = deepCopyMap(hmac)
+	}
+	return out
+}
+
+func serverSchemes(guide map[string]any) []string {
+	servers, _ := guide["server"].(map[string]any)
+	out := []string{}
+	for _, name := range sortedKeys(servers) {
+		entry, _ := servers[name].(map[string]any)
+		if scheme, ok := entry["scheme"].(string); ok && !slices.Contains(out, scheme) {
+			out = append(out, scheme)
+		}
+	}
+	return out
+}
+
+func describes(primary map[string]any, alternatives []any, name string) bool {
+	if primary != nil && name == primary["scheme"] {
+		return true
+	}
+	for _, set := range alternatives {
+		schemes, _ := set.([]any)
+		for _, scheme := range schemes {
+			if described, ok := scheme.(map[string]any); ok && name == described["scheme"] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// withGuideServers mirrors ts/src/transform/top.ts.
+func withGuideServers(servers []any, guide map[string]any) []any {
+	declared, _ := guide["server"].(map[string]any)
+	out := append([]any{}, servers...)
+
+	for _, name := range sortedKeys(declared) {
+		entry, _ := declared[name].(map[string]any)
+		given, ok := entry["url"].(string)
+		if !ok {
+			continue
+		}
+		braced, names := singleBraces(given)
+		url := withScheme(braced)
+		settings := map[string]any{"name": name}
+		for _, key := range []string{"description", "scheme"} {
+			if value, ok := entry[key].(string); ok {
+				settings[key] = value
+			}
+		}
+
+		named := false
+		for i, item := range out {
+			server, _ := item.(map[string]any)
+			if serverURL, ok := server["url"].(string); ok && serverURLKey(serverURL) == serverURLKey(url) {
+				merged := maps.Clone(server)
+				maps.Copy(merged, settings)
+				out[i] = merged
+				named = true
+			}
+		}
+		if !named {
+			added := map[string]any{"url": url}
+			maps.Copy(added, settings)
+			if 0 < len(names) {
+				declareVariables(added, names)
+			}
+			out = append(out, added)
+		}
+	}
+
+	return out
+}
+
+func serverURLKey(url string) string {
+	return strings.TrimRight(url, "/")
+}
+
+var hmacTokens = []string{
+	"method", "path", "query", "host", "contenttype", "nonce", "timestamp", "bodyhash", "id",
+	"signature",
+}
+
+var templateTokenRE = regexp.MustCompile(`\{([^{}]*)\}`)
+
+// templateTokens mirrors ts/src/transform/top.ts.
+func templateTokens(template string) []string {
+	out := []string{}
+	for _, match := range templateTokenRE.FindAllStringSubmatch(template, -1) {
+		out = append(out, match[1])
+	}
+	return out
+}
+
+func guideError(parts ...string) string {
+	return "@voxgig/apidef: guide: " + strings.Join(parts, ": ")
+}
+
+func tick(name string) string {
+	return "`" + name + "`"
+}
+
+// guideDeclarationErrors mirrors ts/src/transform/top.ts.
+func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
+	errs := []string{}
+	security, _ := guide["security"].(map[string]any)
+	servers, _ := guide["server"].(map[string]any)
+
+	names := sortedKeys(security)
+	for _, name := range names {
+		where := "security scheme " + tick(name)
+		if definedScheme(def, name) != nil {
+			errs = append(errs, guideError(where, "the definition declares this scheme already"))
+		}
+		entry, _ := security[name].(map[string]any)
+		if "hmac" == entry["type"] {
+			hmac, _ := entry["hmac"].(map[string]any)
+			errs = append(errs, templateErrors(where, "value", hmac["value"])...)
+			errs = append(errs, templateErrors(where, "sign", hmac["sign"])...)
+		}
+	}
+
+	primaries := []string{}
+	for _, name := range names {
+		if entry, _ := security[name].(map[string]any); true == entry["primary"] {
+			primaries = append(primaries, tick(name))
+		}
+	}
+	if 1 < len(primaries) {
+		errs = append(errs, guideError("more than one security scheme is primary: "+
+			strings.Join(primaries, ", ")))
+	}
+
+	urls := map[string]string{}
+	for _, name := range sortedKeys(servers) {
+		entry, _ := servers[name].(map[string]any)
+		where := "server " + tick(name)
+		if given, ok := entry["url"].(string); !ok {
+			errs = append(errs, guideError(where,
+				"no url, so it neither names a server of the definition nor adds one"))
+		} else if first, seen := urls[serverURLKey(withScheme(given))]; seen {
+			errs = append(errs, guideError(where,
+				"url "+tick(given)+" is also the url of server "+tick(first)))
+		} else {
+			urls[serverURLKey(withScheme(given))] = name
+		}
+
+		scheme, ok := entry["scheme"].(string)
+		if _, guided := security[scheme]; ok && definedScheme(def, scheme) == nil && !guided {
+			errs = append(errs, guideError(where, "scheme "+tick(scheme)+
+				" is not a security scheme the definition or the guide declares"))
+		}
+	}
+
+	return errs
+}
+
+func templateErrors(where string, field string, template any) []string {
+	text, ok := template.(string)
+	if !ok {
+		return []string{guideError(where, "hmac."+field+" is not a template string")}
+	}
+	errs := []string{}
+	seen := map[string]bool{}
+	for _, token := range templateTokens(text) {
+		if seen[token] {
+			continue
+		}
+		seen[token] = true
+		if !slices.Contains(hmacTokens, token) {
+			errs = append(errs, guideError(where, "hmac."+field+" names the unknown token {"+token+
+				"}; the tokens are "+strings.Join(hmacTokens[:len(hmacTokens)-1], ", ")+" and "+
+				hmacTokens[len(hmacTokens)-1]))
+		} else if "sign" == field && "signature" == token {
+			errs = append(errs, guideError(where, "hmac.sign names {signature}, which only hmac.value may name"))
+		}
+	}
+	return errs
 }
 
 // The TypeScript's \s, and the ASCII-only case folding of its i flag: Go's

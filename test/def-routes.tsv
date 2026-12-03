@@ -288,6 +288,8 @@ generic-name-def.json	POST /notices/{noticeId}/pin{format}	notice	true	create	pi
 generic-name-def.json	POST /notices/{noticeId}/retract{format}	notice	true	create	retract	noticeId->id		
 generic-name-def.json	POST /units/{unitId}/teamgroups	team_group	true	create		unitId->unit_id		
 generic-name-def.json	POST /v1/gadgets/validate	gadget	true	create	validate			
+hmac-guide-def.json	GET /api/v4/accounts/{accountId}/payments/{transactionId}	payment	true	load		accountId->account_id,transactionId->id		
+hmac-guide-def.json	POST /api/v4/accounts/{accountId}/payments	payment	true	create		accountId->account_id		
 id-list-def.json	DELETE /groups/playlists/{id}/ids/{itemId}	playlist	true	remove	ids	itemId->item_id		
 id-list-def.json	GET /groups/playlists	playlist	true	list				
 id-list-def.json	GET /groups/playlists/{id}	playlist	true	load				
