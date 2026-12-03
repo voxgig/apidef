@@ -76,7 +76,7 @@ import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
 import { buildRelations, resolvePathList } from '../dist/transform/entity'
 import {
-  resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite,
+  resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite, tokenTarget,
 } from '../dist/transform/top'
 
 import { snakify, camelify, kebabify } from 'jostraca'
@@ -1597,6 +1597,38 @@ describe('tsv-servers', () => {
         warn: (warning: any) => warnings.push(warning),
       })
       assert.deepStrictEqual(apimodel.main.kit.info.servers, JSON.parse(row.servers))
+      assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
+    })
+  }
+})
+
+
+describe('tsv-token-target', () => {
+  const rows = loadTsv('token-target')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.deepStrictEqual(
+        tokenTarget(JSON.parse(row.token), JSON.parse(row.server)), JSON.parse(row.expected))
+    })
+  }
+})
+
+
+describe('tsv-client-credentials', () => {
+  const rows = loadTsv('client-credentials')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const warnings: any[] = []
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({
+        apimodel,
+        def: await parse('OpenAPI', row.spec, { file: row.name }),
+        warn: (warning: any) => warnings.push(warning),
+      })
+      assert.deepStrictEqual(
+        apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange))
       assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
     })
   }

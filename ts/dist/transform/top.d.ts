@@ -5,6 +5,11 @@ declare function resolveSummary(def: any): string | undefined;
 declare function resolveWebsite(def: any, servers: any[]): string | undefined;
 declare function homepageFromServer(url: any): string | undefined;
 declare function resolveSecurity(def: any): Record<string, any> | null;
+declare function tokenTarget(tokenUrl: string, server: any): {
+    path: string;
+} | {
+    url: string;
+} | null;
 declare function findAuthPrefix(text: unknown): string | null;
 declare function stringifyInfoScalars(node: any): any;
-export { topTransform, stringifyInfoScalars, resolveSecurity, resolveSummary, ensureDescription, resolveWebsite, homepageFromServer, findAuthPrefix, };
+export { topTransform, stringifyInfoScalars, resolveSecurity, resolveSummary, ensureDescription, resolveWebsite, homepageFromServer, findAuthPrefix, tokenTarget, };

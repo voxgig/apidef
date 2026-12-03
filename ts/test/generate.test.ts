@@ -30,6 +30,23 @@ const FILES = [
 ]
 
 
+const OAUTH_DEF = 'oauth.yaml'
+const OAUTH_SCHEMES = [
+  '  securitySchemes:',
+  '    oauth:',
+  '      type: oauth2',
+  '      flows:',
+  '        clientCredentials:',
+  '          tokenUrl: /oauth/token',
+  '          scopes:',
+  '            planets:write: Change planets',
+  '            planets:read: Read planets',
+  'security:',
+  '  - oauth: []',
+  '',
+].join('\n')
+
+
 const staged: string[] = []
 
 
@@ -258,6 +275,28 @@ describe('generate', () => {
     assert.strictEqual(res.ok, false)
     assert.deepStrictEqual(res.steps, [])
     assert.ok(warnings(folder)?.includes('!! BUILD FAILED !!'), String(warnings(folder)))
+  })
+
+
+  test('client-credentials-flow-reaches-api-info', async () => {
+    const folder = stage()
+    const defdir = Path.join(Path.dirname(folder), 'def')
+    Fs.writeFileSync(Path.join(defdir, OAUTH_DEF),
+      Fs.readFileSync(Path.join(defdir, DEF), 'utf8') + OAUTH_SCHEMES)
+    const res = await inProject(folder, () => generate(folder, OAUTH_DEF))
+
+    assert.strictEqual(res.ok, true, String(res.err?.message))
+    const info = read(folder, 'api/' + PREFIX + 'api-info.aontu')
+    assert.ok(info.includes([
+      '        exchange: {',
+      '          active: true',
+      '          grant: "client_credentials"',
+      '          method: "POST"',
+      '          path: "oauth/token"',
+      '          response: "access_token"',
+      '          scope: "planets:write planets:read"',
+      '        }',
+    ].join('\n')), info)
   })
 
 
