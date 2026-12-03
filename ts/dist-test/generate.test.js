@@ -190,6 +190,31 @@ function meta(folder) {
         node_assert_1.default.strictEqual(read(folder, moon), generated);
         node_assert_1.default.strictEqual(Fs.existsSync(Path.join(folder, orphan)), false);
     });
+    (0, node_test_1.test)('rerun-collects-orphan-flow', async () => {
+        const folder = stage();
+        await generate(folder);
+        const orphan = 'flow/' + PREFIX + 'BasicCometFlow.aontu';
+        Fs.writeFileSync(Path.join(folder, orphan), '# BasicCometFlow\n\nmain: kit: flow: BasicCometFlow:\n{\n  entity: "comet"\n}\n');
+        const notes = 'flow/' + PREFIX + 'comet-notes.aontu';
+        Fs.writeFileSync(Path.join(folder, notes), '# Notes on the comet flow\n');
+        const res = await generate(folder);
+        node_assert_1.default.strictEqual(res.ok, true, String(res.err?.message));
+        node_assert_1.default.deepStrictEqual(res.jres.files.written, []);
+        node_assert_1.default.strictEqual(Fs.existsSync(Path.join(folder, orphan)), false);
+        node_assert_1.default.strictEqual(Fs.existsSync(Path.join(folder, notes)), true);
+    });
+    // On a case-insensitive volume the earlier spelling and this run's are one
+    // file, which holds this run's flow; elsewhere the earlier one is an orphan.
+    (0, node_test_1.test)('case-only-flow-rename-keeps-the-written-file', async () => {
+        const folder = stage();
+        Fs.mkdirSync(Path.join(folder, 'flow'));
+        Fs.writeFileSync(Path.join(folder, 'flow', PREFIX + 'BasicMOONFlow.aontu'), '# BasicMOONFlow\n\nmain: kit: flow: BasicMOONFlow:\n{\n  entity: "moon"\n}\n');
+        const res = await generate(folder);
+        node_assert_1.default.strictEqual(res.ok, true, String(res.err?.message));
+        const flows = FILES.filter((file) => file.startsWith('flow/'));
+        node_assert_1.default.deepStrictEqual(Fs.readdirSync(Path.join(folder, 'flow')).map((file) => file.toLowerCase()).sort(), flows.map((file) => file.slice('flow/'.length).toLowerCase()).sort());
+        node_assert_1.default.ok(read(folder, flows[0]).includes('main: kit: flow: BasicMoonFlow:'));
+    });
     // A project generated before `.aon` was retired keeps apidef's `.aon`
     // files; only the twins of files written now are apidef's to remove.
     (0, node_test_1.test)('upgrade-removes-legacy-aon-twins', async () => {

@@ -13,7 +13,7 @@ import (
 	jostraca "github.com/jostraca/jostraca/go"
 )
 
-const VERSION = "0.33.0"
+const VERSION = "0.33.1"
 
 // ApiDef creates a new API definition generator with the given options.
 func NewApiDef(opts ApiDefOptions) *apiDefInstance {
@@ -254,6 +254,7 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 
 	kitEntity, _ := getKit(ctx)["entity"].(map[string]any)
 	GcEntityFiles(ctx.Log, a.opts.Folder, a.opts.OutPrefix, sortedKeys(kitEntity))
+	GcFlowFiles(ctx.Log, a.opts.Folder, a.opts.OutPrefix, kitFlowNames(ctx))
 
 	for _, file := range ownModelFiles(ctx, a.opts.OutPrefix) {
 		removeLegacyAon(ctx.Log, filepath.Join(a.opts.Folder, file))
@@ -277,23 +278,27 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 	}, nil
 }
 
+// kitFlowNames names the flows the flow builder writes. Mirrors flowNames in
+// ts/src/apidef.ts.
+func kitFlowNames(ctx *ApiDefContext) []string {
+	flows, _ := getKit(ctx)["flow"].(map[string]any)
+	names := []string{}
+	for _, name := range sortedKeys(flows) {
+		if flow, _ := flows[name].(map[string]any); flow != nil {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // ownModelFiles lists the model files the builders write besides the entity
 // records. Mirrors ownModelFiles in ts/src/apidef.ts.
 func ownModelFiles(ctx *ApiDefContext, prefix string) []string {
-	flows, _ := getKit(ctx)["flow"].(map[string]any)
-	flownames := []string{}
-	for _, name := range sortedKeys(flows) {
-		if flow, _ := flows[name].(map[string]any); flow != nil {
-			flownames = append(flownames, name)
-		}
-	}
-	bases := flowFileBases(flownames)
-
 	files := []string{"api/" + prefix + "api-info.aontu", "entity/" + prefix + "entity-index.aontu"}
-	for _, name := range flownames {
-		files = append(files, "flow/"+prefix+bases[name]+".aontu")
+	for _, file := range flowFiles(kitFlowNames(ctx), prefix) {
+		files = append(files, "flow/"+file)
 	}
-	return append(files, "flow/"+prefix+"flow-index.aontu")
+	return files
 }
 
 func warningsFileText(history []map[string]any) string {

@@ -37,7 +37,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolvedSpec = exports.operationIndex = exports.operationFacts = exports.CANON_ONE = exports.VALID_CANON = exports.nom = exports.getModelPath = exports.slugToPascalCase = exports.sanitizeSlug = exports.depluralize = exports.formatJSONIC = exports.parse = exports.gcEntityFiles = exports.KIT = void 0;
+exports.resolvedSpec = exports.operationIndex = exports.operationFacts = exports.CANON_ONE = exports.VALID_CANON = exports.nom = exports.getModelPath = exports.slugToPascalCase = exports.sanitizeSlug = exports.depluralize = exports.formatJSONIC = exports.parse = exports.gcFlowFiles = exports.gcEntityFiles = exports.KIT = void 0;
 exports.ApiDef = ApiDef;
 exports.warningsFileText = warningsFileText;
 const Fs = __importStar(require("node:fs"));
@@ -80,18 +80,19 @@ const entity_2 = require("./builder/entity");
 const entity_3 = require("./builder/entity/entity");
 Object.defineProperty(exports, "gcEntityFiles", { enumerable: true, get: function () { return entity_3.gcEntityFiles; } });
 const flow_2 = require("./builder/flow");
+Object.defineProperty(exports, "gcFlowFiles", { enumerable: true, get: function () { return flow_2.gcFlowFiles; } });
 // Log non-fatal wierdness.
 const dlog = (0, utility_1.getdlog)('apidef', __filename);
+function flowNames(apimodel) {
+    return Object.values(apimodel?.main?.[types_1.KIT]?.flow ?? {}).map((flow) => String(flow.name));
+}
 // The model files the builders write besides the entity records.
 function ownModelFiles(apimodel, outprefix) {
     const prefix = null == outprefix ? '' : outprefix;
-    const flows = Object.values(apimodel?.main?.[types_1.KIT]?.flow ?? {});
-    const bases = (0, flow_2.flowFileBases)(flows.map((flow) => String(flow.name)));
     return [
         'api/' + prefix + 'api-info.aontu',
         'entity/' + prefix + 'entity-index.aontu',
-        ...Object.values(bases).map((base) => 'flow/' + prefix + base + '.aontu'),
-        'flow/' + prefix + 'flow-index.aontu',
+        ...(0, flow_2.flowFiles)(flowNames(apimodel), outprefix).map((file) => 'flow/' + file),
     ];
 }
 function warningsFileText(history) {
@@ -298,6 +299,12 @@ function ApiDef(opts) {
             }
             catch (err) {
                 log.warn({ point: 'entity-gc-failed', err, note: String(err?.message) });
+            }
+            try {
+                (0, flow_2.gcFlowFiles)(fs, log, opts.folder, opts.outprefix, flowNames(ctx.apimodel));
+            }
+            catch (err) {
+                log.warn({ point: 'flow-gc-failed', err, note: String(err?.message) });
             }
             for (const file of ownModelFiles(ctx.apimodel, opts.outprefix)) {
                 (0, utility_1.removeLegacyAon)(fs, log, node_path_1.default.join(opts.folder, file));

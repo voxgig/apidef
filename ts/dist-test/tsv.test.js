@@ -1503,6 +1503,13 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-own-model-file', () => {
+    for (const row of loadTsv('own-model-file')) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.strictEqual((0, utility_1.ownModelFile)(row.kind, JSON.parse(row.src)), JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-guide-quote', () => {
     for (const row of loadTsv('guide-quote')) {
         (0, node_test_1.test)(row.name, () => {

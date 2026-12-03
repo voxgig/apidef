@@ -2,7 +2,7 @@
 
 import * as Fs from 'node:fs'
 
-import { test, describe } from 'node:test'
+import { test, describe, after } from 'node:test'
 import assert from 'node:assert'
 
 import { Aontu } from 'aontu'
@@ -13,6 +13,7 @@ import * as Diff from 'diff'
 import {
   ApiDef,
   gcEntityFiles,
+  gcFlowFiles,
 } from '../dist/apidef'
 
 
@@ -2469,6 +2470,154 @@ def: '${outprefix}def.yaml'
       // No entity folder at all: return empty, do not throw.
       const empty = Fs.mkdtempSync(PathMod.join(Os.tmpdir(), 'apidef-gc-'))
       assert.deepStrictEqual(gcEntityFiles(Fs, null, empty, undefined, ['a']), [])
+    })
+
+    test('never removes a second name for a file it keeps', (t) => {
+      const dir = tmpModel({
+        'country.aontu': GEN('country'),
+        'entity-index.aontu': '# Entity Models\n',
+      })
+      try {
+        Fs.linkSync(PathMod.join(dir, 'entity', 'country.aontu'),
+          PathMod.join(dir, 'entity', 'Country.aontu'))
+      }
+      catch (err: any) {
+        t.skip('no second spelling of one file here: ' + err.message)
+        return
+      }
+      assert.deepStrictEqual(gcEntityFiles(Fs, null, dir, undefined, ['country']), [])
+      assert.deepStrictEqual(listing(dir), ['Country.aontu', 'country.aontu', 'entity-index.aontu'])
+    })
+  })
+
+
+  describe('flow-gc', () => {
+    const Os = require('node:os')
+    const PathMod = require('node:path')
+
+    const made: string[] = []
+    after(() => made.forEach((dir) => Fs.rmSync(dir, { recursive: true, force: true })))
+
+    function tmpModel(files: Record<string, string>): string {
+      const dir = Fs.mkdtempSync(PathMod.join(Os.tmpdir(), 'apidef-gc-'))
+      made.push(dir)
+      Fs.mkdirSync(PathMod.join(dir, 'flow'))
+      for (const [name, content] of Object.entries(files)) {
+        Fs.writeFileSync(PathMod.join(dir, 'flow', name), content)
+      }
+      return dir
+    }
+
+    const FLOW = (name: string, ns: string = 'kit') =>
+      `# ${name}\n\nmain: ${ns}: flow: ${name}:\n{\n  name: "${name}"\n}\n`
+    const listing = (dir: string) => Fs.readdirSync(PathMod.join(dir, 'flow')).sort()
+
+    test('removes the files of flows no longer derived', () => {
+      const dir = tmpModel({
+        'BasicIframeFlow.aontu': FLOW('BasicIframeFlow'),
+        'BasicIFrameCreateInstanceFlow.aontu': FLOW('BasicIFrameCreateInstanceFlow'),
+        'FileIframeFlow.aontu': FLOW('FileIframeFlow'),
+        'BasicLegacyFlow.aontu': FLOW('BasicLegacyFlow', 'sdk'),
+        'flow-index.aontu': '# Flows\n',
+      })
+      const removed = gcFlowFiles(Fs, null, dir, undefined, ['BasicIframeFlow'])
+      assert.deepStrictEqual(removed.sort(), [
+        'BasicIFrameCreateInstanceFlow.aontu', 'BasicLegacyFlow.aontu', 'FileIframeFlow.aontu',
+      ])
+      assert.deepStrictEqual(listing(dir), ['BasicIframeFlow.aontu', 'flow-index.aontu'])
+    })
+
+    test('never touches a file apidef did not write', () => {
+      const dir = tmpModel({
+        'BasicCountryFlow.aontu': FLOW('BasicCountryFlow'),
+        'CustomFlow.aontu': '# My custom flow\n\nmain: kit: flow: CustomFlow:\n{\n}\n',
+        'InlineFlow.aontu': '# InlineFlow\n\nmain: kit: flow: InlineFlow: {\n}\n',
+        'notes.txt': 'not aontu at all',
+      })
+      assert.deepStrictEqual(gcFlowFiles(Fs, null, dir, undefined, ['BasicCountryFlow']), [])
+      assert.deepStrictEqual(listing(dir),
+        ['BasicCountryFlow.aontu', 'CustomFlow.aontu', 'InlineFlow.aontu', 'notes.txt'])
+    })
+
+    test('respects outprefix — another def sharing the folder is not collected', () => {
+      const dir = tmpModel({
+        'solar-BasicPlanetFlow.aontu': FLOW('BasicPlanetFlow'),
+        'solar-BasicMoonFlow.aontu': FLOW('BasicMoonFlow'),
+        'solar-flow-index.aontu': '# Flows\n',
+        'lunar-BasicCraterFlow.aontu': FLOW('BasicCraterFlow'),
+      })
+      assert.deepStrictEqual(gcFlowFiles(Fs, null, dir, 'solar-', ['BasicPlanetFlow']),
+        ['solar-BasicMoonFlow.aontu'])
+      assert.deepStrictEqual(listing(dir),
+        ['lunar-BasicCraterFlow.aontu', 'solar-BasicPlanetFlow.aontu', 'solar-flow-index.aontu'])
+    })
+
+    test('collects legacy .aon files, including one named for a kept flow', () => {
+      const dir = tmpModel({
+        'solar-BasicPlanetFlow.aontu': FLOW('BasicPlanetFlow'),
+        'solar-BasicPlanetFlow.aon': FLOW('BasicPlanetFlow'),
+        'solar-BasicOldFlow.aon': FLOW('BasicOldFlow', 'sdk'),
+        'solar-notes.aon': '# my notes\n',
+        'solar-flow-index.aontu': '# Flows\n',
+      })
+      const removed = gcFlowFiles(Fs, null, dir, 'solar-', ['BasicPlanetFlow'])
+      assert.deepStrictEqual(removed.sort(), ['solar-BasicOldFlow.aon', 'solar-BasicPlanetFlow.aon'])
+      assert.deepStrictEqual(listing(dir),
+        ['solar-BasicPlanetFlow.aontu', 'solar-flow-index.aontu', 'solar-notes.aon'])
+    })
+
+    test('keeps the index and the files of a case-colliding group; missing folder is a no-op', () => {
+      const dir = tmpModel({
+        'x-BasicStaticIPFlow__1.aontu': FLOW('BasicStaticIPFlow'),
+        'x-BasicStaticIpFlow__2.aontu': FLOW('BasicStaticIpFlow'),
+        'x-BasicStaticIpFlow.aontu': FLOW('BasicStaticIpFlow'),
+        'x-flow-index.aontu': '# Flows\n',
+      })
+      assert.deepStrictEqual(
+        gcFlowFiles(Fs, null, dir, 'x-', ['BasicStaticIpFlow', 'BasicStaticIPFlow']),
+        ['x-BasicStaticIpFlow.aontu'])
+      assert.deepStrictEqual(listing(dir), [
+        'x-BasicStaticIPFlow__1.aontu', 'x-BasicStaticIpFlow__2.aontu', 'x-flow-index.aontu',
+      ])
+      const empty = Fs.mkdtempSync(PathMod.join(Os.tmpdir(), 'apidef-gc-'))
+      made.push(empty)
+      assert.deepStrictEqual(gcFlowFiles(Fs, null, empty, undefined, ['BasicAFlow']), [])
+    })
+
+    // A case-insensitive volume holds both spellings as one file, the one this
+    // run wrote; elsewhere the earlier spelling is a file of its own.
+    test('a case-only rename keeps the file this run wrote', () => {
+      const dir = tmpModel({})
+      const flowdir = PathMod.join(dir, 'flow')
+      Fs.writeFileSync(PathMod.join(flowdir, 'BasicIFrameInstanceFlow.aontu'),
+        FLOW('BasicIFrameInstanceFlow'))
+      Fs.writeFileSync(PathMod.join(flowdir, 'BasicIframeInstanceFlow.aontu'),
+        FLOW('BasicIframeInstanceFlow'))
+      const folded = 1 === Fs.readdirSync(flowdir).length
+
+      const removed = gcFlowFiles(Fs, null, dir, undefined, ['BasicIframeInstanceFlow'])
+
+      assert.deepStrictEqual(removed, folded ? [] : ['BasicIFrameInstanceFlow.aontu'])
+      assert.strictEqual(Fs.readdirSync(flowdir).length, 1)
+      assert.strictEqual(
+        Fs.readFileSync(PathMod.join(flowdir, 'BasicIframeInstanceFlow.aontu'), 'utf8'),
+        FLOW('BasicIframeInstanceFlow'))
+    })
+
+    // A hard link gives one file the spellings a case-insensitive volume would.
+    test('never removes a second name for a file it keeps', (t) => {
+      const dir = tmpModel({ 'BasicIframeInstanceFlow.aontu': FLOW('BasicIframeInstanceFlow') })
+      try {
+        Fs.linkSync(PathMod.join(dir, 'flow', 'BasicIframeInstanceFlow.aontu'),
+          PathMod.join(dir, 'flow', 'BasicIFrameInstanceFlow.aontu'))
+      }
+      catch (err: any) {
+        t.skip('no second spelling of one file here: ' + err.message)
+        return
+      }
+      assert.deepStrictEqual(gcFlowFiles(Fs, null, dir, undefined, ['BasicIframeInstanceFlow']), [])
+      assert.deepStrictEqual(listing(dir),
+        ['BasicIFrameInstanceFlow.aontu', 'BasicIframeInstanceFlow.aontu'])
     })
   })
 

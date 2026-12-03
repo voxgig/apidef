@@ -5,6 +5,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.makeFlowBuilder = makeFlowBuilder;
 exports.flowFileBases = flowFileBases;
+exports.flowFiles = flowFiles;
+exports.gcFlowFiles = gcFlowFiles;
 const node_path_1 = __importDefault(require("node:path"));
 const jostraca_1 = require("jostraca");
 const types_1 = require("../types");
@@ -52,6 +54,17 @@ main: ${types_1.KIT}: flow: ${flow.name}:
         });
     };
     return flowBuilder;
+}
+// The files the flow builder writes, its index last.
+function flowFiles(flowNames, outprefix) {
+    const prefix = null == outprefix ? '' : outprefix;
+    return [
+        ...Object.values(flowFileBases(flowNames)).map((base) => prefix + base + '.aontu'),
+        prefix + 'flow-index.aontu',
+    ];
+}
+function gcFlowFiles(fs, log, modelFolder, outprefix, flowNames) {
+    return (0, utility_1.gcModelFiles)(fs, log, modelFolder, 'flow', null == outprefix ? '' : outprefix, flowFiles(flowNames, outprefix));
 }
 // Flow file base names, unique when case is ignored. Every member of a
 // colliding group is suffixed in sorted-name order, so no member keeps the
