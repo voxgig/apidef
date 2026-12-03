@@ -2423,6 +2423,131 @@ func TestTsvServers(t *testing.T) {
 	}
 }
 
+func TestTsvGuideSecurity(t *testing.T) {
+	rows := loadTsv(t, "guide-security")
+	if len(rows) == 0 {
+		t.Fatal("no guide-security rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var guide map[string]any
+			unmarshalCol(t, row, "guide", &guide)
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    guide,
+				Warn:     MakeWarner("warning", nil),
+				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{}}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := getKit(ctx)["info"].(map[string]any)
+			var want any
+			unmarshalCol(t, row, "security", &want)
+			if !jsonEqual(info["security"], want) {
+				got, _ := json.Marshal(info["security"])
+				t.Errorf("security\ngot  %s\nwant %s", got, row["security"])
+			}
+			var wantAuth any
+			if row["auth"] != "" {
+				unmarshalCol(t, row, "auth", &wantAuth)
+			}
+			if !jsonEqual(info["auth"], wantAuth) {
+				t.Errorf("auth: got %v, want %v", info["auth"], wantAuth)
+			}
+		})
+	}
+}
+
+func TestTsvGuideServers(t *testing.T) {
+	rows := loadTsv(t, "guide-servers")
+	if len(rows) == 0 {
+		t.Fatal("no guide-servers rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			def := map[string]any{"info": map[string]any{}}
+			var fragment, guide map[string]any
+			unmarshalCol(t, row, "def", &fragment)
+			unmarshalCol(t, row, "guide", &guide)
+			for k, v := range fragment {
+				def[k] = v
+			}
+			warn := MakeWarner("warning", nil)
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    guide,
+				Warn:     warn,
+				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{}}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := getKit(ctx)["info"].(map[string]any)
+			var want any
+			unmarshalCol(t, row, "servers", &want)
+			if !jsonEqual(info["servers"], want) {
+				got, _ := json.Marshal(info["servers"])
+				t.Errorf("servers\ngot  %s\nwant %s", got, row["servers"])
+			}
+			notes := []any{}
+			for _, w := range warn.History() {
+				notes = append(notes, w["note"])
+			}
+			var wantNotes any
+			unmarshalCol(t, row, "warnings", &wantNotes)
+			if !jsonEqual(notes, wantNotes) {
+				got, _ := json.Marshal(notes)
+				t.Errorf("warnings\ngot  %s\nwant %s", got, row["warnings"])
+			}
+		})
+	}
+}
+
+func TestTsvGuideDeclarationErrors(t *testing.T) {
+	rows := loadTsv(t, "guide-declaration-errors")
+	if len(rows) == 0 {
+		t.Fatal("no guide-declaration-errors rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var guide map[string]any
+			var want []string
+			unmarshalCol(t, row, "guide", &guide)
+			unmarshalCol(t, row, "errors", &want)
+			if got := guideDeclarationErrors(guide, def); !reflect.DeepEqual(got, want) {
+				t.Errorf("errors\ngot  %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+func TestTsvTemplateTokens(t *testing.T) {
+	rows := loadTsv(t, "template-tokens")
+	if len(rows) == 0 {
+		t.Fatal("no template-tokens rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var template string
+			var want []string
+			unmarshalCol(t, row, "template", &template)
+			unmarshalCol(t, row, "tokens", &want)
+			if got := templateTokens(template); !reflect.DeepEqual(got, want) {
+				t.Errorf("templateTokens(%q) = %q, want %q", template, got, want)
+			}
+		})
+	}
+}
+
 func TestTsvDuplicateParams(t *testing.T) {
 	rows := loadTsv(t, "duplicate-params")
 	if len(rows) == 0 {
