@@ -18,9 +18,9 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 |-------|------|---------|
 | `title` | `string` | from `spec.info.title` |
 | `version` | `string` | from `spec.info.version` |
-| `servers` | `{ url, variables? }[]` | from `spec.servers`, normalised as `info.servers` describes |
-| `auth` | `false` | present only when the spec declares no security |
-| `security` | `{ scheme, type, in, name, prefix }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
+| `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
+| `auth` | `false` | present only when neither the spec nor the guide declares security |
+| `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
 
 ### `info.servers`
 
@@ -49,6 +49,13 @@ rewritten. Any other run of braces, such as `{{{base_url}}}`, `{{base_url}`
 or `{{base-url}}`, stays as written, and so does a variable already in
 single braces. Each case is a row in `test/servers.tsv`.
 
+A server the guide declares adds `name`, its key in the guide, and
+`scheme`, the security scheme the server uses by default. The guide names
+a server of the spec by its URL, whatever trailing slash either has, and
+adds a server for a URL the spec lacks, after the spec's own; the
+[guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
+gives the rules, and each case is a row in `test/guide-servers.tsv`.
+
 ### `info.security`
 
 A generated client sends one credential, so `scheme` names a single scheme.
@@ -65,6 +72,45 @@ array of the schemes sent together, so a pair such as `X-Auth-Email` with
 `X-Auth-Key` sits there beside a bearer token. `exchange` names an
 operation that trades a credential for an access token. Each case is a row
 in `test/security.tsv`.
+
+The guide can declare schemes the spec omits. A guide scheme marked
+`primary` takes the spec's place, and the spec's primary moves to the
+front of `alternatives`, while `exchange` stays on `info.security`. Each
+scheme carries `scheme`, its name, and `type`. `in`, `name` and `prefix`
+describe an OpenAPI type only. An `hmac` scheme carries instead an `hmac`
+block, every field filled, which says how each request is signed. A
+PayConex guide, as the
+[guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
+writes it, gives:
+
+```jsonic
+security: {
+  scheme: "hmac"
+  type: "hmac"
+  hmac: {
+    header: "authorization"
+    value: "Hmac id=\"{id}\", nonce=\"{nonce}\", timestamp=\"{timestamp}\", response=\"{signature}\""
+    sign: "{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}"
+    digest: "sha256"
+    key: "utf8"
+    output: "hex"
+    body: { digest: "sha256", output: "hex" }
+    nonce: { bytes: 32, output: "hex" }
+    time: "unix"
+    path: "path"
+  }
+  alternatives: [
+    [ { scheme: "basicAuth", type: "http", in: "header", name: "Authorization", prefix: "Basic" } ]
+  ]
+}
+servers: [
+  { url: "https://api.payconex.net/", name: "prod", scheme: "hmac" }
+  { url: "https://api-cert.payconex.net", name: "cert", scheme: "basicAuth" }
+]
+```
+
+Each case of the merge is a row in `test/guide-security.tsv`, and
+[`model/apidef.aontu`](../../model/apidef.aontu) declares both shapes.
 
 ## `ModelEntity`
 
