@@ -2380,6 +2380,72 @@ func TestTsvSecurity(t *testing.T) {
 	}
 }
 
+func TestTsvTokenTarget(t *testing.T) {
+	rows := loadTsv(t, "token-target")
+	if len(rows) == 0 {
+		t.Fatal("no token-target rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var token string
+			var server, want any
+			unmarshalCol(t, row, "token", &token)
+			unmarshalCol(t, row, "server", &server)
+			unmarshalCol(t, row, "expected", &want)
+			var got any
+			if target := tokenTarget(token, server); target != nil {
+				got = target
+			}
+			if !jsonEqual(got, want) {
+				b, _ := json.Marshal(got)
+				t.Errorf("got  %s\nwant %s", b, row["expected"])
+			}
+		})
+	}
+}
+
+func TestTsvClientCredentials(t *testing.T) {
+	rows := loadTsv(t, "client-credentials")
+	if len(rows) == 0 {
+		t.Fatal("no client-credentials rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
+			if err != nil {
+				t.Fatal(err)
+			}
+			warn := MakeWarner("warning", nil)
+			ctx := &ApiDefContext{
+				Def:      def,
+				Warn:     warn,
+				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{}}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := getKit(ctx)["info"].(map[string]any)
+			security, _ := info["security"].(map[string]any)
+			var want any
+			unmarshalCol(t, row, "exchange", &want)
+			if !jsonEqual(security["exchange"], want) {
+				got, _ := json.Marshal(security["exchange"])
+				t.Errorf("exchange\ngot  %s\nwant %s", got, row["exchange"])
+			}
+			notes := []any{}
+			for _, w := range warn.History() {
+				notes = append(notes, w["note"])
+			}
+			var wantNotes any
+			unmarshalCol(t, row, "warnings", &wantNotes)
+			if !jsonEqual(notes, wantNotes) {
+				got, _ := json.Marshal(notes)
+				t.Errorf("warnings\ngot  %s\nwant %s", got, row["warnings"])
+			}
+		})
+	}
+}
+
 func TestTsvServers(t *testing.T) {
 	rows := loadTsv(t, "servers")
 	if len(rows) == 0 {

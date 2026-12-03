@@ -47,55 +47,6 @@ const topTransform = async function(
   // the docs generated from it) never carry an empty/degenerate description.
   kit.info.description = ensureDescription(kit.info)
 
-  let security: Record<string, any> | null = null
-  let exchange: Record<string, string> | null = null
-  let unsecured = false
-
-  if (true === def.graphql) {
-    // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
-    // report every secured GraphQL API (Linear included) as public and
-    // suppress all generated auth code. Take the explicit build option
-    // instead: only an option that actively says "public" emits the no-auth
-    // signal; silence leaves auth unset so the SDK's own config governs.
-    const authopt = ctx.opts?.auth
-    if (null != authopt) {
-      if (false === authopt.active) {
-        unsecured = true
-      }
-      else {
-        security = {
-          scheme: authopt.scheme ?? 'apikey',
-          type: authopt.type ?? 'apiKey',
-          in: authopt.in ?? 'header',
-          name: authopt.name ?? 'Authorization',
-          prefix: authopt.prefix ?? '',
-        }
-      }
-    }
-  }
-  else if (!specDeclaresAuth(def)) {
-    unsecured = true
-  }
-  else {
-    // Describe the primary security scheme so generators can emit the
-    // API's actual credential format instead of assuming `Bearer` —
-    // e.g. Statuspage documents `Authorization: OAuth <key>`.
-    security = resolveSecurity(def)
-    exchange = null == security ? null : findAuthExchange(def)
-  }
-
-  // A scheme the guide declares secures even an API the definition leaves open.
-  security = withGuideSecurity(security, guide, def)
-  if (null != security) {
-    kit.info.security = security
-    if (null != exchange) {
-      kit.info.security.exchange = exchange
-    }
-  }
-  else if (unsecured) {
-    kit.info.auth = false
-  }
-
   if (def.host) {
     kit.info.servers.push({
       url: (def.schemes?.[0] ?? 'https') + '://' + join([def.host, def.basePath], '/', true)
@@ -144,6 +95,56 @@ const topTransform = async function(
           ' the server variable `base`; set the `server` build option to fix one',
       })
     }
+  }
+
+  let security: Record<string, any> | null = null
+  let exchange: Record<string, any> | null | undefined = null
+  let unsecured = false
+
+  if (true === def.graphql) {
+    // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
+    // report every secured GraphQL API (Linear included) as public and
+    // suppress all generated auth code. Take the explicit build option
+    // instead: only an option that actively says "public" emits the no-auth
+    // signal; silence leaves auth unset so the SDK's own config governs.
+    const authopt = ctx.opts?.auth
+    if (null != authopt) {
+      if (false === authopt.active) {
+        unsecured = true
+      }
+      else {
+        security = {
+          scheme: authopt.scheme ?? 'apikey',
+          type: authopt.type ?? 'apiKey',
+          in: authopt.in ?? 'header',
+          name: authopt.name ?? 'Authorization',
+          prefix: authopt.prefix ?? '',
+        }
+      }
+    }
+  }
+  else if (!specDeclaresAuth(def)) {
+    unsecured = true
+  }
+  else {
+    // Describe the primary security scheme so generators can emit the
+    // API's actual credential format instead of assuming `Bearer` —
+    // e.g. Statuspage documents `Authorization: OAuth <key>`.
+    security = resolveSecurity(def)
+    exchange = null == security ? null :
+      declaredExchange(ctx, def, security.scheme, kit.info.servers[0]) ?? findAuthExchange(def)
+  }
+
+  // A scheme the guide declares secures even an API the definition leaves open.
+  security = withGuideSecurity(security, guide, def)
+  if (null != security) {
+    kit.info.security = security
+    if (null != exchange) {
+      kit.info.security.exchange = exchange
+    }
+  }
+  else if (unsecured) {
+    kit.info.auth = false
   }
 
   for (const ignored of def[IGNORED_HEADERS_KEY] ?? []) {
@@ -381,8 +382,7 @@ function isHttpUrl(v: any): boolean {
 // the definition's first, else the first declared scheme. Every other entry
 // the operations accept is an alternative, its schemes sent together.
 function resolveSecurity(def: any): Record<string, any> | null {
-  const defined = def.components?.securitySchemes ?? def.securityDefinitions
-  const schemes: Record<string, any> = isObject(defined) ? defined : {}
+  const schemes = securitySchemes(def)
 
   const declared = (name: string) =>
     Object.prototype.hasOwnProperty.call(schemes, name) && isObject(schemes[name])
@@ -411,6 +411,12 @@ function resolveSecurity(def: any): Record<string, any> | null {
   }
 
   return out
+}
+
+
+function securitySchemes(def: any): Record<string, any> {
+  const defined = def.components?.securitySchemes ?? def.securityDefinitions
+  return isObject(defined) ? defined : {}
 }
 
 
@@ -612,7 +618,8 @@ function withGuideServers(servers: any[], guide: any): any[] {
     if ('string' !== typeof entry?.url) {
       continue
     }
-    const url = withScheme(entry.url)
+    const braced = singleBraces(entry.url)
+    const url = withScheme(braced.url)
     const settings: Record<string, any> = { name }
     for (const key of ['description', 'scheme']) {
       if ('string' === typeof entry[key]) {
@@ -628,7 +635,11 @@ function withGuideServers(servers: any[], guide: any): any[] {
       }
     })
     if (!named) {
-      out.push({ url, ...settings })
+      const server: Record<string, any> = { url, ...settings }
+      if (0 < braced.names.length) {
+        declareVariables(server, braced.names)
+      }
+      out.push(server)
     }
   }
 
@@ -772,6 +783,197 @@ function findAuthExchange(def: any): Record<string, string> | null {
 }
 
 
+// A declared client-credentials flow outranks the heuristic exchange.
+function declaredExchange(
+  ctx: any, def: any, schemeName: string, server: any): Record<string, any> | null {
+  const flow = clientCredentialsFlow(securitySchemes(def)[schemeName])
+  if (null == flow) {
+    return null
+  }
+
+  const tokenUrl = 'string' === typeof flow.tokenUrl ? flow.tokenUrl.trim() : ''
+  const target = tokenTarget(tokenUrl, server)
+  if (null == target) {
+    ctx.warn?.({
+      note: 'oauth2 scheme `' + schemeName + '` declares a client-credentials flow ' +
+        ('' === tokenUrl ? 'with no token URL' :
+          'whose token URL `' + tokenUrl + '` resolves to neither a path under the server URL `' +
+          serverUrl(server) + '` nor an absolute http(s) URL, with every variable filled') +
+        ': no exchange is taken from it',
+    })
+    return null
+  }
+
+  const scope = scopeNames(flow.scopes).join(' ')
+  return {
+    grant: 'client_credentials',
+    method: 'POST',
+    response: 'access_token',
+    ...('' === scope ? {} : { scope }),
+    ...target,
+  }
+}
+
+
+// OpenAPI keeps the flow under `flows`; a Swagger definition marks it `application`.
+function clientCredentialsFlow(scheme: any): any {
+  if (!isObject(scheme) || 'string' !== typeof scheme.type ||
+    'oauth2' !== scheme.type.toLowerCase()) {
+    return null
+  }
+  if (isObject(scheme.flows)) {
+    return isObject(scheme.flows.clientCredentials) ? scheme.flows.clientCredentials : null
+  }
+  return 'application' === scheme.flow ? scheme : null
+}
+
+
+// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
+function scopeNames(scopes: any): string[] {
+  return isObject(scopes) ? Object.keys(scopes).filter((name) =>
+    '' !== name && '$ref' !== name && 'x-ref' !== name) : []
+}
+
+
+function serverUrl(server: any): string {
+  return isObject(server) && 'string' === typeof server.url ? server.url : ''
+}
+
+
+const URL_AUTHORITY_RE = /^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?\/\/[^/?#]*/
+const URI_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/
+const HTTP_URL_RE = /^[Hh][Tt][Tt][Pp][Ss]?:\/\/[^/?#]/
+const SERVER_VARIABLE_RE = /\{([^{}]+)\}/g
+const BRACE_RE = /[{}]/
+
+
+// A path under the server URL, else an absolute http(s) URL, once each server
+// variable takes its default; a variable left in either refuses it.
+function tokenTarget(tokenUrl: string, server: any): { path: string } | { url: string } | null {
+  const variables = isObject(server) ? server.variables : undefined
+  const ref = withDefaults(tokenUrl.trim(), variables)
+  if ('' === ref) {
+    return null
+  }
+  const base = withDefaults(serverUrl(server).trim(), variables)
+  const target = resolveReference(base, ref)
+  const path = pathUnder(target, base)
+  if (null != path) {
+    return BRACE_RE.test(path) ? null : { path }
+  }
+  if (!HTTP_URL_RE.test(target) || BRACE_RE.test(target)) {
+    return null
+  }
+  const colon = target.indexOf(':')
+  return { url: asciiLower(target.slice(0, colon)) + target.slice(colon) }
+}
+
+
+function withDefaults(url: string, variables: any): string {
+  return url.replace(SERVER_VARIABLE_RE, (whole: string, name: string) => {
+    const variable = isObject(variables) &&
+      Object.prototype.hasOwnProperty.call(variables, name) ? variables[name] : undefined
+    const value = isObject(variable) ? variable.default : undefined
+    return 'string' === typeof value && '' !== value ? value : whole
+  })
+}
+
+
+type UrlParts = { origin: string, path: string, suffix: string }
+
+
+// The origin is the scheme and authority, or a leading variable standing for
+// them as it does in a server URL.
+function splitUrl(url: string): UrlParts {
+  const lead = LEADING_VARIABLE_RE.exec(url)
+  const origin = URL_AUTHORITY_RE.exec(url)?.[0] ?? (null == lead ? '' : '{' + lead[1] + '}')
+  const rest = url.slice(origin.length)
+  const at = rest.search(/[?#]/)
+  return at < 0 ? { origin, path: rest, suffix: '' } :
+    { origin, path: rest.slice(0, at), suffix: rest.slice(at) }
+}
+
+
+// RFC 3986, section 5.2.2.
+function resolveReference(base: string, ref: string): string {
+  const r = splitUrl(ref)
+  if ('' === r.origin && URI_SCHEME_RE.test(ref)) {
+    return ref
+  }
+  const b = splitUrl(base)
+  let origin = r.origin
+  let path = r.path
+  if (origin.startsWith('//')) {
+    origin = (URI_SCHEME_RE.exec(b.origin)?.[0] ?? 'https:') + origin
+  }
+  else if ('' === origin) {
+    origin = b.origin
+    path = '' === r.path ? b.path : r.path.startsWith('/') ? r.path :
+      '' !== b.origin && '' === b.path ? '/' + r.path :
+        b.path.slice(0, b.path.lastIndexOf('/') + 1) + r.path
+  }
+  return origin + removeDotSegments(path) + r.suffix
+}
+
+
+// RFC 3986, section 5.2.4.
+function removeDotSegments(path: string): string {
+  let input = path
+  let output = ''
+  const dropLast = () => output.slice(0, Math.max(0, output.lastIndexOf('/')))
+  while ('' !== input) {
+    if (input.startsWith('../')) {
+      input = input.slice(3)
+    }
+    else if (input.startsWith('./') || input.startsWith('/./')) {
+      input = input.slice(2)
+    }
+    else if ('/.' === input) {
+      input = '/'
+    }
+    else if (input.startsWith('/../')) {
+      input = input.slice(3)
+      output = dropLast()
+    }
+    else if ('/..' === input) {
+      input = '/'
+      output = dropLast()
+    }
+    else if ('.' === input || '..' === input) {
+      input = ''
+    }
+    else {
+      const next = input.indexOf('/', 1)
+      const end = next < 0 ? input.length : next
+      output += input.slice(0, end)
+      input = input.slice(end)
+    }
+  }
+  return output
+}
+
+
+// The scheme and host compare without ASCII case.
+function pathUnder(target: string, base: string): string | null {
+  const b = splitUrl(base)
+  const t = splitUrl(target)
+  if ('' !== b.suffix || asciiLower(b.origin) !== asciiLower(t.origin)) {
+    return null
+  }
+  const prefix = b.path.replace(/\/+$/, '') + '/'
+  if (!t.path.startsWith(prefix)) {
+    return null
+  }
+  const path = t.path.slice(prefix.length).replace(/^\/+/, '')
+  return '' === path ? null : path + t.suffix
+}
+
+
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => c.toLowerCase())
+}
+
+
 function findAuthPrefix(text: unknown): string | null {
   if ('string' !== typeof text || '' === text) {
     return null
@@ -868,4 +1070,5 @@ export {
   resolveWebsite,
   homepageFromServer,
   findAuthPrefix,
+  tokenTarget,
 }

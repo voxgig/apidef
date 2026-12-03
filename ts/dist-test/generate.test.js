@@ -58,6 +58,21 @@ const FILES = [
     'flow/' + PREFIX + 'BasicPlanetFlow.aontu',
     'flow/' + PREFIX + 'flow-index.aontu',
 ];
+const OAUTH_DEF = 'oauth.yaml';
+const OAUTH_SCHEMES = [
+    '  securitySchemes:',
+    '    oauth:',
+    '      type: oauth2',
+    '      flows:',
+    '        clientCredentials:',
+    '          tokenUrl: /oauth/token',
+    '          scopes:',
+    '            planets:write: Change planets',
+    '            planets:read: Read planets',
+    'security:',
+    '  - oauth: []',
+    '',
+].join('\n');
 const staged = [];
 // Laid out as a consumer project, with the package installed beside the
 // model, so the package include resolves from any working directory.
@@ -233,6 +248,23 @@ function meta(folder) {
         node_assert_1.default.strictEqual(res.ok, false);
         node_assert_1.default.deepStrictEqual(res.steps, []);
         node_assert_1.default.ok(warnings(folder)?.includes('!! BUILD FAILED !!'), String(warnings(folder)));
+    });
+    (0, node_test_1.test)('client-credentials-flow-reaches-api-info', async () => {
+        const folder = stage();
+        const defdir = Path.join(Path.dirname(folder), 'def');
+        Fs.writeFileSync(Path.join(defdir, OAUTH_DEF), Fs.readFileSync(Path.join(defdir, DEF), 'utf8') + OAUTH_SCHEMES);
+        const res = await inProject(folder, () => generate(folder, OAUTH_DEF));
+        node_assert_1.default.strictEqual(res.ok, true, String(res.err?.message));
+        const info = read(folder, 'api/' + PREFIX + 'api-info.aontu');
+        node_assert_1.default.ok(info.includes([
+            '        exchange: {',
+            '          grant: "client_credentials"',
+            '          method: "POST"',
+            '          path: "oauth/token"',
+            '          response: "access_token"',
+            '          scope: "planets:write planets:read"',
+            '        }',
+        ].join('\n')), info);
     });
     (0, node_test_1.test)('guide-failure-writes-warnings', async () => {
         const folder = stage('@"./nope.aontu"');

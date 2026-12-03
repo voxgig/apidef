@@ -76,7 +76,7 @@ import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
 import { buildRelations, resolvePathList } from '../dist/transform/entity'
 import {
-  resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite,
+  resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite, tokenTarget,
   guideDeclarationErrors, templateTokens,
 } from '../dist/transform/top'
 
@@ -1604,24 +1604,20 @@ describe('tsv-servers', () => {
 })
 
 
-describe('tsv-guide-security', () => {
-  const rows = loadTsv('guide-security')
+describe('tsv-token-target', () => {
+  const rows = loadTsv('token-target')
   test('has rows', () => assert.ok(0 < rows.length))
   for (const row of rows) {
-    test(row.name, async () => {
-      const def = await parse('OpenAPI', row.spec, { file: row.name })
-      const apimodel: any = { main: { kit: {} } }
-      await topTransform({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined })
-      assert.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security))
-      assert.deepStrictEqual(apimodel.main.kit.info.auth ?? null,
-        '' === row.auth ? null : JSON.parse(row.auth))
+    test(row.name, () => {
+      assert.deepStrictEqual(
+        tokenTarget(JSON.parse(row.token), JSON.parse(row.server)), JSON.parse(row.expected))
     })
   }
 })
 
 
-describe('tsv-guide-servers', () => {
-  const rows = loadTsv('guide-servers')
+describe('tsv-client-credentials', () => {
+  const rows = loadTsv('client-credentials')
   test('has rows', () => assert.ok(0 < rows.length))
   for (const row of rows) {
     test(row.name, async () => {
@@ -1629,36 +1625,12 @@ describe('tsv-guide-servers', () => {
       const apimodel: any = { main: { kit: {} } }
       await topTransform({
         apimodel,
-        def: { info: {}, ...JSON.parse(row.def) },
-        guide: JSON.parse(row.guide),
+        def: await parse('OpenAPI', row.spec, { file: row.name }),
         warn: (warning: any) => warnings.push(warning),
       })
-      assert.deepStrictEqual(apimodel.main.kit.info.servers, JSON.parse(row.servers))
+      assert.deepStrictEqual(
+        apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange))
       assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
-    })
-  }
-})
-
-
-describe('tsv-guide-declaration-errors', () => {
-  const rows = loadTsv('guide-declaration-errors')
-  test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
-    test(row.name, async () => {
-      const def = await parse('OpenAPI', row.spec, { file: row.name })
-      assert.deepStrictEqual(guideDeclarationErrors(JSON.parse(row.guide), def),
-        JSON.parse(row.errors))
-    })
-  }
-})
-
-
-describe('tsv-template-tokens', () => {
-  const rows = loadTsv('template-tokens')
-  test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
-    test(row.name, () => {
-      assert.deepStrictEqual(templateTokens(JSON.parse(row.template)), JSON.parse(row.tokens))
     })
   }
 })
@@ -2220,6 +2192,66 @@ describe('tsv-flow-textfield', () => {
       } as any)
       const update = flow.step.find((step: any) => 'update' === step.o)
       assert.strictEqual(update?.i.textfield ?? null, JSON.parse(row.expected))
+    })
+  }
+})
+
+
+describe('tsv-guide-security', () => {
+  const rows = loadTsv('guide-security')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const def = await parse('OpenAPI', row.spec, { file: row.name })
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined })
+      assert.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security))
+      assert.deepStrictEqual(apimodel.main.kit.info.auth ?? null,
+        '' === row.auth ? null : JSON.parse(row.auth))
+    })
+  }
+})
+
+
+describe('tsv-guide-servers', () => {
+  const rows = loadTsv('guide-servers')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const warnings: any[] = []
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({
+        apimodel,
+        def: { info: {}, ...JSON.parse(row.def) },
+        guide: JSON.parse(row.guide),
+        warn: (warning: any) => warnings.push(warning),
+      })
+      assert.deepStrictEqual(apimodel.main.kit.info.servers, JSON.parse(row.servers))
+      assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
+    })
+  }
+})
+
+
+describe('tsv-guide-declaration-errors', () => {
+  const rows = loadTsv('guide-declaration-errors')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const def = await parse('OpenAPI', row.spec, { file: row.name })
+      assert.deepStrictEqual(guideDeclarationErrors(JSON.parse(row.guide), def),
+        JSON.parse(row.errors))
+    })
+  }
+})
+
+
+describe('tsv-template-tokens', () => {
+  const rows = loadTsv('template-tokens')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.deepStrictEqual(templateTokens(JSON.parse(row.template)), JSON.parse(row.tokens))
     })
   }
 })

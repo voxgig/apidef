@@ -69,9 +69,60 @@ skipped. The scheme is the first of:
 
 `alternatives` lists every other entry the operations accept, each one an
 array of the schemes sent together, so a pair such as `X-Auth-Email` with
-`X-Auth-Key` sits there beside a bearer token. `exchange` names an
-operation that trades a credential for an access token. Each case is a row
-in `test/security.tsv`.
+`X-Auth-Key` sits there beside a bearer token. Each case is a row in
+`test/security.tsv`. `exchange` says how the client buys an access token,
+as the next section describes.
+
+### `info.security.exchange`
+
+An exchange comes from the spec's own declaration when it makes one, and
+otherwise from an operation that looks like a token endpoint.
+
+When the scheme is `oauth2` and declares a client-credentials flow (an
+OpenAPI `flows.clientCredentials`, beside any other flow, or a Swagger 2.0
+scheme with `flow: application`), the exchange is that grant. The solar
+spec, given such a flow with `tokenUrl: /oauth/token`, writes:
+
+```jsonic
+exchange: {
+  grant: "client_credentials"
+  method: "POST"
+  path: "oauth/token"
+  response: "access_token"
+  scope: "planets:write planets:read"
+}
+```
+
+`scope` joins the flow's scope names with spaces, in the order the spec
+declares them, and is absent when it declares none. The exchange carries no
+`active`, because whether a client runs it is the project's choice rather
+than the spec's: the project switches it on in its own model.
+
+The token URL is resolved against the first server URL as RFC 3986
+resolves a reference, so a server URL without a trailing slash drops its
+last segment: `oauth/token` against `https://api.example.com/v1` is
+`https://api.example.com/oauth/token`, and against
+`https://api.example.com/v1/` it is `https://api.example.com/v1/oauth/token`.
+A token URL under the server URL (the same scheme and host, compared without
+case, and a path below the server's) is written as `path`: what follows
+the server URL, with no leading slash. Any other is written as `url`, the
+absolute `http` or `https` URL.
+
+Each server variable takes its `default` in both URLs before they are
+compared. A variable with no default, or an empty one, stays as written,
+so a token URL that repeats the server URL's own variable is still a
+`path`, and a token URL left holding a variable anywhere else gives no
+exchange. Neither does a flow with no token URL, or one that resolves to
+neither form: a warning names the scheme and the token URL, and the
+operation rule below still applies. Each case is a row in
+`test/token-target.tsv` or `test/client-credentials.tsv`.
+
+Without a declared flow, `exchange` names an operation that trades a
+credential for an access token: a `POST` that clears the spec's `security`
+and answers with a token field, in a spec whose own `security` requires a
+credential. It is written as `{ path, method, response, request }`, with
+`request` only when the operation takes a credential field apidef looks
+for. Each case is a row in `test/auth-exchange.tsv`.
 
 The guide can declare schemes the spec omits. A guide scheme marked
 `primary` takes the spec's place, and the spec's primary moves to the

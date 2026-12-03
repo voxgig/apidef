@@ -1304,21 +1304,17 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
-(0, node_test_1.describe)('tsv-guide-security', () => {
-    const rows = loadTsv('guide-security');
+(0, node_test_1.describe)('tsv-token-target', () => {
+    const rows = loadTsv('token-target');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
     for (const row of rows) {
-        (0, node_test_1.test)(row.name, async () => {
-            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            const apimodel = { main: { kit: {} } };
-            await (0, top_2.topTransform)({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined });
-            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security));
-            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.deepStrictEqual((0, top_2.tokenTarget)(JSON.parse(row.token), JSON.parse(row.server)), JSON.parse(row.expected));
         });
     }
 });
-(0, node_test_1.describe)('tsv-guide-servers', () => {
-    const rows = loadTsv('guide-servers');
+(0, node_test_1.describe)('tsv-client-credentials', () => {
+    const rows = loadTsv('client-credentials');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
     for (const row of rows) {
         (0, node_test_1.test)(row.name, async () => {
@@ -1326,31 +1322,11 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
             const apimodel = { main: { kit: {} } };
             await (0, top_2.topTransform)({
                 apimodel,
-                def: { info: {}, ...JSON.parse(row.def) },
-                guide: JSON.parse(row.guide),
+                def: await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }),
                 warn: (warning) => warnings.push(warning),
             });
-            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.servers, JSON.parse(row.servers));
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange));
             node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
-        });
-    }
-});
-(0, node_test_1.describe)('tsv-guide-declaration-errors', () => {
-    const rows = loadTsv('guide-declaration-errors');
-    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
-        (0, node_test_1.test)(row.name, async () => {
-            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            node_assert_1.default.deepStrictEqual((0, top_2.guideDeclarationErrors)(JSON.parse(row.guide), def), JSON.parse(row.errors));
-        });
-    }
-});
-(0, node_test_1.describe)('tsv-template-tokens', () => {
-    const rows = loadTsv('template-tokens');
-    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
-        (0, node_test_1.test)(row.name, () => {
-            node_assert_1.default.deepStrictEqual((0, top_2.templateTokens)(JSON.parse(row.template)), JSON.parse(row.tokens));
         });
     }
 });
@@ -1827,6 +1803,56 @@ function flowPoint(spec) {
             });
             const update = flow.step.find((step) => 'update' === step.o);
             node_assert_1.default.strictEqual(update?.i.textfield ?? null, JSON.parse(row.expected));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-guide-security', () => {
+    const rows = loadTsv('guide-security');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined });
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security));
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-guide-servers', () => {
+    const rows = loadTsv('guide-servers');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const warnings = [];
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({
+                apimodel,
+                def: { info: {}, ...JSON.parse(row.def) },
+                guide: JSON.parse(row.guide),
+                warn: (warning) => warnings.push(warning),
+            });
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.servers, JSON.parse(row.servers));
+            node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-guide-declaration-errors', () => {
+    const rows = loadTsv('guide-declaration-errors');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            node_assert_1.default.deepStrictEqual((0, top_2.guideDeclarationErrors)(JSON.parse(row.guide), def), JSON.parse(row.errors));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-template-tokens', () => {
+    const rows = loadTsv('template-tokens');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.deepStrictEqual((0, top_2.templateTokens)(JSON.parse(row.template)), JSON.parse(row.tokens));
         });
     }
 });
