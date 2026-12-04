@@ -667,7 +667,19 @@ function declaredExchange(ctx, def, schemeName, server) {
         });
         return null;
     }
-    const scope = requiredScopes(def, schemeName).join(' ');
+    const scopes = [];
+    for (const name of requiredScopes(def, schemeName)) {
+        if (declaresScope(flow, name)) {
+            scopes.push(name);
+        }
+        else {
+            ctx.warn?.({
+                note: 'oauth2 scheme `' + schemeName + '` is required with scope `' + name +
+                    '`, which its client-credentials flow does not declare: the exchange does not request it',
+            });
+        }
+    }
+    const scope = scopes.join(' ');
     return {
         grant: 'client_credentials',
         method: 'POST',
@@ -686,6 +698,11 @@ function clientCredentialsFlow(scheme) {
         return isObject(scheme.flows.clientCredentials) ? scheme.flows.clientCredentials : null;
     }
     return 'application' === scheme.flow ? scheme : null;
+}
+// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
+function declaresScope(flow, name) {
+    return isObject(flow.scopes) && '$ref' !== name && 'x-ref' !== name &&
+        Object.prototype.hasOwnProperty.call(flow.scopes, name);
 }
 // The scopes each security list names for the scheme, read as
 // resolveSecurity reads the lists, so an operation the guide switches off
