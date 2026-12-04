@@ -764,7 +764,7 @@ func declaredExchange(ctx *ApiDefContext, def map[string]any, schemeName string,
 		"method":   "POST",
 		"response": "access_token",
 	}
-	if scope := strings.Join(scopeNames(def, schemeName, flow["scopes"]), " "); "" != scope {
+	if scope := strings.Join(requiredScopes(def, schemeName), " "); "" != scope {
 		out["scope"] = scope
 	}
 	maps.Copy(out, target)
@@ -787,22 +787,29 @@ func clientCredentialsFlow(scheme any) map[string]any {
 	return nil
 }
 
-// scopeNames is the TypeScript's Object.keys(scopes), in the order Parse
-// recorded; a definition built some other way has none to keep.
-func scopeNames(def map[string]any, schemeName string, scopes any) []string {
-	declared, _ := scopes.(map[string]any)
-	recorded, _ := def[scopeOrderKey].(map[string][]string)
-	order := recorded[schemeName]
-	if order == nil {
-		order = jsKeyOrder(sortedKeys(declared))
+// requiredScopes mirrors ts/src/transform/top.ts.
+func requiredScopes(def map[string]any, schemeName string) []string {
+	lists := operationSecurity(def)
+	if 0 == len(lists) {
+		global, _ := def["security"].([]any)
+		lists = [][]any{global}
 	}
-	names := []string{}
-	for _, name := range order {
-		if _, ok := declared[name]; ok && "" != name && "$ref" != name && "x-ref" != name {
-			names = append(names, name)
+	seen := map[string]bool{}
+	scopes := []string{}
+	for _, reqs := range lists {
+		for _, req := range reqs {
+			declared, _ := req.(map[string]any)
+			named, _ := declared[schemeName].([]any)
+			for _, scope := range named {
+				if name, ok := scope.(string); ok && "" != name && !seen[name] {
+					seen[name] = true
+					scopes = append(scopes, name)
+				}
+			}
 		}
 	}
-	return names
+	sortUTF16(scopes)
+	return scopes
 }
 
 func serverURL(server any) string {
@@ -813,9 +820,12 @@ func serverURL(server any) string {
 
 var (
 	urlAuthorityRE   = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?//[^/?#]*`)
+	originRE         = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?//([^/?#]*)$`)
+	digitsRE         = regexp.MustCompile(`^[0-9]+$`)
 	uriSchemeRE      = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*:`)
 	httpAuthorityRE  = regexp.MustCompile(`^[Hh][Tt][Tt][Pp][Ss]?://[^/?#]`)
 	serverVariableRE = regexp.MustCompile(`\{([^{}]+)\}`)
+	defaultPorts     = map[string]string{"http:": "80", "https:": "443"}
 )
 
 // tokenTarget mirrors ts/src/transform/top.ts.
@@ -937,7 +947,7 @@ func removeDotSegments(path string) string {
 func pathUnder(target string, base string) (string, bool) {
 	b := splitURL(base)
 	t := splitURL(target)
-	if "" != b.suffix || asciiLower(b.origin) != asciiLower(t.origin) {
+	if "" != b.suffix || originKey(b.origin) != originKey(t.origin) {
 		return "", false
 	}
 	prefix := strings.TrimRight(b.path, "/") + "/"
@@ -949,6 +959,36 @@ func pathUnder(target string, base string) (string, bool) {
 		return "", false
 	}
 	return path + t.suffix, true
+}
+
+// originKey mirrors ts/src/transform/top.ts.
+func originKey(origin string) string {
+	parts := originRE.FindStringSubmatch(origin)
+	if parts == nil {
+		return asciiLower(origin)
+	}
+	scheme, authority := asciiLower(parts[1]), parts[2]
+	at := strings.LastIndex(authority, "@")
+	hostport := authority[at+1:]
+	bracket := -1
+	if strings.HasPrefix(hostport, "[") {
+		bracket = strings.Index(hostport, "]")
+	}
+	host, port := hostport, ""
+	if colon := strings.Index(hostport[bracket+1:], ":"); 0 <= colon {
+		host, port = hostport[:bracket+1+colon], hostport[bracket+2+colon:]
+	}
+	if digitsRE.MatchString(port) {
+		if port = strings.TrimLeft(port, "0"); "" == port {
+			port = "0"
+		}
+	}
+	if "" != port && defaultPorts[scheme] != port {
+		port = ":" + port
+	} else {
+		port = ""
+	}
+	return scheme + "//" + authority[:at+1] + asciiLower(host) + port
 }
 
 func asciiLower(text string) string {

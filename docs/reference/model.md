@@ -81,7 +81,8 @@ otherwise from an operation that looks like a token endpoint.
 When the scheme is `oauth2` and declares a client-credentials flow (an
 OpenAPI `flows.clientCredentials`, beside any other flow, or a Swagger 2.0
 scheme with `flow: application`), the exchange is that grant. The solar
-spec, given such a flow with `tokenUrl: /oauth/token`, writes:
+spec, given such a flow with `tokenUrl: /oauth/token` and a top-level
+`security` entry that names the `planets:read` scope, writes:
 
 ```jsonic
 exchange: {
@@ -89,24 +90,34 @@ exchange: {
   method: "POST"
   path: "oauth/token"
   response: "access_token"
-  scope: "planets:write planets:read"
+  scope: "planets:read"
 }
 ```
 
-`scope` joins the flow's scope names with spaces, in the order the spec
-declares them, and is absent when it declares none. The exchange carries no
-`active`, because whether a client runs it is the project's choice rather
-than the spec's: the project switches it on in its own model.
+`scope` holds the sorted scope names that the `security` lists give the
+scheme, separated by spaces. Those are the lists that choose the scheme, so
+an operation the guide switches off still counts, and the spec's own list
+counts when there is no operation. A scope the flow declares and no list
+names is not requested. When no list names a scope, `scope` is absent and
+the authorization server applies its default, as section 3.3 of RFC 6749
+provides. The exchange carries no `active`, because whether a client runs it
+is the project's choice rather than the spec's: the project switches it on
+in its own model.
 
 The token URL is resolved against the first server URL as RFC 3986
 resolves a reference, so a server URL without a trailing slash drops its
 last segment: `oauth/token` against `https://api.example.com/v1` is
 `https://api.example.com/oauth/token`, and against
 `https://api.example.com/v1/` it is `https://api.example.com/v1/oauth/token`.
-A token URL under the server URL (the same scheme and host, compared without
-case, and a path below the server's) is written as `path`: what follows
-the server URL, with no leading slash. Any other is written as `url`, the
-absolute `http` or `https` URL.
+A token URL under the server URL is written as `path`: what follows the
+server URL, with no leading slash. It is under the server URL when its path
+lies below the server's and the two origins match once each is normalized
+as sections 6.2.2 and 6.2.3 of RFC 3986 describe: the scheme and host
+without case, and the port as the number it names, so an empty port or the
+scheme's default, 80 for `http` and 443 for `https`, is the same as none.
+`https://api.example.com:443/v1/token` against `https://api.example.com/v1`
+is the `path` `token`. Any other token URL is written as `url`, the absolute
+`http` or `https` URL.
 
 Each server variable takes its `default` in both URLs before they are
 compared. A variable with no default, or an empty one, stays as written,

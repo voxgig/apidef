@@ -804,7 +804,7 @@ function declaredExchange(
     return null
   }
 
-  const scope = scopeNames(flow.scopes).join(' ')
+  const scope = requiredScopes(def, schemeName).join(' ')
   return {
     grant: 'client_credentials',
     method: 'POST',
@@ -828,10 +828,26 @@ function clientCredentialsFlow(scheme: any): any {
 }
 
 
-// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
-function scopeNames(scopes: any): string[] {
-  return isObject(scopes) ? Object.keys(scopes).filter((name) =>
-    '' !== name && '$ref' !== name && 'x-ref' !== name) : []
+// The scopes each security list names for the scheme, read as
+// resolveSecurity reads the lists, so an operation the guide switches off
+// still counts.
+function requiredScopes(def: any, schemeName: string): string[] {
+  const opsecurity = operationSecurity(def)
+  const scopes = new Set<string>()
+  for (const reqs of 0 < opsecurity.length ? opsecurity : [def.security]) {
+    if (!Array.isArray(reqs)) continue
+    for (const req of reqs) {
+      const named = isObject(req) && Object.prototype.hasOwnProperty.call(req, schemeName) ?
+        req[schemeName] : undefined
+      if (!Array.isArray(named)) continue
+      for (const scope of named) {
+        if ('string' === typeof scope && '' !== scope) {
+          scopes.add(scope)
+        }
+      }
+    }
+  }
+  return [...scopes].sort()
 }
 
 
@@ -841,6 +857,9 @@ function serverUrl(server: any): string {
 
 
 const URL_AUTHORITY_RE = /^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?\/\/[^/?#]*/
+const ORIGIN_RE = /^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?\/\/([^/?#]*)$/
+const DIGITS_RE = /^[0-9]+$/
+const DEFAULT_PORTS: Record<string, string> = { 'http:': '80', 'https:': '443' }
 const URI_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/
 const HTTP_URL_RE = /^[Hh][Tt][Tt][Pp][Ss]?:\/\/[^/?#]/
 const SERVER_VARIABLE_RE = /\{([^{}]+)\}/g
@@ -953,11 +972,10 @@ function removeDotSegments(path: string): string {
 }
 
 
-// The scheme and host compare without ASCII case.
 function pathUnder(target: string, base: string): string | null {
   const b = splitUrl(base)
   const t = splitUrl(target)
-  if ('' !== b.suffix || asciiLower(b.origin) !== asciiLower(t.origin)) {
+  if ('' !== b.suffix || originKey(b.origin) !== originKey(t.origin)) {
     return null
   }
   const prefix = b.path.replace(/\/+$/, '') + '/'
@@ -966,6 +984,29 @@ function pathUnder(target: string, base: string): string | null {
   }
   const path = t.path.slice(prefix.length).replace(/^\/+/, '')
   return '' === path ? null : path + t.suffix
+}
+
+
+// RFC 3986, sections 6.2.2.1 and 6.2.3: the scheme and host without case,
+// and a port as the number it names, dropped when empty or the default.
+function originKey(origin: string): string {
+  const parts = ORIGIN_RE.exec(origin)
+  if (null == parts) {
+    return asciiLower(origin)
+  }
+  const scheme = asciiLower(parts[1] ?? '')
+  const authority = parts[2]
+  const at = authority.lastIndexOf('@')
+  const hostport = authority.slice(at + 1)
+  const bracket = hostport.startsWith('[') ? hostport.indexOf(']') : -1
+  const colon = hostport.indexOf(':', bracket + 1)
+  const host = colon < 0 ? hostport : hostport.slice(0, colon)
+  let port = colon < 0 ? '' : hostport.slice(colon + 1)
+  if (DIGITS_RE.test(port)) {
+    port = port.replace(/^0+(?=.)/, '')
+  }
+  return scheme + '//' + authority.slice(0, at + 1) + asciiLower(host) +
+    ('' === port || DEFAULT_PORTS[scheme] === port ? '' : ':' + port)
 }
 
 

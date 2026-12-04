@@ -43,7 +43,8 @@ const generateOAuthSchemes = `  securitySchemes:
             planets:write: Change planets
             planets:read: Read planets
 security:
-  - oauth: []
+  - oauth:
+      - planets:read
 `
 
 func stageGenerate(t *testing.T) string {
@@ -491,7 +492,7 @@ func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
 		"          method: \"POST\"",
 		"          path: \"oauth/token\"",
 		"          response: \"access_token\"",
-		"          scope: \"planets:write planets:read\"",
+		"          scope: \"planets:read\"",
 		"        }",
 	}, "\n")
 	if info := readGenerated(t, folder, "api/"+generatePrefix+"api-info.aontu"); !strings.Contains(info, want) {

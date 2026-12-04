@@ -45,17 +45,12 @@ func Parse(kind string, source string, meta map[string]string) (map[string]any, 
 // its security schemes, which its plain maps lose.
 const schemeOrderKey = "x-apidef-scheme-order"
 
-// scopeOrderKey annotates it, per scheme, with the declared order of the
-// scopes of its client-credentials flow.
-const scopeOrderKey = "x-apidef-scope-order"
-
 func parseOpenAPI(source string, meta map[string]string) (map[string]any, error) {
 	var parsed map[string]any
 
 	// Use tabnas/yaml to parse (handles both JSON and YAML)
 	result, err := yaml.Parse(source)
 	schemeOrder := declaredSchemeOrder(result)
-	scopeOrder := declaredScopeOrder(result)
 	annotateExamplesOrder(result, "")
 	// tabnas/yaml returns insertion-ordered *tabnas.OrderedMap nodes;
 	// apidef works on plain maps, so flatten them back.
@@ -96,10 +91,6 @@ func parseOpenAPI(source string, meta map[string]string) (map[string]any, error)
 	delete(parsed, schemeOrderKey)
 	if 0 < len(schemeOrder) {
 		parsed[schemeOrderKey] = schemeOrder
-	}
-	delete(parsed, scopeOrderKey)
-	if 0 < len(scopeOrder) {
-		parsed[scopeOrderKey] = scopeOrder
 	}
 
 	if paths, ok := parsed["paths"].(map[string]any); ok {
@@ -247,80 +238,6 @@ func declaredSchemeOrder(root any) []string {
 		return jsKeyOrder(schemes.Keys)
 	}
 	return nil
-}
-
-// declaredScopeOrder reads the scope names of each scheme's client-credentials
-// flow from the ordered parse, as declaredSchemeOrder reads the schemes.
-func declaredScopeOrder(root any) map[string][]string {
-	doc, _ := root.(*tabnas.OrderedMap)
-	schemes := orderedSchemes(root)
-	if schemes == nil {
-		return nil
-	}
-	out := map[string][]string{}
-	for _, name := range schemes.Keys {
-		scheme := followOrdered(doc, schemes.Vals[name], map[string]bool{})
-		flow := scheme
-		if flows := followOrdered(doc, scheme.get("flows"), map[string]bool{}); flows != nil {
-			flow = followOrdered(doc, flows.get("clientCredentials"), map[string]bool{})
-		} else if "application" != scheme.get("flow") {
-			continue
-		}
-		if scopes := followOrdered(doc, flow.get("scopes"), map[string]bool{}); scopes != nil {
-			out[name] = jsKeyOrder(scopes.keys())
-		}
-	}
-	return out
-}
-
-// orderedChain is a node of the ordered parse and the targets its local $ref
-// leads to; a key is read from the first that has it, as the resolver lets an
-// alias's own keywords win.
-type orderedChain []*tabnas.OrderedMap
-
-func (chain orderedChain) get(key string) any {
-	for _, node := range chain {
-		if val, ok := node.Vals[key]; ok {
-			return val
-		}
-	}
-	return nil
-}
-
-// keys lists the keys of the object the chain resolves to, in the order the
-// TypeScript's spread gives them: the target's, then each alias's own.
-func (chain orderedChain) keys() []string {
-	seen := map[string]bool{"$ref": true}
-	out := []string{}
-	for i := len(chain) - 1; 0 <= i; i-- {
-		for _, key := range chain[i].Keys {
-			if !seen[key] {
-				seen[key] = true
-				out = append(out, key)
-			}
-		}
-	}
-	return out
-}
-
-// followOrdered mirrors resolvePointerIn and followAlias on the ordered parse.
-func followOrdered(root *tabnas.OrderedMap, node any, active map[string]bool) orderedChain {
-	m, _ := node.(*tabnas.OrderedMap)
-	if m == nil {
-		return nil
-	}
-	ref, _ := m.Vals["$ref"].(string)
-	if !strings.HasPrefix(ref, "#/") || active[ref] {
-		return orderedChain{m}
-	}
-	active[ref] = true
-	defer delete(active, ref)
-	var target any = root
-	for _, raw := range strings.Split(ref[2:], "/") {
-		part := strings.ReplaceAll(strings.ReplaceAll(raw, "~1", "/"), "~0", "~")
-		target = followOrdered(root, target, active).get(part)
-	}
-	return append(orderedChain{m}, followOrdered(root, target, active)...)
 }
 
 func orderedSchemes(root any) *tabnas.OrderedMap {
