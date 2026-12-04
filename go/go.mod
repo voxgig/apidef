@@ -2,6 +2,8 @@ module github.com/voxgig/apidef/go
 
 go 1.26.0
 
+toolchain go1.26.11
+
 require (
 	github.com/aontu-lang/aontu/go v0.76.3
 	github.com/jostraca/jostraca/go v0.42.0

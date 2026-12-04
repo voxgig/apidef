@@ -76,5 +76,10 @@
   },
   "allowScripts": {
     "@vvago/vale": true
+  },
+  "overrides": {
+    "@vvago/vale": {
+      "tar": "^8.0.2"
+    }
   }
 }
