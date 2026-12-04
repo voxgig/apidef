@@ -2393,6 +2393,93 @@ func removeLegacyAon(log Logger, file string) bool {
 	return true
 }
 
+// modelFileHead is the head of each kind of model file apidef writes, whatever
+// its namespace. Whitespace is listed, as JavaScript's \s matches more than Go's.
+var modelFileHead = map[string]*regexp.Regexp{
+	"entity": regexp.MustCompile(`^# Entity: `),
+	"flow":   regexp.MustCompile(`^# [^ \t\r\n:]+\r?\n\r?\nmain: [^ \t\r\n:]+: flow: [^ \t\r\n:]+:\r?\n`),
+}
+
+func ownModelFile(kind string, src string) bool {
+	head := modelFileHead[kind]
+	return head != nil && head.MatchString(src)
+}
+
+// gcModelFiles removes apidef's model files of a kind that this run did not
+// write, keeping a name that is the same file as a kept one. Mirrors
+// gcModelFiles in ts/src/utility.ts.
+func gcModelFiles(log Logger, modelFolder string, kind string, prefix string, keep []string) []string {
+	removed := []string{}
+	folder := filepath.Join(modelFolder, kind)
+
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return removed
+	}
+
+	kept := map[string]bool{}
+	keptFiles := []os.FileInfo{}
+	for _, name := range keep {
+		kept[name] = true
+		if info, err := os.Stat(filepath.Join(folder, name)); err == nil {
+			keptFiles = append(keptFiles, info)
+		}
+	}
+
+	for _, entry := range entries {
+		name := entry.Name()
+		// `.aon` is what a project generated before the rename still holds.
+		if !strings.HasSuffix(name, ".aontu") && !strings.HasSuffix(name, ".aon") {
+			continue
+		}
+		if !strings.HasPrefix(name, prefix) || kept[name] {
+			continue
+		}
+
+		file := filepath.Join(folder, name)
+		if info, err := os.Stat(file); err == nil && sameFileAsAny(info, keptFiles) {
+			continue
+		}
+
+		src, err := os.ReadFile(file)
+		if err == nil && !ownModelFile(kind, string(src)) {
+			continue
+		}
+		if err == nil {
+			err = os.Remove(file)
+		}
+		if err != nil {
+			if log != nil {
+				log.Warn(map[string]any{
+					"point": kind + "-gc-failed", "file": name, "err": err.Error(),
+					"note": "could not gc " + name + ": " + err.Error(),
+				})
+			}
+			continue
+		}
+
+		removed = append(removed, name)
+		if log != nil {
+			log.Info(map[string]any{
+				"point": kind + "-gc", "file": name,
+				"note": "removed orphaned " + kind + " model file " + name +
+					" (no longer derived from the def)",
+			})
+		}
+	}
+
+	return removed
+}
+
+func sameFileAsAny(info os.FileInfo, files []os.FileInfo) bool {
+	for _, other := range files {
+		if os.SameFile(info, other) {
+			return true
+		}
+	}
+	return false
+}
+
 // FindPathsWithPrefix counts paths that start with a given prefix.
 func FindPathsWithPrefix(ctx *ApiDefContext, pathStr string, strict bool, param bool) int {
 	if !param {

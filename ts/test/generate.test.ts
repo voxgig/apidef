@@ -30,6 +30,24 @@ const FILES = [
 ]
 
 
+const OAUTH_DEF = 'oauth.yaml'
+const OAUTH_SCHEMES = [
+  '  securitySchemes:',
+  '    oauth:',
+  '      type: oauth2',
+  '      flows:',
+  '        clientCredentials:',
+  '          tokenUrl: /oauth/token',
+  '          scopes:',
+  '            planets:write: Change planets',
+  '            planets:read: Read planets',
+  'security:',
+  '  - oauth:',
+  '      - planets:read',
+  '',
+].join('\n')
+
+
 const staged: string[] = []
 
 
@@ -185,6 +203,44 @@ describe('generate', () => {
   })
 
 
+  test('rerun-collects-orphan-flow', async () => {
+    const folder = stage()
+    await generate(folder)
+
+    const orphan = 'flow/' + PREFIX + 'BasicCometFlow.aontu'
+    Fs.writeFileSync(Path.join(folder, orphan),
+      '# BasicCometFlow\n\nmain: kit: flow: BasicCometFlow:\n{\n  entity: "comet"\n}\n')
+    const notes = 'flow/' + PREFIX + 'comet-notes.aontu'
+    Fs.writeFileSync(Path.join(folder, notes), '# Notes on the comet flow\n')
+
+    const res = await generate(folder)
+
+    assert.strictEqual(res.ok, true, String(res.err?.message))
+    assert.deepStrictEqual(res.jres.files.written, [])
+    assert.strictEqual(Fs.existsSync(Path.join(folder, orphan)), false)
+    assert.strictEqual(Fs.existsSync(Path.join(folder, notes)), true)
+  })
+
+
+  // On a case-insensitive volume the earlier spelling and this run's are one
+  // file, which holds this run's flow; elsewhere the earlier one is an orphan.
+  test('case-only-flow-rename-keeps-the-written-file', async () => {
+    const folder = stage()
+    Fs.mkdirSync(Path.join(folder, 'flow'))
+    Fs.writeFileSync(Path.join(folder, 'flow', PREFIX + 'BasicMOONFlow.aontu'),
+      '# BasicMOONFlow\n\nmain: kit: flow: BasicMOONFlow:\n{\n  entity: "moon"\n}\n')
+
+    const res = await generate(folder)
+
+    assert.strictEqual(res.ok, true, String(res.err?.message))
+    const flows = FILES.filter((file) => file.startsWith('flow/'))
+    assert.deepStrictEqual(
+      Fs.readdirSync(Path.join(folder, 'flow')).map((file) => file.toLowerCase()).sort(),
+      flows.map((file) => file.slice('flow/'.length).toLowerCase()).sort())
+    assert.ok(read(folder, flows[0]).includes('main: kit: flow: BasicMoonFlow:'))
+  })
+
+
   // A project generated before `.aon` was retired keeps apidef's `.aon`
   // files; only the twins of files written now are apidef's to remove.
   test('upgrade-removes-legacy-aon-twins', async () => {
@@ -258,6 +314,27 @@ describe('generate', () => {
     assert.strictEqual(res.ok, false)
     assert.deepStrictEqual(res.steps, [])
     assert.ok(warnings(folder)?.includes('!! BUILD FAILED !!'), String(warnings(folder)))
+  })
+
+
+  test('client-credentials-flow-reaches-api-info', async () => {
+    const folder = stage()
+    const defdir = Path.join(Path.dirname(folder), 'def')
+    Fs.writeFileSync(Path.join(defdir, OAUTH_DEF),
+      Fs.readFileSync(Path.join(defdir, DEF), 'utf8') + OAUTH_SCHEMES)
+    const res = await inProject(folder, () => generate(folder, OAUTH_DEF))
+
+    assert.strictEqual(res.ok, true, String(res.err?.message))
+    const info = read(folder, 'api/' + PREFIX + 'api-info.aontu')
+    assert.ok(info.includes([
+      '        exchange: {',
+      '          grant: "client_credentials"',
+      '          method: "POST"',
+      '          path: "oauth/token"',
+      '          response: "access_token"',
+      '          scope: "planets:read"',
+      '        }',
+    ].join('\n')), info)
   })
 
 

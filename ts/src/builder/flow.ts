@@ -15,6 +15,7 @@ import {
 import {
   nom,
   formatJsonSrc,
+  gcModelFiles,
 } from '../utility'
 
 
@@ -86,9 +87,34 @@ main: ${KIT}: flow: ${flow.name}:
 
 
 
+// The files the flow builder writes, its index last.
+function flowFiles(flowNames: string[], outprefix: string | undefined): string[] {
+  const prefix = null == outprefix ? '' : outprefix
+  return [
+    ...Object.values(flowFileBases(flowNames)).map((base) => prefix + base + '.aontu'),
+    prefix + 'flow-index.aontu',
+  ]
+}
+
+
+function gcFlowFiles(
+  fs: any,
+  log: any,
+  modelFolder: string,
+  outprefix: string | undefined,
+  flowNames: string[],
+): string[] {
+  return gcModelFiles(fs, log, modelFolder, 'flow',
+    null == outprefix ? '' : outprefix, flowFiles(flowNames, outprefix))
+}
+
+
+
 export {
   makeFlowBuilder,
   flowFileBases,
+  flowFiles,
+  gcFlowFiles,
 }
 
 

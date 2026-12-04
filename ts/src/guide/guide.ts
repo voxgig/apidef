@@ -12,6 +12,8 @@ import { items, isempty } from '@voxgig/struct'
 import { heuristic01 } from './heuristic01'
 import { graphql01 } from './graphql01'
 
+import { guideDeclarationErrors } from '../transform/top'
+
 
 import {
   ApiDefContext,
@@ -253,6 +255,10 @@ async function buildGuide(ctx: ApiDefContext): Promise<any> {
 
     if (0 === errs.length && !isPlainObject(guideModel?.guide)) {
       errs.push(new Error(missingGuideMessage(relativizePath(guidepath), guideprefix)))
+    }
+
+    if (0 === errs.length) {
+      errs.push(...guideDeclarationErrors(guideModel.guide, ctx.def).map((msg) => new Error(msg)))
     }
 
     handleErrors(ctx, errs)

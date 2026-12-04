@@ -199,6 +199,86 @@ describe('transform-top security', () => {
     assert.deepStrictEqual(Object.keys(def.info), ['title'])
   })
 
+  const clientCredentials = (tokenUrl: string, scopes?: any, named: string[] = []) => ({
+    info: { title: 'T' },
+    servers: [{ url: 'https://api.example.com/v1' }],
+    security: [{ oauth: named }],
+    paths: {
+      '/items': { get: { responses: { 200: { description: 'ok' } } } },
+      '/auth/token': {
+        post: {
+          security: [],
+          responses: {
+            200: {
+              content: {
+                'application/json': {
+                  schema: { type: 'object', properties: { access_token: { type: 'string' } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+    components: {
+      securitySchemes: {
+        oauth: {
+          type: 'oauth2',
+          flows: {
+            authorizationCode: {
+              authorizationUrl: 'https://api.example.com/authorize',
+              tokenUrl: 'https://api.example.com/code-token',
+              scopes: { admin: 'Administer' },
+            },
+            clientCredentials: { tokenUrl, scopes },
+          },
+        },
+      },
+    },
+  })
+
+  test('a declared client-credentials flow outranks a token endpoint', async () => {
+    const ctx = makeCtx(clientCredentials(
+      'https://api.example.com/v1/oauth/token', { write: 'Write items', read: 'Read items' },
+      ['write', 'read']))
+    await topTransform(ctx)
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security, {
+      scheme: 'oauth', type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
+      exchange: {
+        grant: 'client_credentials', method: 'POST', response: 'access_token',
+        scope: 'read write', path: 'oauth/token',
+      },
+    })
+  })
+
+  test('an operation the guide switches off still names scopes for the exchange', async () => {
+    const def: any = clientCredentials(
+      'https://api.example.com/v1/oauth/token', { read: 'Read', admin: 'Administer' }, ['read'])
+    def.paths['/admin'] = {
+      get: { security: [{ oauth: ['admin'] }], responses: { 200: { description: 'ok' } } },
+    }
+    const ctx = makeCtx(def)
+    ctx.guide = {
+      entity: {
+        admin: {
+          name: 'admin', orig: 'admin', active: false,
+          path: { '/admin': { op: { load: { method: 'GET' } } } },
+        },
+      },
+    }
+    await topTransform(ctx)
+    assert.strictEqual(ctx.apimodel.main[KIT].info.security.exchange.scope, 'admin read')
+  })
+
+  test('a token URL outside the server URL is kept whole', async () => {
+    const ctx = makeCtx(clientCredentials('https://auth.example.com/oauth/token'))
+    await topTransform(ctx)
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security.exchange, {
+      grant: 'client_credentials', method: 'POST', response: 'access_token',
+      url: 'https://auth.example.com/oauth/token',
+    })
+  })
+
   test('the fallback is the first scheme the parsed source declares', async () => {
     const def = await parse('OpenAPI', JSON.stringify({
       openapi: '3.0.0', info: { title: 't', version: '1' },

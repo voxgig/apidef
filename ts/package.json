@@ -1,6 +1,6 @@
 {
   "name": "@voxgig/apidef",
-  "version": "8.36.0",
+  "version": "8.38.0",
   "main": "dist/apidef.js",
   "type": "commonjs",
   "types": "dist/apidef.d.ts",
@@ -76,5 +76,10 @@
   },
   "allowScripts": {
     "@vvago/vale": true
+  },
+  "overrides": {
+    "@vvago/vale": {
+      "tar": "^8.0.2"
+    }
   }
 }

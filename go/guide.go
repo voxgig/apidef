@@ -282,9 +282,18 @@ func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
 	}
 
 	guideModel, _ := out.(map[string]any)
-	if _, ok := guideModel["guide"].(map[string]any); !ok {
+	guide, ok := guideModel["guide"].(map[string]any)
+	if !ok {
 		return nil, &GuideErrors{Errs: []error{
 			errors.New(missingGuideMessage(RelativizePath(guidePath), prefix))}}
+	}
+
+	if msgs := guideDeclarationErrors(guide, ctx.Def); 0 < len(msgs) {
+		errs := make([]error, len(msgs))
+		for i, msg := range msgs {
+			errs[i] = errors.New(msg)
+		}
+		return nil, &GuideErrors{Errs: errs}
 	}
 
 	return guideModel, nil

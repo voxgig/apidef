@@ -72,11 +72,13 @@ proj/
 ```
 
 > A spec with no `servers` entry still builds. The `top` transform takes the
-> base URL from the `server` option given to `makeBuild` (`server:
-> 'https://api.example.com'`), and without one records it as the server
-> variable `base`, which the generated SDK asks its caller to supply, and
-> writes a warning. A document a framework generates, FastAPI for example,
-> names no server unless the app declares one.
+> servers the guide declares, else the base URL from the `server` option
+> given to `makeBuild` (`server: 'https://api.example.com'`), and without
+> either records it as the server variable `base`, which the generated SDK
+> asks its caller to supply, and writes a warning. A document a framework
+> generates, FastAPI for example, names no server unless the app declares
+> one. The guide's `server` section is described in
+> [the guide reference](./guide.md#security-schemes-and-servers-the-definition-omits).
 
 ## The guide file
 
@@ -113,9 +115,9 @@ on the first run, and a bare `@"<outprefix>base-guide.aontu"` include gains its
 `./` the same way. The `.aon` files apidef itself wrote are removed as their
 `.aontu` successors are written: the base guide, `api/<outprefix>api-info.aon`,
 `entity/<outprefix>entity-index.aon`, each current flow file and
-`flow/<outprefix>flow-index.aon`, and an entity record written as `.aon` is
-collected with the orphaned entity files. Other `.aon` files in those folders
-are left alone.
+`flow/<outprefix>flow-index.aon`, and an entity record or a flow written as
+`.aon` is collected with the orphaned entity and flow files. Other `.aon` files
+in those folders are left alone.
 
 ## Control flags (`ctrl.step`)
 

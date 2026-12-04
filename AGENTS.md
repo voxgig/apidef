@@ -133,8 +133,11 @@ What the code needs, and what to measure before trusting any of it:
   nothing enforces it locally. The default `node` on a given machine is
   routinely older than a 24 that is also installed — read `node --version`, and
   put the 24 you have on `PATH` rather than assuming the default is it.
-- **A Go toolchain matching `go/go.mod`**, which declares `go 1.26.0` and no
-  `toolchain` directive. An older `go` binary still builds while
+- **A Go toolchain matching `go/go.mod`**, which declares `go 1.26.0`, the
+  floor a module requiring this one inherits, and `toolchain go1.26.11`, the
+  patch release this module builds and tests with so that `govulncheck` finds
+  no reachable standard-library vulnerability; `setup-go` in `build.yml` reads
+  the `toolchain` line too. An older `go` binary still builds while
   `GOTOOLCHAIN=auto` can fetch that version, and fails where the fetch cannot
   happen — so `go version` and `go env GOTOOLCHAIN` are the two things to read
   before blaming the code.
@@ -142,7 +145,10 @@ What the code needs, and what to measure before trusting any of it:
   `@vvago/vale` devDependency's install script, which `ts/.npmrc` turns off
   so that CI never downloads it: `cd ts && npm ci --ignore-scripts=false`
   installs it; `make scan-prose` exits non-zero when it is missing rather
-  than skipping the Vale half.
+  than skipping the Vale half. The script extracts the binary with `tar`,
+  which an `overrides` entry in `ts/package.json` holds at `^8.0.2`, past
+  advisories that reach every 7.x `@vvago/vale` 3.25.1 asks for; drop the
+  entry once a `@vvago/vale` release depends on tar 8 itself.
 - **`gh`**, for a release dispatch — see "Releasing" for what to do when it is
   absent, which is not to hand the release back.
 - **An `apidef-validate` checkout**, for the Go golden comparisons in

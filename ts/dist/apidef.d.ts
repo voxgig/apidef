@@ -5,6 +5,7 @@ import { nom, formatJSONIC, depluralize, sanitizeSlug, slugToPascalCase, getMode
 import { operationFacts, operationIndex, resolvedSpec } from './resolved';
 import type { OperationFacts, OperationSelector, ResolvedSpec } from './resolved';
 import { gcEntityFiles } from './builder/entity/entity';
+import { gcFlowFiles } from './builder/flow';
 declare function warningsFileText(history: any[]): string;
 declare function ApiDef(opts: ApiDefOptions): {
     generate: (spec: any) => Promise<ApiDefResult>;
@@ -19,5 +20,5 @@ export type { ApiDefOptions, };
 export type { PathDef, MethodDef, ServerDef, ServerVariableDef, ParameterDef, SchemaDef, } from './def';
 export type { CmpDesc, BasicMethodDesc, MethodDesc, MethodEntityDesc, EntityDesc, EntityPathDesc, PathDesc, OpDesc, } from './desc';
 export type { OpName, ArgKind, NamesCluster, ModelEntityRelations, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, Model, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, } from './model';
-export { KIT, ApiDef, gcEntityFiles, warningsFileText, parse, formatJSONIC, depluralize, sanitizeSlug, slugToPascalCase, getModelPath, nom, VALID_CANON, CANON_ONE, operationFacts, operationIndex, resolvedSpec, };
+export { KIT, ApiDef, gcEntityFiles, gcFlowFiles, warningsFileText, parse, formatJSONIC, depluralize, sanitizeSlug, slugToPascalCase, getModelPath, nom, VALID_CANON, CANON_ONE, operationFacts, operationIndex, resolvedSpec, };
 export type { OperationSelector, OperationFacts, ResolvedSpec, };

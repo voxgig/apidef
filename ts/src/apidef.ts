@@ -91,22 +91,24 @@ import type { OperationFacts, OperationSelector, ResolvedSpec } from './resolved
 
 import { makeEntityBuilder } from './builder/entity'
 import { gcEntityFiles } from './builder/entity/entity'
-import { makeFlowBuilder, flowFileBases } from './builder/flow'
+import { makeFlowBuilder, flowFiles, gcFlowFiles } from './builder/flow'
 
 // Log non-fatal wierdness.
 const dlog = getdlog('apidef', __filename)
 
 
+function flowNames(apimodel: any): string[] {
+  return Object.values(apimodel?.main?.[KIT]?.flow ?? {}).map((flow: any) => String(flow.name))
+}
+
+
 // The model files the builders write besides the entity records.
 function ownModelFiles(apimodel: any, outprefix: string | undefined): string[] {
   const prefix = null == outprefix ? '' : outprefix
-  const flows = Object.values(apimodel?.main?.[KIT]?.flow ?? {})
-  const bases = flowFileBases(flows.map((flow: any) => String(flow.name)))
   return [
     'api/' + prefix + 'api-info.aontu',
     'entity/' + prefix + 'entity-index.aontu',
-    ...Object.values(bases).map((base) => 'flow/' + prefix + base + '.aontu'),
-    'flow/' + prefix + 'flow-index.aontu',
+    ...flowFiles(flowNames(apimodel), outprefix).map((file) => 'flow/' + file),
   ]
 }
 
@@ -366,6 +368,14 @@ function ApiDef(opts: ApiDefOptions) {
         log.warn({ point: 'entity-gc-failed', err, note: String(err?.message) })
       }
 
+      try {
+        gcFlowFiles(fs, log, opts.folder as string, opts.outprefix,
+          flowNames(ctx.apimodel))
+      }
+      catch (err: any) {
+        log.warn({ point: 'flow-gc-failed', err, note: String(err?.message) })
+      }
+
       for (const file of ownModelFiles(ctx.apimodel, opts.outprefix)) {
         removeLegacyAon(fs, log, Path.join(opts.folder as string, file))
       }
@@ -575,6 +585,7 @@ export {
   KIT,
   ApiDef,
   gcEntityFiles,
+  gcFlowFiles,
   warningsFileText,
   parse,
   formatJSONIC,

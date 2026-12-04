@@ -31,6 +31,22 @@ var generateFiles = []string{
 	"flow/" + generatePrefix + "flow-index.aontu",
 }
 
+const generateOAuthDef = "oauth.yaml"
+
+const generateOAuthSchemes = `  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes:
+            planets:write: Change planets
+            planets:read: Read planets
+security:
+  - oauth:
+      - planets:read
+`
+
 func stageGenerate(t *testing.T) string {
 	t.Helper()
 	return stageGenerateGuide(t, "guide: {}")
@@ -273,6 +289,73 @@ func TestGenerateRerunOverwritesHandEditAndCollectsOrphan(t *testing.T) {
 	}
 }
 
+func TestGenerateRerunCollectsOrphanFlow(t *testing.T) {
+	folder := stageGenerate(t)
+	runGenerate(t, folder)
+
+	orphan := filepath.Join(folder, "flow", generatePrefix+"BasicCometFlow.aontu")
+	if err := os.WriteFile(orphan, []byte(
+		"# BasicCometFlow\n\nmain: kit: flow: BasicCometFlow:\n{\n  entity: \"comet\"\n}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	notes := filepath.Join(folder, "flow", generatePrefix+"comet-notes.aontu")
+	if err := os.WriteFile(notes, []byte("# Notes on the comet flow\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runGenerate(t, folder)
+
+	if len(res.Jres.Files.Written) != 0 {
+		t.Errorf("written: %v", res.Jres.Files.Written)
+	}
+	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
+		t.Error("orphaned flow file was not collected")
+	}
+	if _, err := os.Stat(notes); err != nil {
+		t.Errorf("a file apidef did not write was removed: %v", err)
+	}
+}
+
+// On a case-insensitive volume the earlier spelling and this run's are one
+// file, which holds this run's flow; elsewhere the earlier one is an orphan.
+func TestGenerateCaseOnlyFlowRenameKeepsTheWrittenFile(t *testing.T) {
+	folder := stageGenerate(t)
+	if err := os.MkdirAll(filepath.Join(folder, "flow"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "flow", generatePrefix+"BasicMOONFlow.aontu"), []byte(
+		"# BasicMOONFlow\n\nmain: kit: flow: BasicMOONFlow:\n{\n  entity: \"moon\"\n}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	runGenerate(t, folder)
+
+	entries, err := os.ReadDir(filepath.Join(folder, "flow"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, entry := range entries {
+		got = append(got, strings.ToLower(entry.Name()))
+	}
+	want := []string{}
+	flows := []string{}
+	for _, file := range generateFiles {
+		if strings.HasPrefix(file, "flow/") {
+			flows = append(flows, file)
+			want = append(want, strings.ToLower(strings.TrimPrefix(file, "flow/")))
+		}
+	}
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("flow folder: %v, want %v", got, want)
+	}
+	if !strings.Contains(readGenerated(t, folder, flows[0]), "main: kit: flow: BasicMoonFlow:") {
+		t.Errorf("%s does not hold this run's flow", flows[0])
+	}
+}
+
 func TestGenerateUpgradeRemovesLegacyAonTwins(t *testing.T) {
 	folder := stageGenerate(t)
 	legacy := []string{
@@ -382,6 +465,38 @@ func TestGenerateParseFailureWritesWarnings(t *testing.T) {
 	}
 	if text, _ := readWarnings(t, folder); !strings.Contains(text, "!! BUILD FAILED !!") {
 		t.Errorf("warnings: %q", text)
+	}
+}
+
+func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
+	folder := stageGenerate(t)
+	defdir := filepath.Join(filepath.Dir(folder), "def")
+	src, err := os.ReadFile(filepath.Join(defdir, generateDef))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(defdir, generateOAuthDef),
+		append(src, generateOAuthSchemes...), 0644); err != nil {
+		t.Fatal(err)
+	}
+	inProject(t, folder)
+
+	res, err := generateDefAt(folder, generateOAuthDef)
+
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v res=%+v", err, res)
+	}
+	want := strings.Join([]string{
+		"        exchange: {",
+		"          grant: \"client_credentials\"",
+		"          method: \"POST\"",
+		"          path: \"oauth/token\"",
+		"          response: \"access_token\"",
+		"          scope: \"planets:read\"",
+		"        }",
+	}, "\n")
+	if info := readGenerated(t, folder, "api/"+generatePrefix+"api-info.aontu"); !strings.Contains(info, want) {
+		t.Errorf("api-info.aontu:\n%s", info)
 	}
 }
 

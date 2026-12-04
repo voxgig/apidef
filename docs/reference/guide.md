@@ -11,9 +11,15 @@ decision. Types live in [`ts/src/types.ts`](../../ts/src/types.ts) (`Guide`,
 ```
 guide
 ├─ entity { <name>: GuideEntity }
+├─ security { <name>: GuideSecurity }
+├─ server { <name>: GuideServer }
 ├─ metrics GuideMetrics
 └─ control {}
 ```
+
+The heuristic writes `entity` and `metrics`. The `security` and `server`
+sections are yours alone: they declare
+[security schemes and servers the definition omits](#security-schemes-and-servers-the-definition-omits).
 
 ### `GuideEntity`
 
@@ -985,6 +991,108 @@ guide: entity: upload: session: slot: { entity: "episode", action: "audio" }
 ```
 
 The model's `session` lists the dialects and the headers each one sends.
+
+### Security schemes and servers the definition omits
+
+A definition can leave out a scheme its API requires, or a server it
+answers at. PayConex's declares only HTTP Basic and one server, while the
+API signs each request with HMAC in production and takes Basic only on its
+certification server. The guide declares both, keyed by name:
+
+```jsonic
+guide: security: hmac: { type: 'hmac', primary: true }
+guide: server: prod: { url: 'https://api.payconex.net/', scheme: 'hmac' }
+guide: server: cert: { url: 'https://api-cert.payconex.net', scheme: 'basicAuth' }
+```
+
+The model's `info.security` is then the `hmac` scheme with every signing
+default, its `alternatives` hold `basicAuth`, and `info.servers` names
+both servers with the scheme each one uses. The
+[model reference](./model.md#infosecurity) shows the result.
+
+A `security` entry is a `GuideSecurity`:
+
+| field | type | meaning |
+|-------|------|---------|
+| `type` | `string` | `hmac`, or an OpenAPI type: `http`, `apiKey`, `oauth2` or `openIdConnect` |
+| `primary` | `boolean?` | `true` makes it the scheme the client sends |
+| `hmac` | `object` | how an `hmac` scheme signs each request; every field has a default |
+
+An OpenAPI type is described as the same scheme in a definition is, from
+the fields its OpenAPI security scheme object takes: `in` and `name` for
+`apiKey`, and `scheme`, such as `basic`, for `http`.
+
+The `hmac` defaults are PayConex's published scheme, and a value written
+in the guide replaces only its own field:
+
+| field | default | meaning |
+|-------|---------|---------|
+| `header` | `authorization` | the header the signature is sent in |
+| `value` | `Hmac id="{id}", nonce="{nonce}", timestamp="{timestamp}", response="{signature}"` | the header's value |
+| `sign` | `{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}` | the string the signature is made from |
+| `digest` | `sha256` | the signature's digest: `sha256` or `sha512` |
+| `key` | `utf8` | how the secret is read as the key: `utf8`, `hex` or `base64` |
+| `output` | `hex` | the signature's encoding: `hex`, `base64` or `base64url` |
+| `body.digest` | `sha256` | the digest of the request body's hash |
+| `body.output` | `hex` | the encoding of the request body's hash |
+| `nonce.bytes` | `32` | the number of random bytes in each nonce |
+| `nonce.output` | `hex` | the nonce's encoding |
+| `time` | `unix` | the timestamp: `unix` seconds, `unixms` or `iso` |
+| `path` | `path` | the path signed: `path` alone, or `path+query` |
+
+`value` and `sign` are templates. Each names its tokens in braces, from
+`method`, `path`, `query`, `host`, `contenttype`, `nonce`, `timestamp`,
+`bodyhash`, `id` and `signature`, and a `\n` in one is a newline. Every
+pair of braces that holds no brace is a token, so a template has no
+literal braces. The rows of
+[`test/template-tokens.tsv`](../../test/template-tokens.tsv) pin how a
+template is read.
+
+A guide scheme with `primary: true` becomes the scheme the client sends,
+and the definition's own primary moves to the front of `alternatives`.
+Every other guide scheme is appended to `alternatives` on its own, in
+code point order of the names. Where neither side has a primary, as in a
+definition that declares no security, the first guide scheme in that order
+is the primary. Any guide scheme makes the API one that authenticates, so
+`auth` is never `false` beside one.
+
+A `server` entry is a `GuideServer`:
+
+| field | type | meaning |
+|-------|------|---------|
+| `url` | `string` | a server the definition declares, whatever trailing slash either has; any other URL adds a server |
+| `description` | `string?` | replaces the server's description |
+| `scheme` | `string?` | the scheme the server uses by default, by name: one the definition or the guide declares |
+
+The server whose URL matches takes the entry's name, as `name`, and its
+`scheme` and `description`. A URL that matches none adds a server after
+the definition's own, in code point order of the names. A URL is read as
+a definition's server URL is, so `api.example.com` gains `https://`. A
+definition that names no server takes the guide's servers as its list,
+and the `server` build option and the `base` variable apply only when
+neither one names a server. A scheme of the definition that no operation
+uses, but a server names, joins `alternatives`, so the model describes
+every scheme a server names.
+
+The build fails in the guide stage, as it does on an aontu error, with a
+message naming the entry, when the guide:
+
+- names a token outside the set in `value` or `sign`, or `{signature}` in
+  `sign`, which cannot sign itself;
+- declares a scheme the definition already declares;
+- marks more than one scheme primary;
+- gives a server no `url`, or two servers one URL;
+- names, as a server's `scheme`, a scheme neither the definition nor the
+  guide declares.
+
+A value outside the schema, such as `digest: 'md5'` or `type: 'hamc'`,
+fails as aontu reports it. The rows of
+[`test/guide-security.tsv`](../../test/guide-security.tsv),
+[`test/guide-servers.tsv`](../../test/guide-servers.tsv) and
+[`test/guide-declaration-errors.tsv`](../../test/guide-declaration-errors.tsv)
+pin each case in both builds, and
+[`ts/test/hmac-guide.test.ts`](../../ts/test/hmac-guide.test.ts) runs the
+preceding example through the whole pipeline.
 
 ### Covering a subset of a large API
 

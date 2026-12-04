@@ -1,10 +1,10 @@
 
-import { join } from '@voxgig/struct'
+import { join, clone } from '@voxgig/struct'
 
 import { KIT } from '../types'
 
 import {
-  firstSentence, authExchangeOp, specSecuredByDefault, sortedEntries,
+  firstSentence, authExchangeOp, specSecuredByDefault, sortedEntries, sortedKeys,
 } from '../utility'
 
 import { METHODS } from '../resolved'
@@ -34,7 +34,7 @@ import type {
 const topTransform = async function(
   ctx: any,
 ): Promise<TransformResult> {
-  const { apimodel, def } = ctx
+  const { apimodel, def, guide } = ctx
   const kit: KitModel = apimodel.main[KIT]
 
   kit.info = stringifyInfoScalars(def.info ?? {})
@@ -46,46 +46,6 @@ const topTransform = async function(
   // letters, synthesise a sentence from the title so the api-info.aontu (and
   // the docs generated from it) never carry an empty/degenerate description.
   kit.info.description = ensureDescription(kit.info)
-
-  if (true === def.graphql) {
-    // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
-    // report every secured GraphQL API (Linear included) as public and
-    // suppress all generated auth code. Take the explicit build option
-    // instead: only an option that actively says "public" emits the no-auth
-    // signal; silence leaves auth unset so the SDK's own config governs.
-    const authopt = ctx.opts?.auth
-    if (null != authopt) {
-      if (false === authopt.active) {
-        kit.info.auth = false
-      }
-      else {
-        kit.info.security = {
-          scheme: authopt.scheme ?? 'apikey',
-          type: authopt.type ?? 'apiKey',
-          in: authopt.in ?? 'header',
-          name: authopt.name ?? 'Authorization',
-          prefix: authopt.prefix ?? '',
-        }
-      }
-    }
-  }
-  else if (!specDeclaresAuth(def)) {
-    kit.info.auth = false
-  }
-  else {
-    // Describe the primary security scheme so generators can emit the
-    // API's actual credential format instead of assuming `Bearer` —
-    // e.g. Statuspage documents `Authorization: OAuth <key>`.
-    const security = resolveSecurity(def)
-    if (null != security) {
-      kit.info.security = security
-
-      const exchange = findAuthExchange(def)
-      if (null != exchange) {
-        kit.info.security.exchange = exchange
-      }
-    }
-  }
 
   if (def.host) {
     kit.info.servers.push({
@@ -112,6 +72,8 @@ const topTransform = async function(
     }
   }
 
+  kit.info.servers = withGuideServers(kit.info.servers as any[], guide)
+
   // No server named: the `server` option, else a `base` variable the caller fills.
   const firstServerUrl: any = kit.info.servers?.[0]?.url
   if (null == firstServerUrl || '' === String(firstServerUrl).trim()) {
@@ -133,6 +95,56 @@ const topTransform = async function(
           ' the server variable `base`; set the `server` build option to fix one',
       })
     }
+  }
+
+  let security: Record<string, any> | null = null
+  let exchange: Record<string, any> | null | undefined = null
+  let unsecured = false
+
+  if (true === def.graphql) {
+    // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
+    // report every secured GraphQL API (Linear included) as public and
+    // suppress all generated auth code. Take the explicit build option
+    // instead: only an option that actively says "public" emits the no-auth
+    // signal; silence leaves auth unset so the SDK's own config governs.
+    const authopt = ctx.opts?.auth
+    if (null != authopt) {
+      if (false === authopt.active) {
+        unsecured = true
+      }
+      else {
+        security = {
+          scheme: authopt.scheme ?? 'apikey',
+          type: authopt.type ?? 'apiKey',
+          in: authopt.in ?? 'header',
+          name: authopt.name ?? 'Authorization',
+          prefix: authopt.prefix ?? '',
+        }
+      }
+    }
+  }
+  else if (!specDeclaresAuth(def)) {
+    unsecured = true
+  }
+  else {
+    // Describe the primary security scheme so generators can emit the
+    // API's actual credential format instead of assuming `Bearer` —
+    // e.g. Statuspage documents `Authorization: OAuth <key>`.
+    security = resolveSecurity(def)
+    exchange = null == security ? null :
+      declaredExchange(ctx, def, security.scheme, kit.info.servers[0]) ?? findAuthExchange(def)
+  }
+
+  // A scheme the guide declares secures even an API the definition leaves open.
+  security = withGuideSecurity(security, guide, def)
+  if (null != security) {
+    kit.info.security = security
+    if (null != exchange) {
+      kit.info.security.exchange = exchange
+    }
+  }
+  else if (unsecured) {
+    kit.info.auth = false
   }
 
   for (const ignored of def[IGNORED_HEADERS_KEY] ?? []) {
@@ -370,8 +382,7 @@ function isHttpUrl(v: any): boolean {
 // the definition's first, else the first declared scheme. Every other entry
 // the operations accept is an alternative, its schemes sent together.
 function resolveSecurity(def: any): Record<string, any> | null {
-  const defined = def.components?.securitySchemes ?? def.securityDefinitions
-  const schemes: Record<string, any> = isObject(defined) ? defined : {}
+  const schemes = securitySchemes(def)
 
   const declared = (name: string) =>
     Object.prototype.hasOwnProperty.call(schemes, name) && isObject(schemes[name])
@@ -400,6 +411,12 @@ function resolveSecurity(def: any): Record<string, any> | null {
   }
 
   return out
+}
+
+
+function securitySchemes(def: any): Record<string, any> {
+  const defined = def.components?.securitySchemes ?? def.securityDefinitions
+  return isObject(defined) ? defined : {}
 }
 
 
@@ -502,6 +519,238 @@ function describeScheme(def: any, schemeName: string, scheme: any): Record<strin
 }
 
 
+function definedScheme(def: any, name: string): Record<string, any> | undefined {
+  const defined = def?.components?.securitySchemes ?? def?.securityDefinitions
+  const scheme = isObject(defined) && Object.prototype.hasOwnProperty.call(defined, name) ?
+    defined[name] : undefined
+  return isObject(scheme) ? scheme : undefined
+}
+
+
+// With no primary on either side, the guide's first scheme is the primary. A
+// definition scheme only a guide server names joins the alternatives, so the
+// model describes every scheme a server names.
+function withGuideSecurity(
+  security: Record<string, any> | null, guide: any, def: any,
+): Record<string, any> | null {
+  const declared = isObject(guide?.security) ? guide.security : {}
+  const names = sortedKeys(declared).filter((name) => isObject(declared[name]))
+  const primary = names.find((name) => true === declared[name].primary) ??
+    (null == security ? names[0] : undefined)
+
+  let out = security
+  const alternatives: any[][] = [...(security?.alternatives ?? [])]
+
+  if (null != primary) {
+    out = guideScheme(def, primary, declared[primary])
+    if (null != security) {
+      alternatives.unshift([withoutAlternatives(security)])
+    }
+  }
+
+  for (const name of names) {
+    if (name !== primary) {
+      alternatives.push([guideScheme(def, name, declared[name])])
+    }
+  }
+
+  for (const name of serverSchemes(guide)) {
+    const scheme = definedScheme(def, name)
+    if (null == scheme || describes(out, alternatives, name)) {
+      continue
+    }
+    if (null == out) {
+      out = describeScheme(def, name, scheme)
+    }
+    else {
+      alternatives.push([describeScheme(def, name, scheme)])
+    }
+  }
+
+  if (null == out) {
+    return null
+  }
+  const scheme = withoutAlternatives(out)
+  return 0 < alternatives.length ? { ...scheme, alternatives } : scheme
+}
+
+
+function withoutAlternatives(security: Record<string, any>): Record<string, any> {
+  const { alternatives: _, ...scheme } = security
+  return scheme
+}
+
+
+function guideScheme(def: any, name: string, entry: any): Record<string, any> {
+  if ('hmac' !== entry.type) {
+    return describeScheme(def, name, entry)
+  }
+  const out: Record<string, any> = { scheme: name, type: 'hmac' }
+  if (isObject(entry.hmac)) {
+    out.hmac = clone(entry.hmac)
+  }
+  return out
+}
+
+
+function serverSchemes(guide: any): string[] {
+  const servers = isObject(guide?.server) ? guide.server : {}
+  return [...new Set(sortedKeys(servers)
+    .map((name) => servers[name]?.scheme)
+    .filter((scheme) => 'string' === typeof scheme))] as string[]
+}
+
+
+function describes(primary: any, alternatives: any[][], name: string): boolean {
+  return name === primary?.scheme ||
+    alternatives.some((set) => set.some((scheme: any) => name === scheme?.scheme))
+}
+
+
+// A guide url is read as a definition server's url is, and matches one
+// whatever trailing slash either has.
+function withGuideServers(servers: any[], guide: any): any[] {
+  const declared = isObject(guide?.server) ? guide.server : {}
+  const out = [...servers]
+
+  for (const name of sortedKeys(declared)) {
+    const entry = declared[name]
+    if ('string' !== typeof entry?.url) {
+      continue
+    }
+    const braced = singleBraces(entry.url)
+    const url = withScheme(braced.url)
+    const settings: Record<string, any> = { name }
+    for (const key of ['description', 'scheme']) {
+      if ('string' === typeof entry[key]) {
+        settings[key] = entry[key]
+      }
+    }
+
+    let named = false
+    out.forEach((server, i) => {
+      if ('string' === typeof server?.url && serverUrlKey(server.url) === serverUrlKey(url)) {
+        out[i] = { ...server, ...settings }
+        named = true
+      }
+    })
+    if (!named) {
+      const server: Record<string, any> = { url, ...settings }
+      if (0 < braced.names.length) {
+        declareVariables(server, braced.names)
+      }
+      out.push(server)
+    }
+  }
+
+  return out
+}
+
+
+function serverUrlKey(url: string): string {
+  return url.replace(/\/+$/, '')
+}
+
+
+const HMAC_TOKENS = [
+  'method', 'path', 'query', 'host', 'contenttype', 'nonce', 'timestamp', 'bodyhash', 'id',
+  'signature',
+]
+
+const TEMPLATE_TOKEN_RE = /\{([^{}]*)\}/g
+
+
+// Any brace pair holding no brace is a token: a template has no literal braces.
+function templateTokens(template: string): string[] {
+  return [...template.matchAll(TEMPLATE_TOKEN_RE)].map((match) => match[1])
+}
+
+
+function guideError(...parts: string[]): string {
+  return '@voxgig/apidef: guide: ' + parts.join(': ')
+}
+
+
+function tick(name: string): string {
+  return '`' + name + '`'
+}
+
+
+// The guide stage fails on these as it does on a schema error.
+function guideDeclarationErrors(guide: any, def: any): string[] {
+  const errs: string[] = []
+  const security = isObject(guide?.security) ? guide.security : {}
+  const servers = isObject(guide?.server) ? guide.server : {}
+
+  const names = sortedKeys(security)
+  for (const name of names) {
+    const where = 'security scheme ' + tick(name)
+    if (null != definedScheme(def, name)) {
+      errs.push(guideError(where, 'the definition declares this scheme already'))
+    }
+    if ('hmac' === security[name]?.type) {
+      errs.push(...templateErrors(where, 'value', security[name].hmac?.value))
+      errs.push(...templateErrors(where, 'sign', security[name].hmac?.sign))
+    }
+  }
+
+  const primaries = names.filter((name) => true === security[name]?.primary)
+  if (1 < primaries.length) {
+    errs.push(guideError('more than one security scheme is primary: ' +
+      primaries.map(tick).join(', ')))
+  }
+
+  const urls = new Map<string, string>()
+  for (const name of sortedKeys(servers)) {
+    const entry = servers[name]
+    const where = 'server ' + tick(name)
+    if ('string' !== typeof entry?.url) {
+      errs.push(guideError(where,
+        'no url, so it neither names a server of the definition nor adds one'))
+    }
+    else {
+      const key = serverUrlKey(withScheme(entry.url))
+      const first = urls.get(key)
+      if (null == first) {
+        urls.set(key, name)
+      }
+      else {
+        errs.push(guideError(where,
+          'url ' + tick(entry.url) + ' is also the url of server ' + tick(first)))
+      }
+    }
+
+    const scheme = entry?.scheme
+    if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+      !Object.prototype.hasOwnProperty.call(security, scheme)) {
+      errs.push(guideError(where, 'scheme ' + tick(scheme) +
+        ' is not a security scheme the definition or the guide declares'))
+    }
+  }
+
+  return errs
+}
+
+
+function templateErrors(where: string, field: string, template: unknown): string[] {
+  if ('string' !== typeof template) {
+    return [guideError(where, 'hmac.' + field + ' is not a template string')]
+  }
+  const errs: string[] = []
+  for (const token of new Set(templateTokens(template))) {
+    if (!HMAC_TOKENS.includes(token)) {
+      errs.push(guideError(where, 'hmac.' + field + ' names the unknown token {' + token +
+        '}; the tokens are ' + HMAC_TOKENS.slice(0, -1).join(', ') + ' and ' +
+        HMAC_TOKENS[HMAC_TOKENS.length - 1]))
+    }
+    else if ('sign' === field && 'signature' === token) {
+      errs.push(guideError(where, 'hmac.sign names {signature}, which only hmac.value may name'))
+    }
+  }
+  return errs
+}
+
+
 function findAuthExchange(def: any): Record<string, string> | null {
   const secured = specSecuredByDefault(def)
   if (!secured) {
@@ -531,6 +780,238 @@ function findAuthExchange(def: any): Record<string, string> | null {
   }
 
   return null
+}
+
+
+// A declared client-credentials flow outranks the heuristic exchange.
+function declaredExchange(
+  ctx: any, def: any, schemeName: string, server: any): Record<string, any> | null {
+  const flow = clientCredentialsFlow(securitySchemes(def)[schemeName])
+  if (null == flow) {
+    return null
+  }
+
+  const tokenUrl = 'string' === typeof flow.tokenUrl ? flow.tokenUrl.trim() : ''
+  const target = tokenTarget(tokenUrl, server)
+  if (null == target) {
+    ctx.warn?.({
+      note: 'oauth2 scheme `' + schemeName + '` declares a client-credentials flow ' +
+        ('' === tokenUrl ? 'with no token URL' :
+          'whose token URL `' + tokenUrl + '` resolves to neither a path under the server URL `' +
+          serverUrl(server) + '` nor an absolute http(s) URL, with every variable filled') +
+        ': no exchange is taken from it',
+    })
+    return null
+  }
+
+  const scope = requiredScopes(def, schemeName).join(' ')
+  return {
+    grant: 'client_credentials',
+    method: 'POST',
+    response: 'access_token',
+    ...('' === scope ? {} : { scope }),
+    ...target,
+  }
+}
+
+
+// OpenAPI keeps the flow under `flows`; a Swagger definition marks it `application`.
+function clientCredentialsFlow(scheme: any): any {
+  if (!isObject(scheme) || 'string' !== typeof scheme.type ||
+    'oauth2' !== scheme.type.toLowerCase()) {
+    return null
+  }
+  if (isObject(scheme.flows)) {
+    return isObject(scheme.flows.clientCredentials) ? scheme.flows.clientCredentials : null
+  }
+  return 'application' === scheme.flow ? scheme : null
+}
+
+
+// The scopes each security list names for the scheme, read as
+// resolveSecurity reads the lists, so an operation the guide switches off
+// still counts.
+function requiredScopes(def: any, schemeName: string): string[] {
+  const opsecurity = operationSecurity(def)
+  const scopes = new Set<string>()
+  for (const reqs of 0 < opsecurity.length ? opsecurity : [def.security]) {
+    if (!Array.isArray(reqs)) continue
+    for (const req of reqs) {
+      const named = isObject(req) && Object.prototype.hasOwnProperty.call(req, schemeName) ?
+        req[schemeName] : undefined
+      if (!Array.isArray(named)) continue
+      for (const scope of named) {
+        if ('string' === typeof scope && '' !== scope) {
+          scopes.add(scope)
+        }
+      }
+    }
+  }
+  return [...scopes].sort()
+}
+
+
+function serverUrl(server: any): string {
+  return isObject(server) && 'string' === typeof server.url ? server.url : ''
+}
+
+
+const URL_AUTHORITY_RE = /^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?\/\/[^/?#]*/
+const ORIGIN_RE = /^([A-Za-z][A-Za-z0-9+.-]*:|\{[^{}]+\}:)?\/\/([^/?#]*)$/
+const DIGITS_RE = /^[0-9]+$/
+const DEFAULT_PORTS: Record<string, string> = { 'http:': '80', 'https:': '443' }
+const URI_SCHEME_RE = /^[A-Za-z][A-Za-z0-9+.-]*:/
+const HTTP_URL_RE = /^[Hh][Tt][Tt][Pp][Ss]?:\/\/[^/?#]/
+const SERVER_VARIABLE_RE = /\{([^{}]+)\}/g
+const BRACE_RE = /[{}]/
+
+
+// A path under the server URL, else an absolute http(s) URL, once each server
+// variable takes its default; a variable left in either refuses it.
+function tokenTarget(tokenUrl: string, server: any): { path: string } | { url: string } | null {
+  const variables = isObject(server) ? server.variables : undefined
+  const ref = withDefaults(tokenUrl.trim(), variables)
+  if ('' === ref) {
+    return null
+  }
+  const base = withDefaults(serverUrl(server).trim(), variables)
+  const target = resolveReference(base, ref)
+  const path = pathUnder(target, base)
+  if (null != path) {
+    return BRACE_RE.test(path) ? null : { path }
+  }
+  if (!HTTP_URL_RE.test(target) || BRACE_RE.test(target)) {
+    return null
+  }
+  const colon = target.indexOf(':')
+  return { url: asciiLower(target.slice(0, colon)) + target.slice(colon) }
+}
+
+
+function withDefaults(url: string, variables: any): string {
+  return url.replace(SERVER_VARIABLE_RE, (whole: string, name: string) => {
+    const variable = isObject(variables) &&
+      Object.prototype.hasOwnProperty.call(variables, name) ? variables[name] : undefined
+    const value = isObject(variable) ? variable.default : undefined
+    return 'string' === typeof value && '' !== value ? value : whole
+  })
+}
+
+
+type UrlParts = { origin: string, path: string, suffix: string }
+
+
+// The origin is the scheme and authority, or a leading variable standing for
+// them as it does in a server URL.
+function splitUrl(url: string): UrlParts {
+  const lead = LEADING_VARIABLE_RE.exec(url)
+  const origin = URL_AUTHORITY_RE.exec(url)?.[0] ?? (null == lead ? '' : '{' + lead[1] + '}')
+  const rest = url.slice(origin.length)
+  const at = rest.search(/[?#]/)
+  return at < 0 ? { origin, path: rest, suffix: '' } :
+    { origin, path: rest.slice(0, at), suffix: rest.slice(at) }
+}
+
+
+// RFC 3986, section 5.2.2.
+function resolveReference(base: string, ref: string): string {
+  const r = splitUrl(ref)
+  if ('' === r.origin && URI_SCHEME_RE.test(ref)) {
+    return ref
+  }
+  const b = splitUrl(base)
+  let origin = r.origin
+  let path = r.path
+  if (origin.startsWith('//')) {
+    origin = (URI_SCHEME_RE.exec(b.origin)?.[0] ?? 'https:') + origin
+  }
+  else if ('' === origin) {
+    origin = b.origin
+    path = '' === r.path ? b.path : r.path.startsWith('/') ? r.path :
+      '' !== b.origin && '' === b.path ? '/' + r.path :
+        b.path.slice(0, b.path.lastIndexOf('/') + 1) + r.path
+  }
+  return origin + removeDotSegments(path) + r.suffix
+}
+
+
+// RFC 3986, section 5.2.4.
+function removeDotSegments(path: string): string {
+  let input = path
+  let output = ''
+  const dropLast = () => output.slice(0, Math.max(0, output.lastIndexOf('/')))
+  while ('' !== input) {
+    if (input.startsWith('../')) {
+      input = input.slice(3)
+    }
+    else if (input.startsWith('./') || input.startsWith('/./')) {
+      input = input.slice(2)
+    }
+    else if ('/.' === input) {
+      input = '/'
+    }
+    else if (input.startsWith('/../')) {
+      input = input.slice(3)
+      output = dropLast()
+    }
+    else if ('/..' === input) {
+      input = '/'
+      output = dropLast()
+    }
+    else if ('.' === input || '..' === input) {
+      input = ''
+    }
+    else {
+      const next = input.indexOf('/', 1)
+      const end = next < 0 ? input.length : next
+      output += input.slice(0, end)
+      input = input.slice(end)
+    }
+  }
+  return output
+}
+
+
+function pathUnder(target: string, base: string): string | null {
+  const b = splitUrl(base)
+  const t = splitUrl(target)
+  if ('' !== b.suffix || originKey(b.origin) !== originKey(t.origin)) {
+    return null
+  }
+  const prefix = b.path.replace(/\/+$/, '') + '/'
+  if (!t.path.startsWith(prefix)) {
+    return null
+  }
+  const path = t.path.slice(prefix.length).replace(/^\/+/, '')
+  return '' === path ? null : path + t.suffix
+}
+
+
+// RFC 3986, sections 6.2.2.1 and 6.2.3: the scheme and host without case,
+// and a port as the number it names, dropped when empty or the default.
+function originKey(origin: string): string {
+  const parts = ORIGIN_RE.exec(origin)
+  if (null == parts) {
+    return asciiLower(origin)
+  }
+  const scheme = asciiLower(parts[1] ?? '')
+  const authority = parts[2]
+  const at = authority.lastIndexOf('@')
+  const hostport = authority.slice(at + 1)
+  const bracket = hostport.startsWith('[') ? hostport.indexOf(']') : -1
+  const colon = hostport.indexOf(':', bracket + 1)
+  const host = colon < 0 ? hostport : hostport.slice(0, colon)
+  let port = colon < 0 ? '' : hostport.slice(colon + 1)
+  if (DIGITS_RE.test(port)) {
+    port = port.replace(/^0+(?=.)/, '')
+  }
+  return scheme + '//' + authority.slice(0, at + 1) + asciiLower(host) +
+    ('' === port || DEFAULT_PORTS[scheme] === port ? '' : ':' + port)
+}
+
+
+function asciiLower(text: string): string {
+  return text.replace(/[A-Z]/g, (c) => c.toLowerCase())
 }
 
 
@@ -621,9 +1102,14 @@ export {
   topTransform,
   stringifyInfoScalars,
   resolveSecurity,
+  withGuideSecurity,
+  withGuideServers,
+  guideDeclarationErrors,
+  templateTokens,
   resolveSummary,
   ensureDescription,
   resolveWebsite,
   homepageFromServer,
   findAuthPrefix,
+  tokenTarget,
 }

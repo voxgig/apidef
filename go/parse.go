@@ -234,6 +234,13 @@ func dropIgnoredHeaders(parsed map[string]any) {
 // declaredSchemeOrder reads the scheme names from the ordered parse, in the
 // order the TypeScript's Object.keys gives them.
 func declaredSchemeOrder(root any) []string {
+	if schemes := orderedSchemes(root); schemes != nil {
+		return jsKeyOrder(schemes.Keys)
+	}
+	return nil
+}
+
+func orderedSchemes(root any) *tabnas.OrderedMap {
 	doc, _ := root.(*tabnas.OrderedMap)
 	if doc == nil {
 		return nil
@@ -245,10 +252,8 @@ func declaredSchemeOrder(root any) []string {
 	if schemes == nil {
 		schemes = doc.Vals["securityDefinitions"]
 	}
-	if ordered, ok := schemes.(*tabnas.OrderedMap); ok {
-		return jsKeyOrder(ordered.Keys)
-	}
-	return nil
+	ordered, _ := schemes.(*tabnas.OrderedMap)
+	return ordered
 }
 
 // jsKeyOrder puts array index keys first, ascending, as JavaScript orders

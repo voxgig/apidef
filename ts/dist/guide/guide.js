@@ -19,6 +19,7 @@ const aontu_1 = require("aontu");
 const struct_1 = require("@voxgig/struct");
 const heuristic01_1 = require("./heuristic01");
 const graphql01_1 = require("./graphql01");
+const top_1 = require("../transform/top");
 const utility_1 = require("../utility");
 const KONSOLE_LOG = console['log'];
 // Log non-fatal wierdness.
@@ -165,6 +166,9 @@ async function buildGuide(ctx) {
         }
         if (0 === errs.length && !isPlainObject(guideModel?.guide)) {
             errs.push(new Error(missingGuideMessage((0, utility_1.relativizePath)(guidepath), guideprefix)));
+        }
+        if (0 === errs.length) {
+            errs.push(...(0, top_1.guideDeclarationErrors)(guideModel.guide, ctx.def).map((msg) => new Error(msg)));
         }
         handleErrors(ctx, errs);
         return guideModel;

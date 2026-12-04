@@ -245,6 +245,38 @@ type Guide = {
   metrics: GuideMetrics
   entity: Record<string, GuideEntity>
   control: GuideControl
+  security?: Record<string, GuideSecurity>
+  server?: Record<string, GuideServer>
+}
+
+type HashOutput = 'hex' | 'base64' | 'base64url'
+
+type GuideSecurity = {
+  type: 'hmac' | 'http' | 'apiKey' | 'oauth2' | 'openIdConnect'
+  primary?: boolean
+  hmac?: GuideHmac
+  in?: string
+  name?: string
+  scheme?: string
+}
+
+type GuideHmac = {
+  header: string
+  value: string
+  sign: string
+  digest: 'sha256' | 'sha512'
+  key: 'utf8' | 'hex' | 'base64'
+  output: HashOutput
+  body: { digest: 'sha256' | 'sha512', output: HashOutput }
+  nonce: { bytes: number, output: HashOutput }
+  time: 'unix' | 'unixms' | 'iso'
+  path: 'path' | 'path+query'
+}
+
+type GuideServer = {
+  url?: string
+  description?: string
+  scheme?: string
 }
 
 type GuideControl = {}
@@ -365,6 +397,9 @@ export {
 export type {
   Guide,
   GuideMetrics,
+  GuideSecurity,
+  GuideHmac,
+  GuideServer,
   GuideEntity,
   GuidePath,
   GuidePathAction,

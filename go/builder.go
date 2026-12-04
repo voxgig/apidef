@@ -5,7 +5,6 @@ package apidef
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -101,58 +100,11 @@ func innerJSONIC(val map[string]any) string {
 // derive, and returns their names. Mirrors gcEntityFiles in
 // ts/src/builder/entity/entity.ts.
 func GcEntityFiles(log Logger, modelFolder string, outprefix string, entityNames []string) []string {
-	removed := []string{}
-	entityFolder := filepath.Join(modelFolder, "entity")
-
-	keep := map[string]bool{outprefix + "entity-index.aontu": true}
+	keep := make([]string, 0, len(entityNames)+1)
 	for _, name := range entityNames {
-		keep[outprefix+name+".aontu"] = true
+		keep = append(keep, outprefix+name+".aontu")
 	}
-
-	entries, err := os.ReadDir(entityFolder)
-	if err != nil {
-		return removed
-	}
-
-	for _, entry := range entries {
-		name := entry.Name()
-		// `.aon` is what a project generated before the rename still holds.
-		if !strings.HasSuffix(name, ".aontu") && !strings.HasSuffix(name, ".aon") {
-			continue
-		}
-		if !strings.HasPrefix(name, outprefix) || keep[name] {
-			continue
-		}
-
-		file := filepath.Join(entityFolder, name)
-		src, err := os.ReadFile(file)
-		if err == nil && !strings.HasPrefix(string(src), "# Entity: ") {
-			continue
-		}
-		if err == nil {
-			err = os.Remove(file)
-		}
-		if err != nil {
-			if log != nil {
-				log.Warn(map[string]any{
-					"point": "entity-gc-failed", "file": name, "err": err.Error(),
-					"note": "could not gc " + name + ": " + err.Error(),
-				})
-			}
-			continue
-		}
-
-		removed = append(removed, name)
-		if log != nil {
-			log.Info(map[string]any{
-				"point": "entity-gc", "file": name,
-				"note": "removed orphaned entity model file " + name +
-					" (no longer derived from the def)",
-			})
-		}
-	}
-
-	return removed
+	return gcModelFiles(log, modelFolder, "entity", outprefix, append(keep, outprefix+"entity-index.aontu"))
 }
 
 func entityAncestorSource(entity map[string]any) (map[string]any, string) {
@@ -368,6 +320,23 @@ func MakeFlowBuilder(ctx *ApiDefContext) (Builder, error) {
 			j.File(barrelFile, func(j *jostraca.J) { j.Content(barrelSrc) })
 		})
 	}, nil
+}
+
+// flowFiles lists the files the flow builder writes, its index last. Mirrors
+// flowFiles in ts/src/builder/flow.ts.
+func flowFiles(flowNames []string, prefix string) []string {
+	bases := flowFileBases(flowNames)
+	files := make([]string, 0, len(flowNames)+1)
+	for _, name := range flowNames {
+		files = append(files, prefix+bases[name]+".aontu")
+	}
+	return append(files, prefix+"flow-index.aontu")
+}
+
+// GcFlowFiles removes generated flow files whose flow the def does not derive,
+// and returns their names. Mirrors gcFlowFiles in ts/src/builder/flow.ts.
+func GcFlowFiles(log Logger, modelFolder string, outprefix string, flowNames []string) []string {
+	return gcModelFiles(log, modelFolder, "flow", outprefix, flowFiles(flowNames, outprefix))
 }
 
 // flowFileBases gives each flow a file base name that stays unique when case

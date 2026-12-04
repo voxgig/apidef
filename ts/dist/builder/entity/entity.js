@@ -59,52 +59,11 @@ function entityAncestorSource(entity) {
             '\n  relations: ancestors: [\n' + chains.join('\n') + '\n  ]' };
 }
 function gcEntityFiles(fs, log, modelFolder, outprefix, entityNames) {
-    const removed = [];
     const prefix = null == outprefix ? '' : outprefix;
-    const entityFolder = node_path_1.default.join(modelFolder, 'entity');
-    const keep = new Set(entityNames.map((name) => prefix + name + '.aontu'));
-    keep.add(prefix + 'entity-index.aontu');
-    let entries = [];
-    try {
-        entries = fs.readdirSync(entityFolder);
-    }
-    catch (_err) {
-        return removed; // no entity folder yet — nothing to collect
-    }
-    for (const entry of entries) {
-        // BOTH extensions. `.aontu` is the only name this builder writes; `.aon`
-        // is what a project generated before the rename still holds, and those
-        // files are exactly what wants collecting.
-        if (!entry.endsWith('.aontu') && !entry.endsWith('.aon')) {
-            continue;
-        }
-        if (!entry.startsWith(prefix)) {
-            continue;
-        }
-        if (keep.has(entry)) {
-            continue;
-        }
-        const file = node_path_1.default.join(entityFolder, entry);
-        try {
-            const head = String(fs.readFileSync(file)).slice(0, 64);
-            if (!head.startsWith('# Entity: ')) {
-                continue;
-            }
-            fs.unlinkSync(file);
-            removed.push(entry);
-            log?.info?.({
-                point: 'entity-gc', file: entry,
-                note: `removed orphaned entity model file ${entry} (no longer derived from the def)`,
-            });
-        }
-        catch (err) {
-            log?.warn?.({
-                point: 'entity-gc-failed', file: entry, err,
-                note: `could not gc ${entry}: ${err?.message}`,
-            });
-        }
-    }
-    return removed;
+    return (0, utility_1.gcModelFiles)(fs, log, modelFolder, 'entity', prefix, [
+        ...entityNames.map((name) => prefix + name + '.aontu'),
+        prefix + 'entity-index.aontu',
+    ]);
 }
 function fieldAliases(_entity) {
     return '{}';

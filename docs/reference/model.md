@@ -18,9 +18,9 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 |-------|------|---------|
 | `title` | `string` | from `spec.info.title` |
 | `version` | `string` | from `spec.info.version` |
-| `servers` | `{ url, variables? }[]` | from `spec.servers`, normalised as `info.servers` describes |
-| `auth` | `false` | present only when the spec declares no security |
-| `security` | `{ scheme, type, in, name, prefix }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
+| `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
+| `auth` | `false` | present only when neither the spec nor the guide declares security |
+| `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
 
 ### `info.servers`
 
@@ -49,6 +49,13 @@ rewritten. Any other run of braces, such as `{{{base_url}}}`, `{{base_url}`
 or `{{base-url}}`, stays as written, and so does a variable already in
 single braces. Each case is a row in `test/servers.tsv`.
 
+A server the guide declares adds `name`, its key in the guide, and
+`scheme`, the security scheme the server uses by default. The guide names
+a server of the spec by its URL, whatever trailing slash either has, and
+adds a server for a URL the spec lacks, after the spec's own; the
+[guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
+gives the rules, and each case is a row in `test/guide-servers.tsv`.
+
 ### `info.security`
 
 A generated client sends one credential, so `scheme` names a single scheme.
@@ -62,9 +69,110 @@ skipped. The scheme is the first of:
 
 `alternatives` lists every other entry the operations accept, each one an
 array of the schemes sent together, so a pair such as `X-Auth-Email` with
-`X-Auth-Key` sits there beside a bearer token. `exchange` names an
-operation that trades a credential for an access token. Each case is a row
-in `test/security.tsv`.
+`X-Auth-Key` sits there beside a bearer token. Each case is a row in
+`test/security.tsv`. `exchange` says how the client buys an access token,
+as the next section describes.
+
+### `info.security.exchange`
+
+An exchange comes from the spec's own declaration when it makes one, and
+otherwise from an operation that looks like a token endpoint.
+
+When the scheme is `oauth2` and declares a client-credentials flow (an
+OpenAPI `flows.clientCredentials`, beside any other flow, or a Swagger 2.0
+scheme with `flow: application`), the exchange is that grant. The solar
+spec, given such a flow with `tokenUrl: /oauth/token` and a top-level
+`security` entry that names the `planets:read` scope, writes:
+
+```jsonic
+exchange: {
+  grant: "client_credentials"
+  method: "POST"
+  path: "oauth/token"
+  response: "access_token"
+  scope: "planets:read"
+}
+```
+
+`scope` holds the sorted scope names that the `security` lists give the
+scheme, separated by spaces. Those are the lists that choose the scheme, so
+an operation the guide switches off still counts, and the spec's own list
+counts when there is no operation. A scope the flow declares and no list
+names is not requested. When no list names a scope, `scope` is absent and
+the authorization server applies its default, as section 3.3 of RFC 6749
+provides. The exchange carries no `active`, because whether a client runs it
+is the project's choice rather than the spec's: the project switches it on
+in its own model.
+
+The token URL is resolved against the first server URL as RFC 3986
+resolves a reference, so a server URL without a trailing slash drops its
+last segment: `oauth/token` against `https://api.example.com/v1` is
+`https://api.example.com/oauth/token`, and against
+`https://api.example.com/v1/` it is `https://api.example.com/v1/oauth/token`.
+A token URL under the server URL is written as `path`: what follows the
+server URL, with no leading slash. It is under the server URL when its path
+lies below the server's and the two origins match once each is normalized
+as sections 6.2.2 and 6.2.3 of RFC 3986 describe: the scheme and host
+without case, and the port as the number it names, so an empty port or the
+scheme's default, 80 for `http` and 443 for `https`, is the same as none.
+`https://api.example.com:443/v1/token` against `https://api.example.com/v1`
+is the `path` `token`. Any other token URL is written as `url`, the absolute
+`http` or `https` URL.
+
+Each server variable takes its `default` in both URLs before they are
+compared. A variable with no default, or an empty one, stays as written,
+so a token URL that repeats the server URL's own variable is still a
+`path`, and a token URL left holding a variable anywhere else gives no
+exchange. Neither does a flow with no token URL, or one that resolves to
+neither form: a warning names the scheme and the token URL, and the
+operation rule below still applies. Each case is a row in
+`test/token-target.tsv` or `test/client-credentials.tsv`.
+
+Without a declared flow, `exchange` names an operation that trades a
+credential for an access token: a `POST` that clears the spec's `security`
+and answers with a token field, in a spec whose own `security` requires a
+credential. It is written as `{ path, method, response, request }`, with
+`request` only when the operation takes a credential field apidef looks
+for. Each case is a row in `test/auth-exchange.tsv`.
+
+The guide can declare schemes the spec omits. A guide scheme marked
+`primary` takes the spec's place, and the spec's primary moves to the
+front of `alternatives`, while `exchange` stays on `info.security`. Each
+scheme carries `scheme`, its name, and `type`. `in`, `name` and `prefix`
+describe an OpenAPI type only. An `hmac` scheme carries instead an `hmac`
+block, every field filled, which says how each request is signed. A
+PayConex guide, as the
+[guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
+writes it, gives:
+
+```jsonic
+security: {
+  scheme: "hmac"
+  type: "hmac"
+  hmac: {
+    header: "authorization"
+    value: "Hmac id=\"{id}\", nonce=\"{nonce}\", timestamp=\"{timestamp}\", response=\"{signature}\""
+    sign: "{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}"
+    digest: "sha256"
+    key: "utf8"
+    output: "hex"
+    body: { digest: "sha256", output: "hex" }
+    nonce: { bytes: 32, output: "hex" }
+    time: "unix"
+    path: "path"
+  }
+  alternatives: [
+    [ { scheme: "basicAuth", type: "http", in: "header", name: "Authorization", prefix: "Basic" } ]
+  ]
+}
+servers: [
+  { url: "https://api.payconex.net/", name: "prod", scheme: "hmac" }
+  { url: "https://api-cert.payconex.net", name: "cert", scheme: "basicAuth" }
+]
+```
+
+Each case of the merge is a row in `test/guide-security.tsv`, and
+[`model/apidef.aontu`](../../model/apidef.aontu) declares both shapes.
 
 ## `ModelEntity`
 
