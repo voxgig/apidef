@@ -42,7 +42,8 @@ const OAUTH_SCHEMES = [
   '            planets:write: Change planets',
   '            planets:read: Read planets',
   'security:',
-  '  - oauth: []',
+  '  - oauth:',
+  '      - planets:read',
   '',
 ].join('\n')
 
@@ -331,7 +332,7 @@ describe('generate', () => {
       '          method: "POST"',
       '          path: "oauth/token"',
       '          response: "access_token"',
-      '          scope: "planets:write planets:read"',
+      '          scope: "planets:read"',
       '        }',
     ].join('\n')), info)
   })

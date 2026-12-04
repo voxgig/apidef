@@ -81,7 +81,8 @@ otherwise from an operation that looks like a token endpoint.
 When the scheme is `oauth2` and declares a client-credentials flow (an
 OpenAPI `flows.clientCredentials`, beside any other flow, or a Swagger 2.0
 scheme with `flow: application`), the exchange is that grant. The solar
-spec, given such a flow with `tokenUrl: /oauth/token`, writes:
+spec, given such a flow with `tokenUrl: /oauth/token` and a top-level
+`security` entry that names the `planets:read` scope, writes:
 
 ```jsonic
 exchange: {
@@ -89,14 +90,19 @@ exchange: {
   method: "POST"
   path: "oauth/token"
   response: "access_token"
-  scope: "planets:write planets:read"
+  scope: "planets:read"
 }
 ```
 
-`scope` joins the flow's scope names with spaces, in the order the spec
-declares them, and is absent when it declares none. The exchange carries no
-`active`, because whether a client runs it is the project's choice rather
-than the spec's: the project switches it on in its own model.
+`scope` holds the sorted scope names that the `security` lists give the
+scheme, separated by spaces. Those are the lists that choose the scheme, so
+an operation the guide switches off still counts, and the spec's own list
+counts when there is no operation. A scope the flow declares and no list
+names is not requested. When no list names a scope, `scope` is absent and
+the authorization server applies its default, as section 3.3 of RFC 6749
+provides. The exchange carries no `active`, because whether a client runs it
+is the project's choice rather than the spec's: the project switches it on
+in its own model.
 
 The token URL is resolved against the first server URL as RFC 3986
 resolves a reference, so a server URL without a trailing slash drops its

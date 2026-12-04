@@ -199,11 +199,12 @@ describe('transform-top security', () => {
     assert.deepStrictEqual(Object.keys(def.info), ['title'])
   })
 
-  const clientCredentials = (tokenUrl: string, scopes?: any) => ({
+  const clientCredentials = (tokenUrl: string, scopes?: any, named: string[] = []) => ({
     info: { title: 'T' },
     servers: [{ url: 'https://api.example.com/v1' }],
-    security: [{ oauth: [] }],
+    security: [{ oauth: named }],
     paths: {
+      '/items': { get: { responses: { 200: { description: 'ok' } } } },
       '/auth/token': {
         post: {
           security: [],
@@ -238,15 +239,35 @@ describe('transform-top security', () => {
 
   test('a declared client-credentials flow outranks a token endpoint', async () => {
     const ctx = makeCtx(clientCredentials(
-      'https://api.example.com/v1/oauth/token', { write: 'Write items', read: 'Read items' }))
+      'https://api.example.com/v1/oauth/token', { write: 'Write items', read: 'Read items' },
+      ['write', 'read']))
     await topTransform(ctx)
     assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security, {
       scheme: 'oauth', type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
       exchange: {
         grant: 'client_credentials', method: 'POST', response: 'access_token',
-        scope: 'write read', path: 'oauth/token',
+        scope: 'read write', path: 'oauth/token',
       },
     })
+  })
+
+  test('an operation the guide switches off still names scopes for the exchange', async () => {
+    const def: any = clientCredentials(
+      'https://api.example.com/v1/oauth/token', { read: 'Read', admin: 'Administer' }, ['read'])
+    def.paths['/admin'] = {
+      get: { security: [{ oauth: ['admin'] }], responses: { 200: { description: 'ok' } } },
+    }
+    const ctx = makeCtx(def)
+    ctx.guide = {
+      entity: {
+        admin: {
+          name: 'admin', orig: 'admin', active: false,
+          path: { '/admin': { op: { load: { method: 'GET' } } } },
+        },
+      },
+    }
+    await topTransform(ctx)
+    assert.strictEqual(ctx.apimodel.main[KIT].info.security.exchange.scope, 'admin read')
   })
 
   test('a token URL outside the server URL is kept whole', async () => {

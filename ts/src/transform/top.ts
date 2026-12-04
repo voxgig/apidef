@@ -804,7 +804,7 @@ function declaredExchange(
     return null
   }
 
-  const scope = scopeNames(flow.scopes).join(' ')
+  const scope = requiredScopes(def, schemeName).join(' ')
   return {
     grant: 'client_credentials',
     method: 'POST',
@@ -828,10 +828,26 @@ function clientCredentialsFlow(scheme: any): any {
 }
 
 
-// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
-function scopeNames(scopes: any): string[] {
-  return isObject(scopes) ? Object.keys(scopes).filter((name) =>
-    '' !== name && '$ref' !== name && 'x-ref' !== name) : []
+// The scopes each security list names for the scheme, read as
+// resolveSecurity reads the lists, so an operation the guide switches off
+// still counts.
+function requiredScopes(def: any, schemeName: string): string[] {
+  const opsecurity = operationSecurity(def)
+  const scopes = new Set<string>()
+  for (const reqs of 0 < opsecurity.length ? opsecurity : [def.security]) {
+    if (!Array.isArray(reqs)) continue
+    for (const req of reqs) {
+      const named = isObject(req) && Object.prototype.hasOwnProperty.call(req, schemeName) ?
+        req[schemeName] : undefined
+      if (!Array.isArray(named)) continue
+      for (const scope of named) {
+        if ('string' === typeof scope && '' !== scope) {
+          scopes.add(scope)
+        }
+      }
+    }
+  }
+  return [...scopes].sort()
 }
 
 

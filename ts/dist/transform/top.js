@@ -667,7 +667,7 @@ function declaredExchange(ctx, def, schemeName, server) {
         });
         return null;
     }
-    const scope = scopeNames(flow.scopes).join(' ');
+    const scope = requiredScopes(def, schemeName).join(' ');
     return {
         grant: 'client_credentials',
         method: 'POST',
@@ -687,9 +687,28 @@ function clientCredentialsFlow(scheme) {
     }
     return 'application' === scheme.flow ? scheme : null;
 }
-// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
-function scopeNames(scopes) {
-    return isObject(scopes) ? Object.keys(scopes).filter((name) => '' !== name && '$ref' !== name && 'x-ref' !== name) : [];
+// The scopes each security list names for the scheme, read as
+// resolveSecurity reads the lists, so an operation the guide switches off
+// still counts.
+function requiredScopes(def, schemeName) {
+    const opsecurity = operationSecurity(def);
+    const scopes = new Set();
+    for (const reqs of 0 < opsecurity.length ? opsecurity : [def.security]) {
+        if (!Array.isArray(reqs))
+            continue;
+        for (const req of reqs) {
+            const named = isObject(req) && Object.prototype.hasOwnProperty.call(req, schemeName) ?
+                req[schemeName] : undefined;
+            if (!Array.isArray(named))
+                continue;
+            for (const scope of named) {
+                if ('string' === typeof scope && '' !== scope) {
+                    scopes.add(scope);
+                }
+            }
+        }
+    }
+    return [...scopes].sort();
 }
 function serverUrl(server) {
     return isObject(server) && 'string' === typeof server.url ? server.url : '';
