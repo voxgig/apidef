@@ -764,7 +764,18 @@ func declaredExchange(ctx *ApiDefContext, def map[string]any, schemeName string,
 		"method":   "POST",
 		"response": "access_token",
 	}
-	if scope := strings.Join(requiredScopes(def, schemeName), " "); "" != scope {
+	scopes := []string{}
+	for _, name := range requiredScopes(def, schemeName) {
+		if declaresScope(flow, name) {
+			scopes = append(scopes, name)
+		} else if ctx.Warn != nil {
+			ctx.Warn.Warn(map[string]any{
+				"note": "oauth2 scheme `" + schemeName + "` is required with scope `" + name +
+					"`, which its client-credentials flow does not declare: the exchange does not request it",
+			})
+		}
+	}
+	if scope := strings.Join(scopes, " "); "" != scope {
 		out["scope"] = scope
 	}
 	maps.Copy(out, target)
@@ -785,6 +796,13 @@ func clientCredentialsFlow(scheme any) map[string]any {
 		return declared
 	}
 	return nil
+}
+
+// declaresScope mirrors ts/src/transform/top.ts.
+func declaresScope(flow map[string]any, name string) bool {
+	declared, _ := flow["scopes"].(map[string]any)
+	_, ok := declared[name]
+	return ok && "$ref" != name && "x-ref" != name
 }
 
 // requiredScopes mirrors ts/src/transform/top.ts.

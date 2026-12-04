@@ -95,14 +95,18 @@ exchange: {
 ```
 
 `scope` holds the sorted scope names that the `security` lists give the
-scheme, separated by spaces. Those are the lists that choose the scheme, so
-an operation the guide switches off still counts, and the spec's own list
-counts when there is no operation. A scope the flow declares and no list
-names is not requested. When no list names a scope, `scope` is absent and
-the authorization server applies its default, as section 3.3 of RFC 6749
-provides. The exchange carries no `active`, because whether a client runs it
-is the project's choice rather than the spec's: the project switches it on
-in its own model.
+scheme and that the client-credentials flow declares, separated by spaces.
+Those are the lists that choose the scheme, so an operation the guide
+switches off still counts, and the spec's own list counts when there is no
+operation. A scope the flow declares and no list names is not requested.
+Neither is a scope a list names and the flow does not declare, even one
+another flow of the scheme declares, because an authorization server may
+answer a request for it with `invalid_scope`, as section 5.2 of RFC 6749
+provides: a warning names each such scope. When no list names a scope the
+flow declares, `scope` is absent and the authorization server applies its
+default, as section 3.3 of RFC 6749 provides. The exchange carries no
+`active`, because whether a client runs it is the project's choice rather
+than the spec's: the project switches it on in its own model.
 
 The token URL is resolved against the first server URL as RFC 3986
 resolves a reference, so a server URL without a trailing slash drops its

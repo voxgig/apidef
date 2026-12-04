@@ -804,7 +804,20 @@ function declaredExchange(
     return null
   }
 
-  const scope = requiredScopes(def, schemeName).join(' ')
+  const scopes: string[] = []
+  for (const name of requiredScopes(def, schemeName)) {
+    if (declaresScope(flow, name)) {
+      scopes.push(name)
+    }
+    else {
+      ctx.warn?.({
+        note: 'oauth2 scheme `' + schemeName + '` is required with scope `' + name +
+          '`, which its client-credentials flow does not declare: the exchange does not request it',
+      })
+    }
+  }
+
+  const scope = scopes.join(' ')
   return {
     grant: 'client_credentials',
     method: 'POST',
@@ -825,6 +838,13 @@ function clientCredentialsFlow(scheme: any): any {
     return isObject(scheme.flows.clientCredentials) ? scheme.flows.clientCredentials : null
   }
   return 'application' === scheme.flow ? scheme : null
+}
+
+
+// A map given by reference keeps the resolver's `$ref` or `x-ref` key.
+function declaresScope(flow: any, name: string): boolean {
+  return isObject(flow.scopes) && '$ref' !== name && 'x-ref' !== name &&
+    Object.prototype.hasOwnProperty.call(flow.scopes, name)
 }
 
 
