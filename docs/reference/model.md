@@ -109,10 +109,15 @@ resolves a reference, so a server URL without a trailing slash drops its
 last segment: `oauth/token` against `https://api.example.com/v1` is
 `https://api.example.com/oauth/token`, and against
 `https://api.example.com/v1/` it is `https://api.example.com/v1/oauth/token`.
-A token URL under the server URL (the same scheme and host, compared without
-case, and a path below the server's) is written as `path`: what follows
-the server URL, with no leading slash. Any other is written as `url`, the
-absolute `http` or `https` URL.
+A token URL under the server URL is written as `path`: what follows the
+server URL, with no leading slash. It is under the server URL when its path
+lies below the server's and the two origins match once each is normalized
+as sections 6.2.2 and 6.2.3 of RFC 3986 describe: the scheme and host
+without case, and the port as the number it names, so an empty port or the
+scheme's default, 80 for `http` and 443 for `https`, is the same as none.
+`https://api.example.com:443/v1/token` against `https://api.example.com/v1`
+is the `path` `token`. Any other token URL is written as `url`, the absolute
+`http` or `https` URL.
 
 Each server variable takes its `default` in both URLs before they are
 compared. A variable with no default, or an empty one, stays as written,
