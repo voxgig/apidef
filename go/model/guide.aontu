@@ -130,5 +130,15 @@ guide: server: &: {
 }
 
 
+# Leaves out operations marked deprecated or x-internal, or that no scheme in except can call.
+guide: leave?: {
+  deprecated?: boolean
+  internal?: boolean
+  credential?: {
+    except?: [ &: string ]
+  }
+}
+
+
 
 

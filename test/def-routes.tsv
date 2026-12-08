@@ -23,25 +23,25 @@ array-body-def.json	POST /bales	bale	true	create
 array-body-def.json	POST /batches	batch	true	create				
 array-body-def.json	POST /beacons	beacon	true	create				
 array-body-def.json	POST /bins	bin	true	create				
-array-body-def.json	POST /boards/{board_id}/drums	drum	true	create				
-array-body-def.json	POST /boards/{board_id}/marks	mark	true	create				
-array-body-def.json	POST /boards/{board_id}/notes	note	true	create				
+array-body-def.json	POST /boards/{board_id}/drums	board	true	create	drums	board_id->id		
+array-body-def.json	POST /boards/{board_id}/marks	board	true	create	marks	board_id->id		
+array-body-def.json	POST /boards/{board_id}/notes	board	true	create	notes	board_id->id		
 array-body-def.json	POST /broadcasts	broadcast	true	create				
 array-body-def.json	POST /chips	chip	true	create				
-array-body-def.json	POST /classes/{class_id}/grades	grade	true	create				
+array-body-def.json	POST /classes/{class_id}/grades	class	true	create	grades	class_id->id		
 array-body-def.json	POST /coils	coil	true	create				
 array-body-def.json	POST /coins	coin	true	create				
 array-body-def.json	POST /crates	crate	true	create				
 array-body-def.json	POST /crews	crew	true	create				
 array-body-def.json	POST /decks	deck	true	create				
-array-body-def.json	POST /desks/{desk_id}/memos	memo	true	create				
+array-body-def.json	POST /desks/{desk_id}/memos	desk	true	create	memos	desk_id->id		
 array-body-def.json	POST /drums	drum	true	create				
 array-body-def.json	POST /events	event	true	create				
 array-body-def.json	POST /flags	flag	true	create				
 array-body-def.json	POST /flasks	flask	true	create				
 array-body-def.json	POST /flocks	flock	true	create				
 array-body-def.json	POST /forms	form	true	create				
-array-body-def.json	POST /games/{game_id}/scores	score	true	create				
+array-body-def.json	POST /games/{game_id}/scores	game	true	create	scores	game_id->id		
 array-body-def.json	POST /grades	grade	true	create				
 array-body-def.json	POST /herds	herd	true	create				
 array-body-def.json	POST /heroes	hero	true	create				
@@ -51,7 +51,7 @@ array-body-def.json	POST /jars	jar	true	create
 array-body-def.json	POST /kegs	keg	true	create				
 array-body-def.json	POST /kits	kit	true	create				
 array-body-def.json	POST /labels	label	true	create				
-array-body-def.json	POST /lists/{list_id}/todos	todo	true	create				
+array-body-def.json	POST /lists/{list_id}/todos	list	true	create	todos	list_id->id		
 array-body-def.json	POST /loops	loop	true	create				
 array-body-def.json	POST /marks	mark	true	create				
 array-body-def.json	POST /memos	memo	true	create				
@@ -109,6 +109,14 @@ body-media-def.json	GET /keys	key	true	list
 body-media-def.json	POST /#Action=StartSession	session	true	create	start		{"res":"`body.Credentials`"}	
 body-media-def.json	POST /keys/{keyName}/requestTicket	ticket	true	create		keyName->key_name		
 body-media-def.json	POST /signin/{service_id}/{account}/authenticate	authenticate	true	create		service_id->signin_id		
+codename-def.json	GET /robots/{id}	robot	true	load				
+codename-def.json	GET /robots/{id}/nova/lifecycle	robot_lifecycle	true	load		id->robot_id		0/path/managed_robot_zeta_lifecycle<response
+codename-def.json	GET /robots/{id}/zeta/lifecycle	robot_lifecycle	true	load	zeta	id->robot_id		
+codename-def.json	POST /robots/{id}/nova/dock	managed_robot_docking	true	create		id->robot_id		
+codename-def.json	POST /robots/{id}/nova/lifecycle	robot_lifecycle	true	create		id->robot_id		0/path/managed_robot_zeta_lifecycle<response
+codename-def.json	POST /robots/{id}/nova/tasks/{taskId}/replies	robot_task	true	create		id->robot_id,taskId->task_id		-1//managed_robot_zeta_task<response reply<path
+codename-def.json	POST /robots/{id}/zeta/lifecycle	robot_lifecycle	true	create	zeta	id->robot_id		
+codename-def.json	POST /robots/{id}/zeta/tasks/{taskId}/replies	robot_task	true	create	zeta	id->robot_id,taskId->task_id		-1//reply<path
 collection-merge-def.json	DELETE /keys/{key_id}	key	true	remove		key_id->id		
 collection-merge-def.json	GET /keys	key	true	list				
 collection-merge-def.json	POST /keys	key	true	create				
@@ -143,6 +151,17 @@ command-action-def.json	POST /api/doc/mdconvert	doc	true	create	mdconvert
 command-action-def.json	POST /widgets/{id}/labels	widget	true	create	labels			
 command-action-def.json	PUT /projects/{id}/packages/nuget	package	true	update	nuget	id->project_id		
 command-action-def.json	PUT /projects/{id}/packages/nuget/symbolpackage	package	true	update	symbolpackage	id->project_id		
+command-answer-def.json	GET /calls/{call_id}	call	true	load		call_id->id		
+command-answer-def.json	GET /reports/{report_id}	report	true	load		report_id->id		
+command-answer-def.json	GET /tasks/{task_id}	task	true	load		task_id->id		
+command-answer-def.json	POST /agents/{agent_id}/desk/marked_read	agent	true	create	desk_marked_read	agent_id->id		
+command-answer-def.json	POST /agents/{agent_id}/desk/opened	agent	true	create	desk_opened	agent_id->id		
+command-answer-def.json	POST /agents/{agent_id}/lab/marked_read	agent	true	create	lab_marked_read	agent_id->id		
+command-answer-def.json	POST /calls/{call_id}/recordings	recording	true	create				
+command-answer-def.json	POST /calls/{call_id}/recordings/urls	recording	true	create	urls			
+command-answer-def.json	POST /calls/{call_id}/transcript	call	true	create	transcript	call_id->id		
+command-answer-def.json	POST /reports/{report_id}/summary	report	true	create	summary	report_id->id		
+command-answer-def.json	POST /tasks/{task_id}/handled	task	true	create	handled	task_id->id		
 command-def.json	GET /account	account	true	load				
 command-def.json	GET /keys	key	true	list				
 command-def.json	POST /#Action=StartSession	session	true	create	start		{"res":"`body.Credentials`"}	
@@ -161,6 +180,8 @@ composed-scalar-def.json	GET /things/{id}	thing	true	load
 composed-scalar-def.json	POST /labels	label	true	create				
 compound-def.json	GET /repos/{owner}/{repo}	repo	true	load				
 compound-def.json	GET /user/repos	repo	true	list				
+created-answer-def.json	POST /badges	badge	true	create				
+created-answer-def.json	POST /transcripts	transcript	true	create				
 declared-type-def.json	GET /uploads/{upload_id}	upload	true	load		upload_id->id		
 declared-type-def.json	POST /documents	document	true	create				
 declared-type-def.json	POST /uploads	upload	true	create				
@@ -174,6 +195,15 @@ delete-cmp-def.json	GET /archives	archive	true	list
 delete-cmp-def.json	GET /things	thing	true	list				
 delete-cmp-def.json	GET /things/{thing_id}	thing	true	load		thing_id->id		
 delete-cmp-def.json	GET /things/{thing_id}/archive/{entry_id}	thing	true	load		thing_id->id		0/path/archive<response
+deprecated-twin-def.json	GET /old/widgets	widget	true	list	old			
+deprecated-twin-def.json	GET /studio/widgets	widget	true	list				
+deprecated-twin-def.json	GET /studio/widgets/{widgetId}	widget	true	load		widgetId->id		
+deprecated-twin-def.json	POST /old/widgets/{widgetId}/archive	widget	true	create	old_archive	widgetId->id		
+deprecated-twin-def.json	POST /old/widgets/{widgetId}/pause	widget	true	create	pause	widgetId->id		
+deprecated-twin-def.json	POST /old/widgets/{widgetId}/resume	widget	true	create	resume	widgetId->id		
+deprecated-twin-def.json	POST /studio/widgets/{widgetId}/archive	widget	true	create	archive	widgetId->id		
+deprecated-twin-def.json	POST /studio/widgets/{widgetId}/pause	widget	true	create	pause	widgetId->id		
+deprecated-twin-def.json	POST /studio/widgets/{widgetId}/resume	widget	true	create	resume	widgetId->id		
 dotted-part-def.json	GET /agents.{mode}.json	agent	true	list				
 dotted-part-def.json	GET /files/NOTICE.html.gz	notice	true	load				
 dotted-part-def.json	GET /store/keystore.p12	keystore	true	load				
@@ -338,7 +368,7 @@ item-record-def.json	PATCH /user/repository_invitations/{invitation_id}	reposito
 item-record-def.json	PATCH /user/team_invitations/{invitation_id}	team_invitation	true	patch		invitation_id->id		
 item-record-def.json	POST /clusters/{cluster_name}/instances/{instance_id}/restart	instance	true	create	restart	instance_id->id		
 item-record-def.json	POST /mail/v1/domains	domain	true	create				
-item-record-def.json	POST /repos/{repo_id}/forks	repo	true	create	fork	repo_id->id		
+item-record-def.json	POST /repos/{repo_id}/forks	repo	true	create	forks	repo_id->id		
 item-record-def.json	POST /runners	runner	true	create				
 item-record-def.json	POST /simulation_runs	simulation_run	true	create				
 item-record-def.json	POST /widgets	widget	true	create				
@@ -363,6 +393,26 @@ keyed-verb-def.json	GET /v3/notes/{bookId}	note	true	list		bookId->book_id	{"pag
 keyed-verb-def.json	GET /v3/notes/{bookId}/{id}	note	true	load		bookId->book_id		
 keyed-verb-def.json	POST /v3/notes/{bookId}/{id}/_mute	note	true	create	mute	bookId->book_id		
 keyed-verb-def.json	POST /v3/notes/{bookId}/{id}/_pin	note	true	create	pin	bookId->book_id		
+leave-out-def.json	DELETE /widgets/{id}	widget	true	remove				
+leave-out-def.json	GET /audits	audit	true	list				
+leave-out-def.json	GET /gadgets	gadget	true	list				
+leave-out-def.json	GET /gadgets/{id}	gadget	true	load				
+leave-out-def.json	GET /notes/{id}	note	true	load				
+leave-out-def.json	GET /owners/{id}	owner	true	load				
+leave-out-def.json	GET /owners/{owner_id}/widgets	widget	true	list				
+leave-out-def.json	GET /secrets	secret	true	list				
+leave-out-def.json	GET /secrets/{id}	secret	true	load				
+leave-out-def.json	GET /widgets	widget	true	list				
+leave-out-def.json	GET /widgets/{id}	widget	true	load				
+leave-out-def.json	POST /widgets	widget	true	create				
+leave-out-def.json	PUT /widgets/{id}	widget	true	update				
+list-answer-def.json	GET /agent_apps	agent_app	true	list			{"page":{"cursor":"`body.next_cursor`"},"res":"`body.items`"}	
+list-answer-def.json	GET /agent_skills	agent_skill	true	list			{"res":"`body.skills`"}	
+list-answer-def.json	GET /dreams	dream	true	list			{"page":{"total":"`body.pagination.total`"},"res":"`body.dreams`"}	
+list-answer-def.json	GET /readings	reading	true	list				
+list-answer-def.json	GET /settings	setting	true	load				
+list-answer-def.json	GET /workspace_activity	workspace_activity	true	load				
+list-answer-def.json	POST /reports/search	report	true	list	search			
 list-records-def.json	GET /competitions/{id}	competition	true	load				
 list-records-def.json	GET /competitions/{id}/matches	competition	true	list	match		{"page":{"total":"`body.count`"},"res":"`body.matches`"}	
 list-records-def.json	GET /competitions/{id}/scorers	scorer	true	list		id->competition_id	{"page":{"total":"`body.count`"},"res":"`body.scorers`"}	
@@ -373,6 +423,13 @@ list-records-def.json	GET /quote/{id}	quote	true	load			{"res":"`body.quote`"}
 list-records-def.json	GET /user-roles	user_role	true	list			{"res":"`body.data`"}	
 list-records-def.json	GET /users	user	true	list			{"res":"`body.users`"}	
 list-records-def.json	GET /users/{id}/user-role	user_role	true	list		id->user_id	{"res":"`body.user_role`"}	
+load-drops-def.json	GET /alerts	alert	true	list				
+load-drops-def.json	GET /alerts/{alert_id}	alert	true	load		alert_id->id	{"res":"`body.alert`"}	
+load-drops-def.json	GET /monitors/{monitor_id}	monitor	true	load		monitor_id->id	{"res":"`body.monitor`"}	
+load-points-def.json	GET /dials/{dialId}	dial	true	load		dialId->id		
+load-points-def.json	GET /panels/{panelId}/dials/{dialId}	dial	true	load		dialId->id,panelId->panel_id		
+load-points-def.json	POST /dials	dial	true	create				
+load-points-def.json	POST /panels/{panelId}/dials	dial	true	create		panelId->panel_id		
 method-name-def.json	GET /rpc?method=acme.gadgets.parts.getList	part	true	list	get_list			0/response/rpc<path
 method-name-def.json	GET /rpc?method=acme.widgets.getInfo	widget	true	load	get_info			0/response/rpc<path
 method-name-def.json	GET /rpc?method=acme.widgets.search	widget	true	list	search			0/response/rpc<path
@@ -382,6 +439,49 @@ module-affix-def.json	GET /v1/GadgetsApi	gadget	true	list
 module-affix-def.json	GET /v1/GadgetsApi/{serial}	gadget	true	load		serial->id		
 module-affix-def.json	POST /v1/GadgetsApi	gadget	true	create				
 module-affix-def.json	POST /v1/GadgetsApi/Find	gadget	true	list	find			
+namespace-collection-def.json	DELETE /networking/spaces/{spaceId}	networking_space	true	remove		spaceId->id		
+namespace-collection-def.json	DELETE /observability/spaces/{spaceId}	observability_space	true	remove		spaceId->id		
+namespace-collection-def.json	GET /apps/{appId}/deployments	app_deployment	true	list		appId->app_id		0/path/deployment_summary<response
+namespace-collection-def.json	GET /apps/{appId}/deployments/{deploymentId}	app_deployment	true	load		appId->app_id,deploymentId->id		0/path/deployment_summary<response
+namespace-collection-def.json	GET /catalog/books	book	true	list	catalog			
+namespace-collection-def.json	GET /environments	environment	true	list				
+namespace-collection-def.json	GET /environments/{environmentId}	environment	true	load		environmentId->id		
+namespace-collection-def.json	GET /files	file	true	list				
+namespace-collection-def.json	GET /files/{fileId}	file	true	load		fileId->id		
+namespace-collection-def.json	GET /folders/{folderId}/files	file	true	load		folderId->folder_id		
+namespace-collection-def.json	GET /folders/{folderId}/files/{fileId}	file	true	load		fileId->id,folderId->folder_id		
+namespace-collection-def.json	GET /groups/{groupId}/components	group_component	true	list		groupId->group_id		0/path/component_grant<response
+namespace-collection-def.json	GET /groups/{groupId}/components/{componentId}	group_component	true	load		componentId->id,groupId->group_id		0/path/component_grant<response
+namespace-collection-def.json	GET /networking/spaces	networking_space	true	load				
+namespace-collection-def.json	GET /networking/spaces/{spaceId}	networking_space	true	load		spaceId->id		
+namespace-collection-def.json	GET /north/zones	north_zone	true	list				0/path/zone_record<response
+namespace-collection-def.json	GET /north/zones/{zoneId}	north_zone	true	load		zoneId->id		0/path/zone_record<response
+namespace-collection-def.json	GET /observability/spaces	observability_space	true	load				
+namespace-collection-def.json	GET /observability/spaces/{spaceId}	observability_space	true	load		spaceId->id		
+namespace-collection-def.json	GET /orgs/{orgId}/members	member	true	load		orgId->org_id		
+namespace-collection-def.json	GET /orgs/{orgId}/members/{memberId}	member	true	load		memberId->id,orgId->org_id		
+namespace-collection-def.json	GET /pages/{pageId}/components	component	true	list		pageId->page_id		
+namespace-collection-def.json	GET /pages/{pageId}/components/{componentId}	component	true	load		componentId->id,pageId->page_id		
+namespace-collection-def.json	GET /sites/{siteId}/deployments	site_deployment	true	list		siteId->site_id		0/path/deployment_detail<response
+namespace-collection-def.json	GET /sites/{siteId}/deployments/{deploymentId}	site_deployment	true	load		deploymentId->id,siteId->site_id		0/path/deployment_detail<response
+namespace-collection-def.json	GET /south/zones	south_zone	true	list				0/path/zone_entry<response
+namespace-collection-def.json	GET /south/zones/{zoneId}	south_zone	true	load		zoneId->id		0/path/zone_entry<response
+namespace-collection-def.json	GET /store/books	book	true	list				
+namespace-collection-def.json	GET /store/books/{bookId}	book	true	load		bookId->id		
+namespace-collection-def.json	GET /teams/{teamId}/members	team_member	true	list		teamId->team_id		0/path/member_role<response
+namespace-collection-def.json	GET /teams/{teamId}/members/{memberId}	team_member	true	load		memberId->id,teamId->team_id		0/path/member_role<response
+namespace-collection-def.json	GET /v1/gadgets	gadget	true	load	v1			
+namespace-collection-def.json	GET /v2/gadgets	gadget	true	load				
+namespace-collection-def.json	GET /verify/environments	verify_environment	true	load				
+namespace-collection-def.json	GET /verify/environments/{environmentId}	verify_environment	true	load		environmentId->id		
+namespace-collection-def.json	PATCH /verify/environments/{environmentId}	verify_environment	true	patch		environmentId->id		
+namespace-collection-def.json	POST /networking/spaces	networking_space	true	create				
+namespace-collection-def.json	POST /networking/spaces/{spaceId}/archive	networking_space	true	create	archive	spaceId->id		
+namespace-collection-def.json	POST /observability/spaces	observability_space	true	create				
+namespace-collection-def.json	POST /observability/spaces/{spaceId}/archive	observability_space	true	create	archive	spaceId->id		
+namespace-collection-def.json	POST /verify/environments	verify_environment	true	create				
+namespace-collection-def.json	PUT /networking/spaces/{spaceId}	networking_space	true	update		spaceId->id		
+namespace-collection-def.json	PUT /observability/spaces/{spaceId}	observability_space	true	update		spaceId->id		
 namespace-prefix-def.json	GET /lockers/{id}	store	true	load	locker			
 namespace-prefix-def.json	GET /safes	safe	true	list				
 namespace-prefix-def.json	GET /safes/{id}	safe	true	load				
@@ -485,6 +585,21 @@ path-extension-def.json	GET /widgets/{widgetId}/parts	part	true	load		widgetId->
 path-item-keys-def.json	DELETE /crates/{crate_id}	crate	true	remove		crate_id->id		
 path-item-keys-def.json	GET /crates/{crate_id}	crate	true	load		crate_id->id		
 path-item-keys-def.json	GET /crates/{crate_id}/versions/{version_id}	release	true	load				0/response/version<path
+path-methods-def.json	DELETE /gauges/{gaugeId}	gauge	true	remove		gaugeId->id		
+path-methods-def.json	DELETE /locks/{lockId}	lock	true	remove		lockId->id		
+path-methods-def.json	GET /gauges	gauge	true	list				
+path-methods-def.json	GET /gauges/{gaugeId}	gauge	true	load		gaugeId->id		
+path-methods-def.json	GET /meters/{meterId}/readings/{readingId}	reading	true	load		meterId->meter_id,readingId->id		
+path-methods-def.json	GET /yards/{yardId}/crates	parcel	true	list		yardId->yard_id		0/response/crate<path
+path-methods-def.json	GET /yards/{yardId}/crates/{crateId}	parcel	true	load		crateId->id,yardId->yard_id		-2//crate<path+response
+path-methods-def.json	PATCH /doors/{doorId}	door	true	patch		doorId->id		0/path/hinge<response
+path-methods-def.json	PATCH /gauges/{gaugeId}	gauge	true	patch		gaugeId->id		0/path/meter_reading<response
+path-methods-def.json	PATCH /locks/{lockId}	lock	true	patch		lockId->id		0/path/latch<response
+path-methods-def.json	POST /meters/{meterId}/readings	reading	true	create		meterId->id		
+path-methods-def.json	PUT /doors/{doorId}	door	true	update		doorId->id		
+path-methods-def.json	PUT /gauges/{gaugeId}	gauge	true	update		gaugeId->id		
+path-methods-def.json	PUT /locks/{lockId}	lock	true	update		lockId->id		
+path-methods-def.json	PUT /meters/{meterId}/readings/{readingId}	reading	true	update		meterId->meter_id,readingId->id		
 path-syntax-def.json	GET /api/notes{fileExtension}	note	true	list				
 path-syntax-def.json	GET /search/localSearch/.{ext}	local_search	true	list			{"res":"`body.results`"}	
 path-syntax-def.json	GET /widgets	widget	true	list				
@@ -537,6 +652,14 @@ record-array-def.json	GET /boards/{boardId}	board	true	load		boardId->id
 record-array-def.json	GET /boards/{boardId}/acl	board	true	load	acl	boardId->id		
 record-array-def.json	GET /me	account	true	load				
 record-array-def.json	GET /reports/latest	report	true	load	latest			
+record-copies-def.json	GET /gauges	gauge	true	list			{"res":"`body.gauges`"}	
+record-copies-def.json	GET /gauges/{gaugeId}	gauge	true	load		gaugeId->id		
+record-copies-def.json	GET /jobs/{jobId}	job	true	load		jobId->id		
+record-copies-def.json	PATCH /gauges/{gaugeId}	gauge	true	patch		gaugeId->id		
+record-copies-def.json	POST /gauges	gauge	true	create				
+record-copies-def.json	POST /jobs	job	true	create				
+record-envelope-def.json	GET /monitors/{monitorId}	monitor	true	load		monitorId->id	{"res":"`body.monitor`"}	
+record-envelope-def.json	POST /observe/samples/search	sample	true	list	search		{"res":"`body.samples`"}	
 record-key-def.json	GET /homes	offer	true	list				0/response/home<path
 record-key-def.json	GET /homes/{homeRef}	offer	true	load		homeRef->home_ref		0/response/home<path
 record-key-def.json	GET /regions/spots	place	true	list			{"page":{"total":"`body.meta.count`"},"res":"`body.data`"}	-1//spot<path
@@ -640,6 +763,21 @@ same-path-record-def.json	GET /sizes/{sizeId}	size	true	load		sizeId->id
 same-path-record-def.json	GET /staff/holidays	holiday	true	load				
 same-path-record-def.json	GET /staff/holidays/{id}	holiday	true	load				
 same-path-record-def.json	PUT /gardens/{gardenId}/plot/{plotId}	garden_plot	true	update		gardenId->garden_id,plotId->id		
+schema-pointer-def.json	GET /gardens	garden	true	list				
+schema-pointer-def.json	GET /gardens/{gardenId}	garden	true	load		gardenId->id		
+schema-pointer-def.json	GET /gardens/{gardenId}/pages/bed_totals	bed_total	true	load		gardenId->garden_id	{"res":"`body.totals`"}	
+schema-pointer-def.json	GET /plants	plant	true	list				
+schema-pointer-def.json	GET /plants/{plantId}	plant	true	load		plantId->id		
+schema-pointer-def.json	GET /seeds/{seedId}	seed	true	load		seedId->id		
+schema-pointer-def.json	GET /tools	tool	true	list				
+schema-pointer-def.json	GET /tools/{toolId}	tool	true	load		toolId->id		
+se-plural-def.json	GET /addresses	address	true	list				
+se-plural-def.json	GET /clauses/{clauseId}	clause	true	load		clauseId->id		
+se-plural-def.json	GET /leases	lease	true	list				
+se-plural-def.json	GET /leases/{leaseId}	lease	true	load		leaseId->id		
+se-plural-def.json	GET /purposes	purpose	true	list				
+se-plural-def.json	GET /statuses	status	true	list				
+se-plural-def.json	GET /tool_uses	tool_use	true	list				
 shared-node-def.json	GET /rules/{rule_id}	rule	true	load		rule_id->id		
 shared-node-def.json	PUT /rules/{rule_id}	rule	true	update		rule_id->id		
 shared-record-def.json	DELETE /s/{shelf}/defaultBookAcl/{entity}	book_access_control	true	remove	default_book_acl			
@@ -685,8 +823,8 @@ sharing-def.json	POST /orgs/{org}/actions/variables	variable	true	create		org->o
 sharing-def.json	PUT /orgs/{org}/actions/secrets/{name}	ack	true	update		org->org_id		0/response/secret<path
 sharing-def.json	PUT /orgs/{org}/dependabot/secrets/{name}	ack	true	update	dependabot	org->org_id		0/response/secret<path
 short-literal-def.json	GET /fr/{sheetName}{fileExtension}	sheet	true	load		sheetName->sheet_name		
-short-literal-def.json	GET /misc/qq	qqn	true	load				
-short-literal-def.json	GET /misc/qq/{id}	qqn	true	load				
+short-literal-def.json	GET /misc/qq	qq	true	load				
+short-literal-def.json	GET /misc/qq/{id}	qq	true	load				
 short-literal-def.json	GET /search/{versionNumber}/q/{term}.{ext}	term	true	load		versionNumber->version_number		
 short-literal-def.json	GET /x/db	database	true	load				
 singleton-part-def.json	DELETE /store/settings	setting	true	remove				
@@ -780,6 +918,21 @@ trailing-key-def.json	PATCH /orgs/{org_id}	org	true	patch		org_id->id
 trailing-key-def.json	PATCH /orgs/{org}/runner-groups/{runner_group_id}	runner_group	true	patch		org->org_id,runner_group_id->id		
 trailing-key-def.json	POST /user_groups	user_group	true	create				
 trailing-key-def.json	POST /user_groups/{id}/users/{uid}	user	true	create		id->user_group_id,uid->id		
+trailing-verb-def.json	GET /nodes/{nodeId}	node	true	load		nodeId->id		
+trailing-verb-def.json	GET /snoozes	snooze	true	list				
+trailing-verb-def.json	POST /alerts/snooze	alert	true	create	snooze			
+trailing-verb-def.json	POST /caches/clear	cache	true	create	clear			
+trailing-verb-def.json	POST /drones/enroll	drone	true	create	enroll			
+trailing-verb-def.json	POST /journals/compact	journal	true	create	compact			
+trailing-verb-def.json	POST /nodes/{nodeId}/certificate/rotate	node	true	create	certificate_rotate	nodeId->id		
+trailing-verb-def.json	POST /pools/warm	pool	true	create	warm			
+trailing-verb-def.json	POST /secrets/rotate	secret	true	create	rotate			
+trailing-verb-def.json	POST /tickets/resolve	ticket	true	create	resolve			
+trailing-verb-def.json	POST /tickets/unresolve	ticket	true	create	unresolve			
+trailing-verb-def.json	POST /uploads/finalize	upload	true	create	finalize			
+two-letter-def.json	GET /db	db	true	load				
+two-letter-def.json	GET /me	me	true	load				
+two-letter-def.json	GET /x	xnt	true	load				
 verb-def.json	DELETE /notes/{note_id}	note	true	remove		note_id->id		
 verb-def.json	GET /notes/{note_id}	note	true	load		note_id->id		
 verb-def.json	GET /things	thing	true	list				
@@ -831,6 +984,11 @@ verb-result-def.json	GET /farms/{farmId}/croptypes/{code}	croptype	true	load		co
 verb-result-def.json	GET /tasks	task	true	list				
 verb-result-def.json	GET /tasks/{id}	task	true	load				
 verb-result-def.json	POST /tasks/{id}/cancel	task	true	create	cancel			
+verb-tag-def.json	GET /archive/photos/{photoId}	photo	true	load		photoId->id		
+verb-tag-def.json	GET /sso/okta/start	okta	true	load	start			
+verb-tag-def.json	POST /archive/notes/search	note	true	list	search		{"res":"`body.notes`"}	
+verb-tag-def.json	POST /archive/photos/search	photo	true	list	search		{"res":"`body.photos`"}	
+verb-tag-def.json	POST /library/books/search	book	true	list	search		{"res":"`body.books`"}	
 verb-word-def.json	GET /api/export	export	true	list				0/response/api<path
 verb-word-def.json	GET /api/export/{exportId}	export	true	load		exportId->id		
 verb-word-def.json	GET /books	book	true	list				
@@ -864,16 +1022,17 @@ version-verb-def.json	POST /api/v3/stories/search	story	true	list	search
 well-known-def.json	DELETE /notes/sched/{id}	sched	true	remove				
 well-known-def.json	DELETE /notes/{id}	note	true	remove				
 well-known-def.json	GET /aaa/cask/{id}	cask	true	load				
-well-known-def.json	GET /aaa/ds/{id}	dsn	true	load				
+well-known-def.json	GET /aaa/ds/{id}	ds	true	load				
 well-known-def.json	GET /aaa/dsx/{id}	dsx	true	load				
 well-known-def.json	GET /aaa/dun	dun	true	load				
 well-known-def.json	GET /aaa/efn/{id}	efn	true	load				
+well-known-def.json	GET /aaa/ent/{id}	ent	true	load				
 well-known-def.json	GET /aaa/ghn/{id}	ghn	true	load				
 well-known-def.json	GET /aaa/kit/{id}	aaa_kit	true	load				
 well-known-def.json	GET /aaa/nest	nest	true	load				
-well-known-def.json	GET /aaa/qq	qqn	true	load				-1//qq<response
-well-known-def.json	GET /aaa/rr	rrn	true	load				
-well-known-def.json	GET /aaa/uv	uvn	true	load				-1//uv<response
+well-known-def.json	GET /aaa/qq	qq	true	load				
+well-known-def.json	GET /aaa/rr	rr	true	load				
+well-known-def.json	GET /aaa/uv	uv	true	load				
 well-known-def.json	GET /aaa/well_known_discovery_endpoints_for_agents_and_model_context	well_known_discovery_endpoints_for_agents_and_model_context	true	load				
 well-known-def.json	GET /crates/{id}	parcel	true	load				0/response/crate<path
 well-known-def.json	GET /ids/contentIds/{contentId}	artifact	true	load		contentId->content_id		0/tag/content_id<path
@@ -889,10 +1048,10 @@ well-known-def.json	GET /lv/abc/{id}	registry_administration_endpoints_for_role_
 well-known-def.json	GET /lv/cde/{id}	cde	true	load				
 well-known-def.json	GET /notes/sched	sched	true	load				
 well-known-def.json	GET /notes/{id}	note	true	load				
-well-known-def.json	GET /other/db	dbn	true	load				-1//db<response
+well-known-def.json	GET /other/db	db	true	load				
 well-known-def.json	GET /v2/notes/{id}	note2	true	load				
-well-known-def.json	GET /well-known/agent-card.json	agent_card	true	list				
-well-known-def.json	GET /well-known/agent.json	agent	true	list				
+well-known-def.json	GET /well-known/agent-card.json	agent_card	true	load				
+well-known-def.json	GET /well-known/agent.json	agent	true	load				
 well-known-def.json	GET /well-known/agents	well_known_agent	true	list			{"page":{"total":"`body.count`"},"res":"`body.agents`"}	0/path/agent_search_result<response
 well-known-def.json	GET /well-known/agents/{groupId}/{artifactId}	well_known_agent	true	load		artifactId->artifact_id,groupId->group_id		
 well-known-def.json	GET /well-known/cask/{id}	well_known_cask	true	load				
@@ -903,13 +1062,15 @@ well-known-def.json	GET /well-known/dbase	well_known_dbase	true	load
 well-known-def.json	GET /well-known/dbase/{id}	well_known_dbase	true	load				
 well-known-def.json	GET /well-known/dbset/{id}	dbset	true	load				
 well-known-def.json	GET /well-known/ds/{id}	well_known_ds	true	load				
-well-known-def.json	GET /well-known/dt/{id}	well_known_dt	true	load				
-well-known-def.json	GET /well-known/du/{id}	well_known_du	true	load				
-well-known-def.json	GET /well-known/ef/{id}	well_known_ef	true	load				
-well-known-def.json	GET /well-known/gh/{id}	well_known_gh	true	load				
+well-known-def.json	GET /well-known/dt/{id}	dt	true	load				
+well-known-def.json	GET /well-known/du/{id}	du	true	load				
+well-known-def.json	GET /well-known/e/{id}	well_known_e	true	load				
+well-known-def.json	GET /well-known/ef/{id}	ef	true	load				
+well-known-def.json	GET /well-known/g/{id}	gnt	true	load				
+well-known-def.json	GET /well-known/gh/{id}	gh	true	load				
 well-known-def.json	GET /well-known/hive/v2/hive/{id}	hive	true	load				
 well-known-def.json	GET /well-known/hive/{id}	well_known_hive	true	load				
-well-known-def.json	GET /well-known/ij/{id}	ijn	true	load				
+well-known-def.json	GET /well-known/ij/{id}	ij	true	load				
 well-known-def.json	GET /well-known/kiln/{id}	kiln	true	load				
 well-known-def.json	GET /well-known/kit/{id}	kit	true	load				
 well-known-def.json	GET /well-known/ledger/{id}	well_known_ledger	true	load				
@@ -922,15 +1083,16 @@ well-known-def.json	GET /well-known/qrs/{id}	qrs	true	load
 well-known-def.json	GET /well-known/repo/{id}	well_known_repo	true	load				
 well-known-def.json	GET /well-known/rr/{id}	well_known_rr2	true	load				
 well-known-def.json	GET /well-known/schemas/{schemaType}/{version}	schema	true	load		schemaType->schema_type		
-well-known-def.json	GET /well-known/uvn/{id}	well_known_uvn	true	load				
+well-known-def.json	GET /well-known/uvn/{id}	uvn	true	load				
 well-known-def.json	GET /well-known/v2/qq/{id}	well_known_qq2	true	load				
 well-known-def.json	GET /well-known/vault/{id}	vault	true	load				
-well-known-def.json	GET /well-known/xyn/{id}	well_known_xyn	true	load				
+well-known-def.json	GET /well-known/xyn/{id}	xyn	true	load				
 well-known-def.json	GET /zzz/abc	abc	true	load				
 well-known-def.json	GET /zzz/crate/{id}	crate	true	load				
 well-known-def.json	GET /zzz/dtn	dtn	true	load				
 well-known-def.json	GET /zzz/efn2/{id}	efn2	true	load				
-well-known-def.json	GET /zzz/ijn/{id}	aaa_ijn	true	load				
+well-known-def.json	GET /zzz/gnt/{id}	aaa_gnt	true	load				
+well-known-def.json	GET /zzz/ijn/{id}	ijn	true	load				
 well-known-def.json	GET /zzz/pots	pot	true	list				
 well-known-def.json	GET /zzz/pots/{id}	pot	true	load				
 well-known-def.json	GET /zzz/qrs/{id}	qrs_admin_qrs	true	load				
@@ -939,7 +1101,7 @@ well-known-def.json	GET /zzz/registry_administration_endpoints_for_role_mappings
 well-known-def.json	GET /zzz/repo/{id}	repo	true	load				
 well-known-def.json	GET /zzz/vault/{id}	widget	true	load				0/response/vault<path
 well-known-def.json	GET /zzz/well_known_rr/{id}	well_known_rr	true	load				
-well-known-def.json	GET /zzz/xy	xyn	true	load				-1//xy<response
+well-known-def.json	GET /zzz/xy	xy	true	load				
 well-known-def.json	GET /zzz/{id}/dbset	zzz	true	load	dbset			-1//agent_card<response
 well-known-def.json	POST /aaa/ledger/{id}/history	ledger	true	create	history			
 well-known-def.json	POST /lu/v2/abc/{id}/merge	artifact_search_endpoints_from_groups_and_versions_and_branches_and2	true	create	merge	id->abc_id		0/tag/abc<path

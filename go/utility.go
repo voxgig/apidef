@@ -3,6 +3,7 @@
 package apidef
 
 import (
+	"encoding/json"
 	"fmt"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -86,6 +87,24 @@ var irregularPlurals = map[string]string{
 	"lenses": "lens", "newbies": "newbie", "pickaxes": "pickaxe", "rookies": "rookie",
 	"selfies": "selfie", "smoothies": "smoothie", "syntaxes": "syntax", "taxes": "tax",
 	"taxis": "taxi", "zombies": "zombie",
+	"blouses": "blouse", "bruises": "bruise", "causes": "cause", "chases": "chase",
+	"cheeses": "cheese", "clauses": "clause", "closes": "close", "collapses": "collapse",
+	"corpses": "corpse", "cruises": "cruise", "curses": "curse", "decreases": "decrease",
+	"diseases": "disease", "eclipses": "eclipse", "ellipses": "ellipse", "erases": "erase",
+	"excuses": "excuse", "fuses": "fuse", "glimpses": "glimpse", "hearses": "hearse",
+	"impasses": "impasse", "increases": "increase", "lapses": "lapse", "leases": "lease",
+	"misuses": "misuse", "mongooses": "mongoose", "noises": "noise", "nooses": "noose",
+	"paradises": "paradise", "porpoises": "porpoise", "poses": "pose", "posses": "posse",
+	"pulses": "pulse", "purposes": "purpose", "raises": "raise", "reuses": "reuse",
+	"spouses": "spouse", "surprises": "surprise", "synapses": "synapse",
+	"tortoises": "tortoise", "treatises": "treatise",
+	"apses": "apse", "cabooses": "caboose", "chaises": "chaise", "chemises": "chemise",
+	"crevasses": "crevasse", "demises": "demise", "expertises": "expertise",
+	"finesses": "finesse", "greases": "grease", "guises": "guise",
+	"hypotenuses": "hypotenuse", "malaises": "malaise", "merchandises": "merchandise",
+	"mousses": "mousse", "papooses": "papoose", "recluses": "recluse",
+	"reprises": "reprise", "sunrises": "sunrise", "turquoises": "turquoise",
+	"valises": "valise",
 }
 
 var irregularKeys = sortedByLenDesc(irregularPlurals)
@@ -93,6 +112,13 @@ var irregularKeys = sortedByLenDesc(irregularPlurals)
 // sSingulars mirrors ts/src/utility.ts: singular nouns that end in s, kept
 // whole, as every -sis noun is.
 var sSingulars = []string{"alias", "atlas", "axis", "bias", "canvas", "lens", "news"}
+
+// wordPlurals mirrors ts/src/utility.ts: -se plurals that also end the plural
+// of an -s noun (uses, statuses), so they match only as the last word of a name.
+var wordPlurals = map[string]string{
+	"abuses": "abuse", "creases": "crease", "muses": "muse", "ruses": "ruse",
+	"uses": "use", "vases": "vase",
+}
 
 // The stems whose -ves plural comes from -fe (knives) or -f (wolves). The
 // -fe stems match the whole word, since olives is not the plural of olife.
@@ -161,6 +187,14 @@ func Depluralize(word string) string {
 
 	if v, ok := irregularPlurals[lower]; ok {
 		return matchCase(word, v)
+	}
+	at := len(lower)
+	for at > 0 && 'a' <= lower[at-1] && lower[at-1] <= 'z' {
+		at--
+	}
+	if v, ok := wordPlurals[lower[at:]]; ok {
+		cut := len(word) - (len(lower) - at)
+		return word[:cut] + matchCase(word[cut:], v)
 	}
 	for _, ending := range irregularKeys {
 		if strings.HasSuffix(lower, ending) {
@@ -1732,8 +1766,10 @@ func EnsureMinEntityName(name string, existing map[string]any) string {
 		}
 	}
 
+	// Only a single character is padded, judged before the digit guard.
+	single := len(padded) < 2
 	padded = GuardPrototypeName(PrefixLeadingDigit(padded))
-	if len(padded) < minEntityNameLen {
+	if single && len(padded) < minEntityNameLen {
 		padding := "nt"
 		if minEntityNameLen-len(padded) < len(padding) {
 			padding = padding[:minEntityNameLen-len(padded)]
@@ -1972,6 +2008,167 @@ var paramNounSuffixRE = regexp.MustCompile(`_(name|id|key|code|slug|number|uuid)
 // named for, as `sheetName` is sheet.
 func ParamNoun(name string) string {
 	return paramNounSuffixRE.ReplaceAllString(CanonizeParam(name), "")
+}
+
+// PathsProblem mirrors pathsProblem in ts/src/utility.ts: what is wrong with
+// a definition's `paths`, or "" when it is an object.
+func PathsProblem(def map[string]any) string {
+	paths, has := def["paths"]
+	if !has {
+		return `"paths" is missing`
+	}
+	what := "a number"
+	switch paths.(type) {
+	case map[string]any:
+		return ""
+	case nil:
+		what = "null"
+	case []any:
+		what = "an array"
+	case string:
+		what = "a string"
+	case bool:
+		what = "a boolean"
+	}
+	return `"paths" is ` + what + ", not an object"
+}
+
+var sourceNumber = regexp.MustCompile(`^[-+]?(?:0(?:[xX][0-9a-fA-F_]+|[oO][0-7_]+|[bB][01_]+)|\.?[0-9](?:[0-9_]*[0-9])?(?:\.(?:[0-9](?:[0-9_]*[0-9])?)?)?(?:[eE][-+]?[0-9](?:[0-9_]*[0-9])?)?)$`)
+
+// CutOffProblem mirrors cutOffProblem in ts/src/utility.ts: why a source that
+// opens with a bracket looks cut off, or "".
+func CutOffProblem(src string) string {
+	text := strings.TrimPrefix(src, "\uFEFF")
+	i := skipSourceSpace(text, 0)
+	if i >= len(text) || (text[i] != '{' && text[i] != '[') {
+		return ""
+	}
+	if json.Valid([]byte(text)) {
+		return ""
+	}
+
+	depth := 0
+	mode := "start"
+	spaced := true
+	linestart := false
+	from, to := 0, 0
+	for i < len(text) {
+		c := text[i]
+		hasNext := i+1 < len(text)
+		var next byte
+		if hasNext {
+			next = text[i+1]
+		}
+		switch {
+		case isSourceSpace(c):
+			spaced = true
+			if c == '\n' || c == '\r' {
+				linestart = true
+				if mode == "plain" && sourceNumber.MatchString(text[from:to]) {
+					mode = "after"
+				}
+			}
+			i++
+		case c == '#' && (mode != "plain" || spaced):
+			i = sourceLineEnd(text, i)
+		case c == '/' && mode != "plain" && !linestart && hasNext && (next == '/' || next == '*'):
+			if next == '/' {
+				i = sourceLineEnd(text, i)
+			} else {
+				i = sourceCommentEnd(text, i)
+			}
+			spaced = true
+		default:
+			spaced = false
+			linestart = false
+			switch {
+			case (c == '"' || c == '\'') && mode != "plain":
+				i = sourceQuoteEnd(text, i)
+				if i < 0 {
+					return "ends inside a string"
+				}
+				mode = "after"
+			case (c == '{' || c == '[') && mode != "plain":
+				depth++
+			case c == '}' || c == ']':
+				if depth > 0 {
+					depth--
+				}
+				mode = "after"
+			case c == ',' || (c == ':' && (mode != "plain" || !hasNext || isSourceSpace(next))):
+				mode = "start"
+			default:
+				if mode != "plain" {
+					from = i
+				}
+				mode = "plain"
+				to = i + 1
+			}
+			i++
+		}
+	}
+	if depth > 0 {
+		return "ends with a bracket still open"
+	}
+	return ""
+}
+
+func isSourceSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+func skipSourceSpace(text string, i int) int {
+	for i < len(text) {
+		c := text[i]
+		slash := c == '/' && i+1 < len(text)
+		switch {
+		case isSourceSpace(c):
+			i++
+		case c == '#' || (slash && text[i+1] == '/'):
+			i = sourceLineEnd(text, i)
+		case slash && text[i+1] == '*':
+			i = sourceCommentEnd(text, i)
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func sourceLineEnd(text string, i int) int {
+	for i < len(text) && text[i] != '\n' && text[i] != '\r' {
+		i++
+	}
+	return i
+}
+
+func sourceCommentEnd(text string, i int) int {
+	end := strings.Index(text[i+2:], "*/")
+	if end < 0 {
+		return len(text)
+	}
+	return i + 2 + end + 2
+}
+
+// sourceQuoteEnd mirrors ts/src/utility.ts: the closing quote's index, or -1.
+func sourceQuoteEnd(text string, i int) int {
+	quote := text[i]
+	j := i + 1
+	for j < len(text) {
+		switch {
+		case quote == '"' && text[j] == '\\':
+			j += 2
+		case text[j] == quote:
+			if quote == '\'' && j+1 < len(text) && text[j+1] == '\'' {
+				j += 2
+			} else {
+				return j
+			}
+		default:
+			j++
+		}
+	}
+	return -1
 }
 
 // RelativizePath makes a path relative to the current working directory.
@@ -3108,6 +3305,26 @@ func pageRecords(schema any) map[string]any {
 
 func answersPage(schema any) bool {
 	return pageRecords(schema) != nil
+}
+
+// holdsPage mirrors ts/src/utility.ts: one list beside nothing but status,
+// paging and the page's own metadata is a page, whatever its items are.
+func holdsPage(props map[string]any) bool {
+	var lists []string
+	for _, k := range sortedKeys(props) {
+		if islist, known := propIsList(props[k]); known && islist {
+			lists = append(lists, k)
+		}
+	}
+	if 1 != len(lists) {
+		return false
+	}
+	for k := range props {
+		if k != lists[0] && !isEnvelopePageProp(k) && !isEnvelopeStatusProp(k) {
+			return false
+		}
+	}
+	return true
 }
 
 // pageRoles mirrors ts/src/utility.ts PAGE_ROLES: the names that hold each

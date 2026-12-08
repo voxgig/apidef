@@ -13,6 +13,7 @@ guide
 ├─ entity { <name>: GuideEntity }
 ├─ security { <name>: GuideSecurity }
 ├─ server { <name>: GuideServer }
+├─ leave GuideLeave
 ├─ metrics GuideMetrics
 └─ control {}
 ```
@@ -20,6 +21,9 @@ guide
 The heuristic writes `entity` and `metrics`. The `security` and `server`
 sections are yours alone: they declare
 [security schemes and servers the definition omits](#security-schemes-and-servers-the-definition-omits).
+So is `leave`, whose switches
+[leave operations out](#leaving-operations-out) by what the definition says
+of them.
 
 ### `GuideEntity`
 
@@ -52,13 +56,21 @@ switches it back on. A collection named for a verb, such as `/api/upload`
 beside `/api/upload/{upload_id}`, is one: its action is written switched off,
 and `POST /api/upload` is the entity's plain `create`.
 
+The comment names the reason:
+
+| reason | the action switched off |
+|--------|-------------------------|
+| `own-collection` | an action named for the entity its path lands on, as `upload` is |
+| `deprecated-twin` | the action of a deprecated route that shares a current route's selector, replaced by its namespace joined to the action (`clawder_archive` for `archive`) |
+| `same-path` | an action a joined path brings to a path its new entity already holds, which keeps its own (see [Methods of one path](#methods-of-one-path)) |
+
 ### `GuidePathOp`
 
 | field | type | meaning |
 |-------|------|---------|
 | `method` | `string` | HTTP method (`GET`, `POST`, …) |
 | `why_op` | `string[]` | trace of the CRUD classification |
-| `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record (see [Response envelopes](#response-envelopes)) |
+| `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record; the entity's fields come from the record it reads, whether the base guide or the entry guide sets it (see [Response envelopes](#response-envelopes)) |
 | `transform.req` | `object` or `string` | request envelope wrap when the body wraps the entity; a string names the field a JSON array body is sent from. The base guide never writes it, so it is yours to set (see the model's `t.req`) |
 | `transform.page` | `object` | where a list's page keeps its `total`, `cursor`, `more` flag and `next` link, each a body path beside the records `transform.res` reads (see [Response envelopes](#response-envelopes)) |
 | `body.media` | `string` | the media type the request body is sent as; the base guide never writes it, so it is yours to set (see the model's `rb`) |
@@ -309,8 +321,9 @@ before any entity is named:
 - An operation reads its result from its `200` response, from its `201`
   when it has no `200`, or from its `202` when it has neither, such as the
   job each of Mux's robots queues; `transform.res` unwraps that same
-  response. It unwraps a component only there. An operation that only a
-  `202` answers takes the entity's fields from that answer too, as a
+  response. It unwraps a component only there. The entity's fields come
+  from that answer too, from the record `transform.res` reads in it, so a
+  create that answers only `201` gives the fields the server adds, as a
   `200` would give them.
 - A component is an envelope only when every operation that answers with it
   in a `200` or `201` response unwraps it. A `202` does not count: it says
@@ -495,6 +508,55 @@ parameter is the request body these rules read, as an OpenAPI 3
 [`ts/test/swagger-twin.test.ts`](../../ts/test/swagger-twin.test.ts) builds
 one definition written both ways.
 
+A list reads first the array of records its body names for its entity,
+before any of the preceding rules. An array matches when its name is the
+entity's, singular or plural, so a page that holds `waiting_runs`, a
+`schedule`, `dreams` and its `pagination` lists `body.dreams` for `dream`.
+Else it matches when its name is the last words of the entity's name, the
+longest such name first, so `skills` is the array of `agent_skill`. Else it
+is the one array of the entity's own component, so an `items` array of
+`AgentApp` records is the array of `agent_app`. An array of the response's
+own component never matches, because it nests in the record rather than
+listing it. A list that reads such an array is not reported for reading
+beside data of the object it sits in, since the entity's name says which
+array it lists, and it is still reported for each other array of records it
+drops. `entityRecordList` in
+[`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) is the
+rule.
+
+A `GET` that a list would read whole answers one record, so the guide calls
+it a `load`, and the `why_op` it records ends in `one-record`. Its body is
+an object that holds no array named for the entity, is no envelope and
+carries no item envelope. A workspace's settings, or one view of its
+activity, load for that reason although their paths end in no key. The
+operation takes the key `load`, or the method's lower-case name where the
+path holds a `load` already. A page is the exception: an object that holds
+one array beside nothing but the status, paging, and page metadata
+properties a page may hold stays a list, whatever its items are, and is
+reported for reading its whole body. `holdsPage` in
+[`ts/src/utility.ts`](../../ts/src/utility.ts) is that test. A list of
+another method keeps its name, so a `POST` search that answers a whole
+object is still a list, and is reported.
+
+The entity's own record is such a body too, whatever lists it holds, so a
+route that declares one record is a load even where the API answers it with
+an array. A guide entry that switches the load off and declares a `GET` list
+makes it a list again:
+
+```jsonic
+guide: entity: member: path: "/groups/{id}/members": op: {
+  load: active: false
+  list: method: GET
+}
+```
+
+The rows of [`test/list-body.tsv`](../../test/list-body.tsv) and
+[`test/holds-page.tsv`](../../test/holds-page.tsv) pin these in both builds,
+the row `its-own-record-on-a-plural-route` among them, and the rulings
+tests in [`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
+[`go/rulings_test.go`](../../go/rulings_test.go) pin them for the whole spec
+on [`ts/test/def/list-answer-def.json`](../../ts/test/def/list-answer-def.json).
+
 ### Shared schemas
 
 A route is one path and one method. Its resource is the name the path's
@@ -600,11 +662,12 @@ or a view beneath that literal's own key, or the path has no usable literal; a
 tag foreign to the path yields to the path's noun, a literal naming an
 identifier (`ids`, `contentIds`) keys rather than names, a trailing module
 word (`GadgetsApi`) is dropped, and a trailing verb, or the verb after a
-custom method's colon, names the noun before it whatever it answers with,
-and becomes an action, unless the path's first version segment comes first,
-as in `/api/v3/search`, where the verb names the route; a later version
-segment, as in `/api/v4/packages/conan/v1/ping`, is skipped. Nor does it
-become one where the path is the collection of an item route keyed beneath
+custom method's colon, names the noun before it whatever it answers with
+and whatever tag the route carries, and becomes an action, unless the
+path's first version segment comes first, as in `/api/v3/search`, where the
+verb names the route; a later version segment, as in
+`/api/v4/packages/conan/v1/ping`, is skipped. Nor does it become one where
+the path is the collection of an item route keyed beneath
 it, as `/api/upload` is beside `/api/upload/{upload_id}`: there the verb
 names the entity and no action. A literal opening with a verb word is a verb on the
 nearest resource up the path, a plural collection of its own between the
@@ -612,12 +675,18 @@ key and the verb or else the key's resource, and the action is named for
 the literals after that resource, the verb in its own spelling. A literal
 of fewer than three letters names nothing: the route is named for the
 component it answers with, else by the noun of its key, else as a route
-with no literal is, else by the padded literal. A route with no literal,
-and a read whose literal is a lone verb word or a generic word (`history`,
-`list`, `results`), is named for the component it answers with first. A
-literal written as one word takes the word breaks a tag, an operation id or
+with no literal is, else by the literal as written, which only a single
+letter pads to three. A route with no literal, and a read whose literal is
+a lone verb word or a generic word (`history`, `list`, `results`), is
+named for the component it answers with first. A literal written as one
+word takes the word breaks a tag, an operation id or
 a component name spells for the same letters. A leading word run that more
 than half of the components share is a namespace and names nothing. A
+component name that ends in a literal of its path keeps only the words the
+path's literals and parameter names show, and that every other route with
+the same parameters answering with it shows too. A `$ref` into a
+component, such as `#/components/schemas/Garden/properties/totals`, names
+nothing, and the route is named from its path as for an inline schema. A
 response is read under any JSON media type, then `*/*` unless it declares
 binary content, and a `2XX` code answers for the codes a definition does
 not name. A command neither its body nor its response names is named for
@@ -649,7 +718,9 @@ A verb after a run of keys acts on the item the keys address. A `details`,
 one, is a `load` of the item with an action; a part of a singleton with no
 key, read, written and deleted with no schema, is an action of the
 singleton. Paths of one operation that would share a selector take the
-literals that set them apart as actions, all but the plainest.
+literals that set them apart as actions, all but the plainest, and a
+deprecated route gives way to a current one, as
+[Deprecated twins](#deprecated-twins) describes.
 A `POST` whose literal opens with a read verb and that answers a collection
 is the `list`, with the body as its filter. A `POST` to a singular literal
 that names no component, with no item route it could be a verb on and none
@@ -688,11 +759,12 @@ so the message reads join `message` beside the send, and a second
 collection whose segment gives `message` takes `message2`. When a route outside
 `/X` takes the tag's name as well, the item route takes the stored form of
 the tag's name followed by the lowest number from 2 that no such route
-takes. Names compare in the form they are stored in. A name shorter than
-three characters is padded, one that starts with a digit takes an `n`
+takes. Names compare in the form they are stored in. A name of one
+character is padded to three, one that starts with a digit takes an `n`
 first, and one longer than 67 characters is cut back to its leading words,
-each numbered when another entity already has that form: `dtn` counts for
-`dt`, `xy` counts for `xyn`, and an entity named `efn` counts for `ef`.
+each numbered when another entity already has that form: `dnt` counts for
+`d`, `g` counts for `gnt`, and an entity named `ent` counts for `e`. A name
+of two characters is stored as written, so `ef` and `efn` are two names.
 The number follows the cut, so a long tag's item routes keep theirs: the
 `WellKnownDiscoveryEndpointsForAgentsAndModelContextProtocolToolsRegistry`
 tag's name is cut to
@@ -807,6 +879,144 @@ move, the `command-merge` tests in
 [`go/fold_merge_test.go`](../../go/fold_merge_test.go) pin its guards, and
 [`ts/test/def/command-action-def.json`](../../ts/test/def/command-action-def.json)
 pins it end to end in both builds.
+
+A `POST` to a literal beneath a record's key is named by what it answers
+when `POST` is its path's only method, the literal is no verb word, and
+every literal between the key and it is singular. It acts on the record
+when nothing lies beneath its path and its success response holds no body,
+a JSON body with no schema, or an object that declares no properties, or
+when it answers the record the key addresses: the record the item route at
+that key answers with, else a component named for the record's entity. The
+record's entity then takes the route, with the literals after the key as
+the action, snake-cased as written and joined, as `desk_marked_read` is
+beneath an agent's key, and `why_path` records `command-of-item` with the
+entity. A `POST` that answers another record, one that declares `id`, the
+key its literal names (`recording_id` beneath `recordings`) or the key of
+an item route beneath it, other than the record's own key, is a child
+entity, which the command move leaves where it is. EdgeTier's
+`POST /interactions/{interaction_id}/recordings` answers a recording that
+carries an id of its own, so it is `create` on `recording`, keyed by
+`interaction_id`, and `POST /interactions/{interaction_id}/recordings/urls`,
+which answers no record, is `create` on `recording` with the action `urls`.
+A record that declares no key of its own, such as a transcript that carries
+only its call's id, makes no child, so the command move makes the route the
+record's action. `commandOfItem` and `childCommand` in
+[`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) are the
+rule, and the rulings tests pin it in both builds on
+[`ts/test/def/command-answer-def.json`](../../ts/test/def/command-answer-def.json).
+
+### Methods of one path
+
+After the command move, the methods of a path `/X`, and of its item path
+`/X/{id}`, land on one entity, the first of these:
+
+- The entity the `GET` on `/X` lands on.
+- The entity the `GET` on `/X/{id}` lands on.
+- The entity most of the methods land on. A tie goes to the entity of the
+  method considered first, in the order `QUERY`, `POST`, `PUT`, `PATCH`,
+  `DELETE`, then to the name that sorts first by code point.
+
+An item path here adds one placeholder right after the collection's last
+literal, so a composite key is a path of its own. The methods on other
+entities join the chosen one, and an entity the join empties is removed.
+Where the chosen entity holds the path already, it keeps its own operations
+and actions: a joined operation whose name it has is keyed by its method,
+and a joined action is written switched off with the reason `same-path`. An
+action named for the chosen entity is written switched off with the reason
+`own-collection`, since the path is that entity's own collection. Each
+joined path records `path-methods=<entity>/GET` in its `why_path`, or
+`path-methods=<entity>/majority` where no `GET` decided.
+
+A `PATCH` on `/gauges/{gaugeId}` that answers a `MeterReading` joins
+`gauge`, the entity of `GET /gauges`. A list of `Parcel` records on
+`/yards/{yardId}/crates` beside an item that answers a `Crate` makes both
+`parcel`, since the collection's `GET` comes first. `joinPathMethods` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) is the
+join, and the rulings tests in
+[`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
+[`go/rulings_test.go`](../../go/rulings_test.go) pin each case on
+[`ts/test/def/path-methods-def.json`](../../ts/test/def/path-methods-def.json).
+
+### Collections that share a name
+
+After the join, an entity that holds two or more collections named for it,
+which share no record, splits. A collection here is a literal that gives the
+entity's name and is plural or has an item route right beneath it. Its
+record is the one its item route answers with, else the one it answers with
+itself, and a collection with no record shares none. Collections that share
+a record stay together, as [Collection paths](#collection-paths) describes.
+
+Collections that share a record, or a collection that shares none, take the
+literal before them joined to the entity's name when they all follow the
+same one, and otherwise keep the entity's name. A version, a parameter, or
+the entity's own name before the collection names nothing, and paths that
+differ only in a version are one collection.
+
+A parameter names nothing only while the name it leaves belongs to no other
+collection. Collections that share a named record, and would take a name
+another collection takes, take the nearest literal before their parameters
+instead, joined to the entity's name when they all follow the same one,
+unless the record is the entity's own. A record is the entity's own when its
+component name, with the definition's namespace and wrapper affixes cleaned
+away, is the entity's name, as `Component` is for `component`. A collection
+that answers no named record keeps the name the literal right before it
+gives.
+
+The split happens only when it leaves two names or more. Each renamed
+collection moves, with its item route and the entity's routes beneath them,
+joining an entity of that name where one exists. Each moved path records
+`namespace-collection=<entity>` in its `why_path`, an action named for the
+new entity is written switched off with the reason `own-collection`, and an
+entity the split empties is removed.
+
+`/networking/spaces` and `/observability/spaces` declare no schema, and
+`/north/zones` and `/south/zones` answer different records, so they become
+`networking_space`, `observability_space`, `north_zone`, and `south_zone`.
+`/catalog/books` and `/store/books` share `Book` and stay `book`.
+`/environments`, whose item answers an `Environment`, stays `environment`,
+and `/verify/environments`, which declares no schema, becomes
+`verify_environment`. `/v1/gadgets` and `/v2/gadgets` stay `gadget`, and
+`/files` and `/folders/{folderId}/files` stay `file`.
+
+`/apps/{appId}/deployments` and `/sites/{siteId}/deployments` answer a
+`DeploymentSummary` and a `DeploymentDetail`, so they become
+`app_deployment` and `site_deployment`. `/pages/{pageId}/components`
+answers a `Component`, the entity's own record, and stays `component`,
+while `/groups/{groupId}/components`, which answers a `ComponentGrant`,
+becomes `group_component`. `/teams/{teamId}/members` answers a `MemberRole`
+and becomes `team_member`, and `/orgs/{orgId}/members`, which declares no
+schema, stays `member`. `separateNamespaces` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) is the
+split, and the rulings tests pin each case on
+[`ts/test/def/namespace-collection-def.json`](../../ts/test/def/namespace-collection-def.json).
+
+### Deprecated twins
+
+Points of one operation share a selector when they take the same path
+parameters, required arguments, and action, so a call reaches only the
+first. Where some of them are operations the definition marks
+`deprecated: true` and others are not, the current route takes the plain
+selector:
+
+- Among paths with no action, a current route is plainer than any
+  deprecated one, so each deprecated path takes the literals that set it
+  apart as its action. Deprecated `GET /old/widgets` takes `old`, and
+  `GET /studio/widgets` stays the plain `list`.
+- A deprecated route that shares an action with a current route takes the
+  literals that set it apart from the plainest current route, joined to
+  that action, and the action it had is written switched off with the
+  reason `deprecated-twin`. Deprecated
+  `POST /old/widgets/{widgetId}/archive` takes `old_archive` beside the
+  current `archive`.
+
+A deprecated route whose literals do not set it apart, or whose joined name
+another route of its operation takes, stays as it is. Two routes that share
+an action keep it where both are deprecated, or neither is, and the build
+warns that they have the same selector. `separateSharedPoints` and
+`separateDeprecatedTwins` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) make the
+separation, and the rulings tests pin it on
+[`ts/test/def/deprecated-twin-def.json`](../../ts/test/def/deprecated-twin-def.json).
 
 ## Example
 
@@ -941,6 +1151,41 @@ guide: entity: avatar: path: "/avatars/{avatar_id}": op: load: response: media: 
 # record untyped. A dotted path, such as `owner.login`, is kept as `from`.
 guide: entity: issue: id: from: id: "key"
 ```
+
+### Read warnings
+
+The guide reports an operation whose read it cannot be sure of, naming the
+operation, its method and its route:
+
+| note | when |
+|---|---|
+| `` list <method> <path> reads its whole body, … `` | a `GET` list whose one array holds no records, as a page of names does, or a list of another method whose body holds no array to read |
+| `` list <method> <path> reads `body.<key>` and drops … `` | a list reads one array of records and drops the others beside it |
+| `` list <method> <path> reads `body.<key>`, beside data of the object it is in `` | a list reads an array of records, other than the one named for its entity, from an object with data of its own |
+| `` load <method> <path> reads `body.<key>` and drops … `` | a load unwraps one key and drops the arrays of records beside it |
+
+For a list and a load alike, an array of records is an array whose items
+are objects; `recordLists` in [`ts/src/utility.ts`](../../ts/src/utility.ts)
+is that test. Such a warning is settled when the guide entry file, or a file
+it includes other than the guide model and the base guide, declares the
+operation's `transform.res`, whatever its value. A settled warning is logged
+at `info` as `warning-resolved`, with its note ending
+`resolved in guide.aontu`, and is left out of `warn.history`,
+`apidef-warnings.txt` and the count of a partial build. The base guide's own
+defaults settle nothing, since they are the reading the warning questions.
+Superlog's alert load reads `body.alert` and drops the `activations` beside
+it, and this entry settles it:
+
+```jsonic
+guide: entity: alert: path: "/alerts/{alertId}": op: load: transform: res: "`body.alert`"
+```
+
+An entry that reads `activations` instead settles it too. The operation is
+the one the guide holds under that route with the warning's method, keyed
+as the guide keys it. `settleReadWarnings` in
+[`ts/src/guide/guide.ts`](../../ts/src/guide/guide.ts) is the rule, and the
+rulings tests pin it in both builds on
+[`ts/test/def/load-drops-def.json`](../../ts/test/def/load-drops-def.json).
 
 ### File slots
 
@@ -1083,7 +1328,9 @@ message naming the entry, when the guide:
 - marks more than one scheme primary;
 - gives a server no `url`, or two servers one URL;
 - names, as a server's `scheme`, a scheme neither the definition nor the
-  guide declares.
+  guide declares;
+- names, in `leave.credential.except`, a scheme neither the definition nor
+  the guide declares.
 
 A value outside the schema, such as `digest: 'md5'` or `type: 'hamc'`,
 fails as aontu reports it. The rows of
@@ -1093,6 +1340,69 @@ fails as aontu reports it. The rows of
 pin each case in both builds, and
 [`ts/test/hmac-guide.test.ts`](../../ts/test/hmac-guide.test.ts) runs the
 preceding example through the whole pipeline.
+
+### Leaving operations out
+
+Three switches in `leave` leave operations out by what the definition says
+of them, rather than one guide line at a time. Each is off until the guide
+sets it, and a build without them is unchanged:
+
+| switch | leaves out an operation |
+|--------|-------------------------|
+| `deprecated: true` | marked `deprecated: true` |
+| `internal: true` | marked `x-internal: true` |
+| `credential.except` | whose security none of the schemes it names can meet |
+
+```jsonic
+@"@voxgig/apidef/model/guide.aontu"
+@"./base-guide.aontu"
+
+guide: leave: deprecated: true
+guide: leave: internal: true
+guide: leave: credential: except: [ 'bearerAuth' ]
+```
+
+Both marks are read on the operation object, and only as `true`. A path
+item's mark leaves nothing out. `x-internal` is the one vendor extension
+apidef reads, and it reads it only while `internal` is set.
+
+The credential switch reads the security an operation requires as
+[a point's `cr`](./model.md#what-a-point-says-about-its-credential) does:
+the operation's own list, else the definition's, with a guide
+`contract.security` correction in their place. An alternative is met when
+`except` names every scheme it lists. An operation stays when a call needs
+no credential: its list is empty, one of its alternatives is an empty `{}`,
+or neither the definition nor the guide declares a scheme. It also stays
+when a scheme is declared but no list applies to it, since the definition
+then says nothing about its security. Each name in `except` must be a
+scheme the definition or the guide declares, and an empty list leaves the
+switch off.
+
+A left-out operation is not dropped. The base guide writes it
+`active: *false`, under a comment naming the switches that left it out,
+and does the same for a path whose every operation is left out, and for an
+entity whose every path is. A path switched off gives its entity no point
+and no parent, and an entity switched off leaves the model, as they do when
+`guide.aontu` switches them off. To switch an operation back on, set
+`active: true` on it in `guide.aontu`, and on its path and entity where the
+base guide switched those off too:
+
+```jsonic
+guide: entity: widget: path: "/widgets/{id}": op: update: active: true
+
+guide: entity: gadget: active: true
+guide: entity: gadget: path: "/gadgets/{id}": active: true
+guide: entity: gadget: path: "/gadgets/{id}": op: load: active: true
+```
+
+The build reports how many operations each switch that is set leaves out,
+counted before any is switched back on: in an `INFO` log line, in the
+model's [`info.leave`](./model.md#infoleave), and in the command-line
+tool's `ok` line. An operation two switches leave out counts under both.
+The rows of [`test/leave-out.tsv`](../../test/leave-out.tsv) pin which
+operations each switch leaves out in both builds, and
+[`ts/test/leave-out.test.ts`](../../ts/test/leave-out.test.ts) runs the
+switches through the whole pipeline.
 
 ### Covering a subset of a large API
 
@@ -1108,7 +1418,8 @@ the model still knows what the API contains and the next person can see
 exactly what was left out and turn it back on.
 
 `active` is declared `active?: boolean` — OPTIONAL, with no default — and
-the base guide writes it only for an entity the heuristic switches off. An
+the base guide writes it only for an entity the heuristic switches off, or
+one a [leave switch](#leaving-operations-out) leaves out whole. An
 entity whose every operation is an access-token exchange (a `POST` that clears
 the spec's `security` and answers with a token) gets the default
 `active: *false`, under a comment naming the reason. Every other entity leaves

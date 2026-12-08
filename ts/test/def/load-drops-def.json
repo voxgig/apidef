@@ -1,0 +1,149 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "load-drops",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/alerts": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Alert"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/alerts/{alert_id}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "alert_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "alert": {
+           "$ref": "#/components/schemas/Alert"
+          },
+          "activations": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Activation"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/monitors/{monitor_id}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "monitor_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "monitor": {
+           "$ref": "#/components/schemas/Monitor"
+          },
+          "meta": {
+           "type": "object",
+           "properties": {
+            "request_id": {
+             "type": "string"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Alert": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "level": {
+      "type": "string"
+     }
+    }
+   },
+   "Activation": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "at": {
+      "type": "string"
+     }
+    }
+   },
+   "Monitor": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

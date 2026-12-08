@@ -5,6 +5,7 @@ exports.credential = credential;
 exports.credentialCounts = credentialCounts;
 exports.correctsSecurity = correctsSecurity;
 exports.graphqlCredential = graphqlCredential;
+exports.routeSecurity = routeSecurity;
 const resolved_1 = require("./resolved");
 function isObject(v) {
     return null != v && 'object' === typeof v && !Array.isArray(v);

@@ -16,6 +16,11 @@ main: kit: info: { # API metadata.
     none: number # Operations that need none: an empty list, or no scheme declared.
     unspecified: number # Operations the source says nothing about.
   }
+  leave?: { # The operations each guide leave switch that is set leaves out.
+    deprecated?: number # Operations marked deprecated.
+    internal?: number # Operations marked x-internal.
+    credential?: number # Operations none of the schemes the guide names can call.
+  }
   servers?: [ &: { # Servers the API answers at, the default first.
     url?: string # Server URL, its variables in braces.
     description?: string # What the server is for.

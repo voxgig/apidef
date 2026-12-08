@@ -468,6 +468,45 @@ func TestGenerateParseFailureWritesWarnings(t *testing.T) {
 	}
 }
 
+func TestGenerateRerunWithoutPathsKeepsTheModel(t *testing.T) {
+	folder := stageGenerate(t)
+	inProject(t, folder)
+	runGenerate(t, folder)
+	files := append(append([]string{}, generateFiles...), ".jostraca/jostraca.meta.log")
+	before := []string{}
+	for _, file := range files {
+		before = append(before, readGenerated(t, folder, file))
+	}
+	head := `{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":`
+
+	for _, c := range []struct{ src, message string }{
+		{head + `null}`, `@voxgig/apidef: definition has no paths: "paths" is null, not an object (`},
+		{head + `{`, `@voxgig/apidef: definition ends with a bracket still open: the file looks cut off (`},
+	} {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(folder), "def", "cut.json"),
+			[]byte(c.src), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		res, err := generateDefAt(folder, "cut.json")
+
+		if err == nil || res == nil || res.OK {
+			t.Fatalf("want a failed build: err=%v res=%+v", err, res)
+		}
+		if 0 != len(res.Steps) {
+			t.Errorf("steps: %v", res.Steps)
+		}
+		if !strings.HasPrefix(err.Error(), c.message) {
+			t.Errorf("err = %q, want a prefix %q", err.Error(), c.message)
+		}
+		for i, file := range files {
+			if readGenerated(t, folder, file) != before[i] {
+				t.Errorf("%s changed", file)
+			}
+		}
+	}
+}
+
 func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
 	folder := stageGenerate(t)
 	defdir := filepath.Join(filepath.Dir(folder), "def")

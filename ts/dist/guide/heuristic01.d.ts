@@ -4,7 +4,9 @@ import type { PathMatch } from '../utility';
 declare const VERSION_TAG_RE: RegExp;
 declare const READ_VERBS: string[];
 declare const LITERAL_LAST_SHAPES: string[];
+declare const METHOD_CONSIDER_ORDER: Record<string, number>;
 declare function heuristic01(ctx: ApiDefContext): Promise<Guide>;
+declare function isPathItem(key: string, pathdef: any): boolean;
 declare function componentReadOwner(pathStr: string, owner: Record<string, string>, routes: {
     path: string;
     method: string;
@@ -21,7 +23,7 @@ declare function cleanCmp(data: {
     work: any;
 }, name: string): string;
 declare function collectionOwner(mdesc: MethodDesc, parts: string[], work: any): string | null;
-declare function warnListBody(ctx: any, where: string, res: any, props: any): void;
+declare function warnListBody(ctx: any, method: string, path: string, res: any, props: any, listed?: string | null): void;
 declare function genericCmp(name: string, refs: Record<string, number>, schema?: any): boolean;
 declare function cmpSchemaOf(def: any, origcmp: string | undefined): any;
 declare function actionWord(part: string | undefined): string;
@@ -85,6 +87,28 @@ declare function subWriteOfItem(data: {
     parent: string;
     action: string;
 } | null;
+declare function commandKey(data: {
+    def: any;
+}, mdesc: any, parts: string[]): number;
+declare function commandOfItem(data: {
+    def: any;
+    guide: any;
+    work: any;
+}, mdesc: any, parts: string[], pathowner: Record<string, Record<string, string>>): {
+    parent: string;
+    action: string;
+} | null;
+declare function childCommand(data: {
+    def: any;
+    guide: any;
+    work: any;
+}, pathStr: string): boolean;
+declare function answersNothing(responses: any): boolean;
+declare function answersRecord(data: {
+    def: any;
+    guide: any;
+    work: any;
+}, responses: any, parts: string[], key: number, parent: string | null): boolean;
 declare function itemAbove(data: {
     def: any;
     work: any;
@@ -181,4 +205,4 @@ declare function verbParts(parts: string[]): string[];
 declare function isNameParam(param: string): boolean;
 declare function entityParamNames(paths: Record<string, Record<string, string>>): Record<string, Record<string, string>>;
 declare function arrayBodyField(schema: any, entname: string, taken?: string[]): string;
-export { methodOf, singletonPartOf, readOfItem, keyOwner, answeredRefs, collectionOwner, listedRefs, pathAnswersPage, pathAnswersRecordMap, randomRoute, selectorRoute, namedRecord, verbAfterNoun, warnListBody, arrayBodyField, commandBodyName, commandTwin, itemAbove, pathQualified, readsRecord, recordOf, responsePayload, cmpSchemaOf, tagHolds, wrapsLiteral, isListResponse, LITERAL_LAST_SHAPES, READ_VERBS, distinctRecord, distinctShare, heuristic01, keyParamOf, matchEntityPath, pathNoun, namingRef, namingSchemas, pathRecordRef, pathResource, sharedRoutes, entityParamNames, isNameParam, isVerb, verbParts, verbOfItem, shortLiteral, normalizeParams, cleanCmp, commandSource, relationshipOf, singletonOf, subWriteOfItem, variantOfCollection, keyNounOf, asyncResultOf, nounless, genericCmp, actionWord, keyRunBefore, VERSION_TAG_RE, isVerbWord, keyedBy, postReadVerb, componentReadOwner, };
+export { methodOf, singletonPartOf, readOfItem, keyOwner, answeredRefs, collectionOwner, listedRefs, pathAnswersPage, pathAnswersRecordMap, randomRoute, selectorRoute, namedRecord, verbAfterNoun, warnListBody, arrayBodyField, commandBodyName, commandTwin, itemAbove, pathQualified, readsRecord, recordOf, responsePayload, cmpSchemaOf, tagHolds, wrapsLiteral, isListResponse, LITERAL_LAST_SHAPES, READ_VERBS, distinctRecord, distinctShare, heuristic01, isPathItem, METHOD_CONSIDER_ORDER, keyParamOf, matchEntityPath, pathNoun, namingRef, namingSchemas, pathRecordRef, pathResource, sharedRoutes, entityParamNames, isNameParam, isVerb, verbParts, verbOfItem, shortLiteral, normalizeParams, cleanCmp, commandSource, relationshipOf, singletonOf, subWriteOfItem, commandKey, commandOfItem, childCommand, answersNothing, answersRecord, variantOfCollection, keyNounOf, asyncResultOf, nounless, genericCmp, actionWord, keyRunBefore, VERSION_TAG_RE, isVerbWord, keyedBy, postReadVerb, componentReadOwner, };

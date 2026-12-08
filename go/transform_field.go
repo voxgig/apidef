@@ -30,6 +30,8 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		}
 		opMap, _ := mentMap["op"].(map[string]any)
 		wires := map[string]map[string]bool{}
+		said := []fieldDeclaration{}
+		copies := []map[string]bool{}
 
 		for _, opname := range opFieldPrecedence {
 			mop, ok := opMap[opname].(map[string]any)
@@ -47,7 +49,11 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				if c := carrierOf(mtarget, def, media); c != nil {
 					carrier = c.name
 				}
-				for _, fielddef := range findFieldDefs(mtarget, def, opname, entname, media) {
+				fielddefs, held := pointFields(mtarget, def, opname, entname, media)
+				if held != nil {
+					copies = append(copies, held)
+				}
+				for _, fielddef := range fielddefs {
 					opfield := modelField(fielddef)
 					n, _ := opfield["n"].(string)
 					if wires[n] == nil {
@@ -55,7 +61,8 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					}
 					wires[n][fmt.Sprint(fielddef["key$"])] = true
 					answer, _ := fielddef["ans$"].(bool)
-					addOpField(fields, opname, opfield, carrier == opfield["n"], answer)
+					addField(fields, opfield)
+					said = append(said, declaration(opname, opfield, carrier == opfield["n"], answer))
 				}
 			}
 		}
@@ -71,10 +78,14 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				}
 				media, _ := guideBodyMedia(ctx.Guide, entname, "remove", safeStr(mtarget["m"]), safeStr(mtarget["o"]))
 				if c := carrierOf(mtarget, def, media); c != nil {
-					addOpField(fields, "remove", modelField(carrierDef(c)), true, false)
+					opfield := modelField(carrierDef(c))
+					addField(fields, opfield)
+					said = append(said, declaration("remove", opfield, true, false))
 				}
 			}
 		}
+
+		settleRequired(fields, said, copies)
 
 		mentMap["fields"] = fields
 
@@ -747,31 +758,14 @@ func trailingVars(ptMap map[string]any) []string {
 	return run
 }
 
-// addOpField adds an operation's field, or merges it into the field of that
-// name, recording what differs for the operation. Mirrors addField and
-// mergeField in ts/src/transform/field.ts.
-func addOpField(fields map[string]any, opname string, opfield map[string]any, carrier bool, answer bool) {
+// addField adds an operation's field, or merges the facts it states into the
+// field of that name. Mirrors addField and mergeField in
+// ts/src/transform/field.ts.
+func addField(fields map[string]any, opfield map[string]any) {
 	name, _ := opfield["n"].(string)
 	if existing, exists := fields[name].(map[string]any); !exists {
 		fields[name] = opfield
 	} else {
-		newReq, _ := opfield["r"].(bool)
-		existReq, _ := existing["r"].(bool)
-		// Mirrors ts/src/transform/field.ts: a carrier keeps its
-		// array type for its operation, and an answer's declaration of a
-		// field the request also declares says nothing of the operation.
-		retyped := carrier && !sameType(opfield["t"], existing["t"])
-		if !answer && (newReq != existReq || retyped) {
-			opOverrides, _ := existing["op"].(map[string]any)
-			if opOverrides == nil {
-				opOverrides = map[string]any{}
-				existing["op"] = opOverrides
-			}
-			opOverrides[opname] = map[string]any{
-				"req":  newReq,
-				"type": opfield["t"],
-			}
-		}
 		// Field identity is first-writer-wins, but a
 		// DESCRIPTION is not part of identity: the op that
 		// first names a field is often not the one that
@@ -803,6 +797,72 @@ func addOpField(fields map[string]any, opname string, opfield map[string]any, ca
 	}
 }
 
+type fieldDeclaration struct {
+	op      string
+	n       string
+	req     bool
+	t       any
+	carrier bool
+	answer  bool
+}
+
+func declaration(opname string, opfield map[string]any, carrier bool, answer bool) fieldDeclaration {
+	n, _ := opfield["n"].(string)
+	req, _ := opfield["r"].(bool)
+	return fieldDeclaration{op: opname, n: n, req: req, t: opfield["t"], carrier: carrier, answer: answer}
+}
+
+// settleRequired mirrors ts/src/transform/field.ts: required only where every
+// copy of the record requires it, and by an operation only where all its
+// declarations do, with what an operation declares otherwise kept for it and
+// typed as a declaration saying so.
+func settleRequired(fields map[string]any, said []fieldDeclaration, copies []map[string]bool) {
+	if len(copies) > 0 {
+		for _, name := range sortedKeys(fields) {
+			field, _ := fields[name].(map[string]any)
+			if field == nil {
+				continue
+			}
+			n, _ := field["n"].(string)
+			required := true
+			for _, held := range copies {
+				if !held[n] {
+					required = false
+					break
+				}
+			}
+			field["r"] = required
+		}
+	}
+	opreq := map[string]bool{}
+	key := func(decl fieldDeclaration) string { return decl.op + " " + decl.n }
+	for _, decl := range said {
+		if !decl.answer {
+			held, seen := opreq[key(decl)]
+			opreq[key(decl)] = (!seen || held) && decl.req
+		}
+	}
+	for _, decl := range said {
+		field, _ := fields[decl.n].(map[string]any)
+		if field == nil || decl.answer {
+			continue
+		}
+		req, _ := field["r"].(bool)
+		opr := opreq[key(decl)]
+		if (opr != req && opr == decl.req) || (decl.carrier && !sameType(decl.t, field["t"])) {
+			opOverrides, _ := field["op"].(map[string]any)
+			if opOverrides == nil {
+				opOverrides = map[string]any{}
+				field["op"] = opOverrides
+			}
+			opOverrides[decl.op] = map[string]any{
+				"req":  opr,
+				"type": decl.t,
+			}
+		}
+	}
+}
+
 // ownType is the type beside a nullable union's `$NULL`, else the type itself.
 func ownType(t any) any {
 	if own, ok := nonNullType(t); ok {
@@ -813,17 +873,21 @@ func ownType(t any) any {
 
 func resolveOpFields(mtarget map[string]any, def map[string]any, opname string, entname string, media string) []map[string]any {
 	var mfields []map[string]any
-	for _, fielddef := range findFieldDefs(mtarget, def, opname, entname, media) {
+	fielddefs, _ := pointFields(mtarget, def, opname, entname, media)
+	for _, fielddef := range fielddefs {
 		mfields = append(mfields, modelField(fielddef))
 	}
 	return mfields
 }
 
 // routeFieldNames mirrors ts/src/transform/field.ts: the names of the fields a
-// route gives its entity, read as for a route without an action, and without
-// the carrier its own request transform names.
+// route gives its entity, read as for a route without an action, where its
+// response transform reads, and without the carrier its own request transform
+// names.
 func routeFieldNames(mtarget map[string]any, def map[string]any, opname string, entname string, media string) []string {
-	route := map[string]any{"k": mtarget["k"], "m": mtarget["m"], "o": mtarget["o"], "q": map[string]any{}}
+	tr, _ := mtarget["t"].(map[string]any)
+	route := map[string]any{"k": mtarget["k"], "m": mtarget["m"], "o": mtarget["o"], "q": map[string]any{},
+		"t": map[string]any{"res": tr["res"]}}
 	names := []string{}
 	for _, mfield := range resolveOpFields(route, def, opname, entname, media) {
 		name, _ := mfield["n"].(string)
@@ -906,8 +970,11 @@ func namesEntity(schema any, entname string, def map[string]any) bool {
 	return name == entname || StripNamespace(name, CmpNamespace(def)) == entname
 }
 
-func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, entname string, media string) []map[string]any {
+// pointFields mirrors ts/src/transform/field.ts: a point's field declarations,
+// and what its copy of the record requires.
+func pointFields(mtarget map[string]any, def map[string]any, opname string, entname string, media string) ([]map[string]any, map[string]bool) {
 	var fielddefs []map[string]any
+	var record []map[string]any
 
 	// A verb, rather than an address: see the call site in FieldTransform.
 	isAction := false
@@ -920,13 +987,13 @@ func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, en
 
 	pathdef, _ := defPaths[orig].(map[string]any)
 	if pathdef == nil {
-		return fielddefs
+		return fielddefs, nil
 	}
 
 	methodLower := toLower(method)
 	opdef, _ := pathdef[methodLower].(map[string]any)
 	if opdef == nil {
-		return fielddefs
+		return fielddefs, nil
 	}
 
 	responses, _ := opdef["responses"].(map[string]any)
@@ -937,65 +1004,32 @@ func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, en
 	// The response property the schema was read through, so an example is too.
 	envelope := ""
 
-	if responses != nil {
-		fieldSets = getFieldResponseSchema(responses, "200")
-		// Mirrors ts/src/transform/field.ts: answered only by an Accepted
-		// response, the record is read there.
-		if fieldSets == nil && responses["200"] == nil && responses["201"] == nil {
-			fieldSets = getFieldResponseSchema(responses, "202")
-		}
-		if opname == "list" {
-			tr, _ := mtarget["t"].(map[string]any)
-			unwrapped := transformRecords(fieldSets, tr["res"])
-			if unwrapped == nil {
-				unwrapped = unwrapArrayWrapper(fieldSets)
-			}
-			if unwrapped == nil {
-				envelope = composedEnvelopeProp(fieldSets, "list")
-			}
-			if unwrapped != nil {
-				fieldSets = unwrapped
-				// Mirrors ts/src/transform/field.ts: an item that wraps the record
-				// under one key gives the record's fields.
-				t, _ := mtarget["t"].(map[string]any)
-				if itemkey := itemEnvelopeOf(t["res"]); itemkey != "" {
-					if inner := mergedProperties(unwrapped)[itemkey]; inner != nil {
-						fieldSets = inner
-					}
-				}
-			} else if envelope != "" {
-				prop, _ := mergedProperties(fieldSets)[envelope].(map[string]any)
-				fieldSets = prop["items"]
-			} else {
-				if fromCreated := getFieldResponseSchemaItems(responses, "201"); fromCreated != nil {
-					fieldSets = fromCreated
-				}
-			}
-		} else if methodLower == "put" && fieldSets == nil {
-			fieldSets = getFieldResponseSchema(responses, "201")
-		}
+	fromAccepted := false
 
-		if opname != "list" {
-			fsmap, _ := fieldSets.(map[string]any)
-			props, _ := fsmap["properties"].(map[string]any)
-			if envelope = envelopeProp(props, opname); envelope != "" {
-				fieldSets = props[envelope]
-			} else if envelope = composedEnvelopeProp(fieldSets, opname); envelope != "" {
-				fieldSets = mergedProperties(fieldSets)[envelope]
-			}
+	if responses != nil {
+		fieldSets = fieldResponseSchema(responses)
+		// Mirrors ts/src/transform/field.ts: answered only by an Accepted
+		// response, the record is read there, but the answer is no copy.
+		if fieldSets == nil && responses["200"] == nil && responses["201"] == nil {
+			fieldSets = responseSchemaOf(responses["202"])
+			fromAccepted = fieldSets != nil
 		}
+		if fieldSets == nil && methodLower == "put" && opname != "list" {
+			fieldSets = responseSchemaOf(responses["201"])
+		}
+		tr, _ := mtarget["t"].(map[string]any)
+		fieldSets, envelope = transformPlace(fieldSets, tr["res"])
 	}
 
 	if isAction && !namesEntity(fieldSets, entname, def) {
-		return fielddefs
+		return fielddefs, nil
 	}
 
-	// A QUERY (RFC 10008) request body is a filter/query schema, not the
-	// entity shape, so it must not contribute entity fields. Fields for a
-	// QUERY op come from its response only. An action's body is likewise the
-	// verb's arguments and never the record.
+	// A QUERY (RFC 10008) request body, and a list's, is a filter, not the
+	// entity shape, so their fields come from the response alone. An
+	// action's body is likewise the verb's arguments and never the record.
 	reqSchema := requestFieldSchema(def, mtarget, media)
-	if (requestBody != nil || reqSchema != nil) && methodLower != "query" && !isAction {
+	if (requestBody != nil || reqSchema != nil) && methodLower != "query" && opname != "list" && !isAction {
 		// Mirrors ts/src/transform/field.ts: what the call sends is required
 		// where the request says so, so the response's declaration of a
 		// property the request also declares is marked.
@@ -1004,7 +1038,8 @@ func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, en
 		for _, fd := range sent {
 			declared[fmt.Sprint(fd["key$"])] = true
 		}
-		for _, fd := range composedFields(fieldSets) {
+		record = composedFields(fieldSets)
+		for _, fd := range record {
 			if declared[fmt.Sprint(fd["key$"])] {
 				fd["ans$"] = true
 			}
@@ -1012,7 +1047,8 @@ func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, en
 		}
 		fielddefs = append(fielddefs, sent...)
 	} else if fieldSets != nil {
-		extractFieldsTopLevel(fieldSets, &fielddefs)
+		extractFieldsTopLevel(fieldSets, &record)
+		fielddefs = append(fielddefs, record...)
 	}
 
 	// Fallback: infer from examples
@@ -1027,7 +1063,79 @@ func findFieldDefs(mtarget map[string]any, def map[string]any, opname string, en
 		fielddefs = append(fielddefs, carrierDef(c))
 	}
 
-	return fielddefs
+	if fromAccepted {
+		return fielddefs, nil
+	}
+	return fielddefs, copyOf(record)
+}
+
+// copyOf mirrors ts/src/transform/field.ts: the names a record requires, or
+// nil for a record that declares no field.
+func copyOf(record []map[string]any) map[string]bool {
+	if len(record) == 0 {
+		return nil
+	}
+	required := map[string]bool{}
+	for _, fd := range record {
+		if fd["required"] == true {
+			required[fieldName(fmt.Sprint(fd["key$"]))] = true
+		}
+	}
+	return required
+}
+
+// fieldResponseSchema mirrors ts/src/transform/field.ts: the 200 answer, else
+// the 201, else a range.
+func fieldResponseSchema(responses map[string]any) any {
+	for _, code := range []string{"200", "201"} {
+		if resdef, ok := responses[code]; ok && resdef != nil {
+			return responseSchemaOf(resdef)
+		}
+	}
+	return responseSchemaOf(RangeResponse(responses))
+}
+
+func responseSchemaOf(resdef any) any {
+	rd, _ := resdef.(map[string]any)
+	if schema := ResponseSchema(rd); schema != nil {
+		return schema
+	}
+	return nil
+}
+
+// transformPlace mirrors ts/src/transform/field.ts: the record where the
+// response transform reads, in an item envelope under its key; an array there
+// holds records as its items.
+func transformPlace(schema any, res any) (any, string) {
+	keys := bodyKeys(res)
+	record := schema
+	for _, key := range keys {
+		record = mergedProperties(record)[key]
+	}
+	if islist, known := propIsList(record); islist && known {
+		if items := record.(map[string]any)["items"]; items != nil {
+			record = items
+		}
+	}
+	if itemkey := itemEnvelopeOf(res); itemkey != "" {
+		if inner := mergedProperties(record)[itemkey]; inner != nil {
+			record = inner
+		}
+	}
+	return record, strings.Join(keys, ".")
+}
+
+var bodyPathRE = regexp.MustCompile("^`body((?:\\.[^`.]+)*)`$")
+
+// bodyKeys mirrors ts/src/transform/field.ts: the keys a `body.<path>`
+// reference reads; none for any other transform.
+func bodyKeys(res any) []string {
+	text, _ := res.(string)
+	m := bodyPathRE.FindStringSubmatch(text)
+	if m == nil || m[1] == "" {
+		return nil
+	}
+	return strings.Split(m[1], ".")[1:]
 }
 
 // carrierOf mirrors ts/src/transform/field.ts: an action's request fields are
@@ -1052,120 +1160,6 @@ func carrierDef(c *arrayCarrierInfo) map[string]any {
 		fd["description"] = c.description
 	}
 	return fd
-}
-
-// transformRecords mirrors ts/src/transform/field.ts: the records a list's
-// response transform reads from one property of the body.
-func transformRecords(schema any, res any) any {
-	text, _ := res.(string)
-	m := bodyPropRE.FindStringSubmatch(text)
-	if m == nil {
-		return nil
-	}
-	prop, _ := mergedProperties(schema)[m[1]].(map[string]any)
-	items, _ := prop["items"].(map[string]any)
-	if items == nil {
-		return nil
-	}
-	if items["properties"] != nil {
-		return items
-	}
-	if _, ok := items["allOf"].([]any); ok {
-		return items
-	}
-	return nil
-}
-
-var bodyPropRE = regexp.MustCompile("^`body\\.([^`.]+)`$")
-
-func unwrapArrayWrapper(schema any) any {
-	m, ok := schema.(map[string]any)
-	if !ok || m == nil {
-		return nil
-	}
-	// Direct list shape — { type: array, items: ... }
-	if t, _ := m["type"].(string); t == "array" {
-		if items, ok := m["items"].(map[string]any); ok {
-			if hasResolvableProperties(items) {
-				return items
-			}
-		}
-		return nil
-	}
-	props, ok := m["properties"].(map[string]any)
-	if !ok || props == nil {
-		return nil
-	}
-	var resolved any
-	for _, key := range sortedKeys(props) {
-		prop, ok := props[key].(map[string]any)
-		if !ok || prop == nil {
-			continue
-		}
-		if t, _ := prop["type"].(string); t != "array" {
-			continue
-		}
-		items, ok := prop["items"].(map[string]any)
-		if !ok || items == nil {
-			continue
-		}
-		if !hasResolvableProperties(items) {
-			continue
-		}
-		if resolved != nil {
-			return nil // ambiguous: multiple array-of-object properties
-		}
-		resolved = items
-	}
-	return resolved
-}
-
-func hasResolvableProperties(schema map[string]any) bool {
-	if _, ok := schema["properties"].(map[string]any); ok {
-		return true
-	}
-	if allOf, ok := schema["allOf"].([]any); ok && len(allOf) > 0 {
-		return true
-	}
-	return false
-}
-
-// getFieldResponseSchemaItems extracts the items array schema from a list response.
-// For list endpoints, the response is typically { items: [...], page: N, total: N }.
-// This navigates to the items schema to extract entity fields, not wrapper fields.
-func getFieldResponseSchemaItems(responses map[string]any, code string) any {
-	schema := getFieldResponseSchema(responses, code)
-	if schema == nil {
-		return nil
-	}
-	if schemaMap, ok := schema.(map[string]any); ok {
-		// Check for properties.items or direct items
-		if props, ok := schemaMap["properties"].(map[string]any); ok {
-			if items, ok := props["items"].(map[string]any); ok {
-				// items might have its own items (array schema)
-				if innerItems, ok := items["items"]; ok {
-					return innerItems
-				}
-				return items
-			}
-		}
-		// Direct items field (array schema)
-		if items, ok := schemaMap["items"]; ok {
-			return items
-		}
-	}
-	return nil
-}
-
-func getFieldResponseSchema(responses map[string]any, code string) any {
-	resdef, _ := responses[code].(map[string]any)
-	if resdef == nil && code == "200" {
-		resdef = RangeResponse(responses)
-	}
-	if schema := ResponseSchema(resdef); schema != nil {
-		return schema
-	}
-	return nil
 }
 
 func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
@@ -1426,18 +1420,23 @@ func exampleOrder(examples map[string]any) []string {
 }
 
 // unwrapExample mirrors ts/src/transform/field.ts: through the envelope, then
-// to a list's first item. A scalar where the envelope should be means the
-// example disagrees with it, so it is kept whole.
+// to a list's first item. An envelope the example lacks, or holds a scalar at,
+// disagrees with it, so it is kept whole.
 func unwrapExample(example any, envelope string) any {
-	if exMap, ok := example.(map[string]any); ok && envelope != "" {
-		switch inner := exMap[envelope].(type) {
+	if envelope != "" {
+		inner := example
+		for _, key := range strings.Split(envelope, ".") {
+			exMap, _ := inner.(map[string]any)
+			inner = exMap[key]
+		}
+		switch found := inner.(type) {
 		case map[string]any:
-			if inner != nil {
-				example = inner
+			if found != nil {
+				example = found
 			}
 		case []any:
-			if inner != nil {
-				example = inner
+			if found != nil {
+				example = found
 			}
 		}
 	}

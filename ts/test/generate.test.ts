@@ -317,6 +317,31 @@ describe('generate', () => {
   })
 
 
+  // A definition with no paths, or one cut off where its paths still parse as
+  // empty, fails before it writes or collects a file.
+  test('rerun-without-paths-keeps-the-model', async () => {
+    const folder = stage()
+    await inProject(folder, () => generate(folder))
+    const before = [...FILES, '.jostraca/jostraca.meta.log'].map((file) => read(folder, file))
+    const head = '{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":'
+
+    for (const [src, message] of [
+      [head + 'null}', '@voxgig/apidef: definition has no paths: "paths" is null, not an object ('],
+      [head + '{', '@voxgig/apidef: definition ends with a bracket still open: the file looks cut off ('],
+    ]) {
+      Fs.writeFileSync(Path.join(Path.dirname(folder), 'def', 'cut.json'), src)
+
+      const res = await inProject(folder, () => generate(folder, 'cut.json'))
+
+      assert.strictEqual(res.ok, false)
+      assert.deepStrictEqual(res.steps, [])
+      assert.ok(String(res.err?.message).startsWith(message), String(res.err?.message))
+      assert.deepStrictEqual(
+        [...FILES, '.jostraca/jostraca.meta.log'].map((file) => read(folder, file)), before)
+    }
+  })
+
+
   test('client-credentials-flow-reaches-api-info', async () => {
     const folder = stage()
     const defdir = Path.join(Path.dirname(folder), 'def')

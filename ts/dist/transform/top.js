@@ -19,6 +19,7 @@ const types_1 = require("../types");
 const utility_1 = require("../utility");
 const resolved_1 = require("../resolved");
 const credential_1 = require("../credential");
+const leave_1 = require("../leave");
 const parse_1 = require("../parse");
 const topTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
@@ -125,7 +126,12 @@ const topTransform = async function (ctx) {
     else if (unsecured) {
         kit.info.auth = false;
     }
-    kit.info.credential = (0, credential_1.credentialCounts)(def, guide, declaresScheme(def, guide), kit.info.auth);
+    const declared = declaresScheme(def, guide);
+    kit.info.credential = (0, credential_1.credentialCounts)(def, guide, declared, kit.info.auth);
+    const leave = (0, leave_1.leaveCounts)(def, guide, declared);
+    if (null != leave) {
+        kit.info.leave = leave;
+    }
     for (const ignored of def[parse_1.IGNORED_HEADERS_KEY] ?? []) {
         ctx.warn?.({
             note: 'header parameter `' + ignored.name + '` of ' +
@@ -604,6 +610,14 @@ function guideDeclarationErrors(guide, def) {
         if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
             !Object.prototype.hasOwnProperty.call(security, scheme)) {
             errs.push(guideError(where, 'scheme ' + tick(scheme) +
+                ' is not a security scheme the definition or the guide declares'));
+        }
+    }
+    const held = guide?.leave?.credential?.except;
+    for (const scheme of new Set(Array.isArray(held) ? held : [])) {
+        if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+            !Object.prototype.hasOwnProperty.call(security, scheme)) {
+            errs.push(guideError('leave', 'credential', 'scheme ' + tick(scheme) +
                 ' is not a security scheme the definition or the guide declares'));
         }
     }

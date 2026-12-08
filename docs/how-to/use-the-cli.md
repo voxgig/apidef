@@ -23,8 +23,11 @@ npx voxgig-apidef petstore \
   file as `<def>.full.json`.
 
 A run that reaches the end prints one line naming the model folder and the
-entities it found on standard output, and exits `0`. A build that fails prints
-the stage it failed after on standard error, and exits `1`.
+entities it found on standard output, and exits `0`. When the guide sets a
+[leave switch](../reference/guide.md#leaving-operations-out), the line also
+says how many operations each one left out, as in
+`left out: deprecated=5 internal=2`. A build that fails prints the stage it
+failed after on standard error, and exits `1`.
 
 ## Before the first run
 

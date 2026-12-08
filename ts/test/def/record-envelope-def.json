@@ -1,0 +1,163 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "record-envelope",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/monitors/{monitorId}": {
+   "get": {
+    "operationId": "getMonitor",
+    "parameters": [
+     {
+      "name": "monitorId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "monitor",
+          "incidents"
+         ],
+         "properties": {
+          "monitor": {
+           "$ref": "#/components/schemas/Monitor"
+          },
+          "incidents": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Incident"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/observe/samples/search": {
+   "post": {
+    "operationId": "searchSamples",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "since": {
+          "type": "string"
+         },
+         "until": {
+          "type": "string"
+         },
+         "limit": {
+          "type": "integer"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "samples",
+          "since",
+          "until"
+         ],
+         "properties": {
+          "samples": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/Sample"
+           }
+          },
+          "since": {
+           "type": "string"
+          },
+          "until": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "tags": [
+     "Observe"
+    ]
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Monitor": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "threshold": {
+      "type": "number"
+     }
+    }
+   },
+   "Incident": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "openedAt": {
+      "type": "string"
+     }
+    }
+   },
+   "Sample": {
+    "type": "object",
+    "required": [
+     "at",
+     "value"
+    ],
+    "properties": {
+     "at": {
+      "type": "string"
+     },
+     "value": {
+      "type": "number"
+     }
+    }
+   }
+  }
+ }
+}

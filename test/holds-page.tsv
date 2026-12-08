@@ -1,0 +1,11 @@
+name	props	expected
+a-page-of-names	{"names":{"type":"array","items":{"type":"string"}},"next_cursor":{"type":"string"},"has_more":{"type":"boolean"}}	true
+a-page-of-records	{"data":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}},"total":{"type":"integer"}}	true
+a-list-beside-status-and-metadata	{"items":{"type":"array","items":{"type":"string"}},"success":{"type":"boolean"},"meta":{"type":"object","properties":{"total":{"type":"integer"}}}}	true
+a-list-beside-a-count	{"names":{"type":"array","items":{"type":"string"}},"scanned_count":{"type":"integer"}}	true
+a-list-alone	{"codes":{"type":"array","items":{"type":"string"}}}	true
+a-list-beside-data	{"names":{"type":"array","items":{"type":"string"}},"owner":{"type":"string"}}	false
+a-list-beside-an-object	{"names":{"type":"array","items":{"type":"string"}},"owner":{"type":"object","properties":{"id":{"type":"string"}}}}	false
+two-lists	{"names":{"type":"array","items":{"type":"string"}},"codes":{"type":"array","items":{"type":"string"}}}	false
+no-list	{"id":{"type":"string"},"name":{"type":"string"}}	false
+nothing	{}	false

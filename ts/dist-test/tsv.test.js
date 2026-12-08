@@ -55,6 +55,7 @@ const args_1 = require("../dist/transform/args");
 const file_1 = require("../dist/transform/file");
 const entity_1 = require("../dist/transform/entity");
 const top_2 = require("../dist/transform/top");
+const leave_1 = require("../dist/leave");
 const jostraca_1 = require("jostraca");
 const graphql01_1 = require("../dist/guide/graphql01");
 const heuristic01_1 = require("../dist/guide/heuristic01");
@@ -587,6 +588,24 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         await node_assert_1.default.rejects((0, parse_1.parse)('OpenAPI', 'openapi: 3.0.0\na::1', pm), /syntax/);
     });
 });
+(0, node_test_1.describe)('tsv-paths-problem', () => {
+    const rows = loadTsv('paths-problem');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.strictEqual((0, utility_1.pathsProblem)(JSON.parse(row.def)) ?? '', row.expected);
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-cut-off', () => {
+    const rows = loadTsv('cut-off');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.strictEqual((0, utility_1.cutOffProblem)(JSON.parse(row.source)) ?? '', row.expected);
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-fixName', () => {
     (0, node_test_1.test)('fixName sets lowercase, camelCase, and UPPERCASE', () => {
         const base = {};
@@ -783,6 +802,15 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-holds-page', () => {
+    const rows = loadTsv('holds-page');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.strictEqual((0, utility_1.holdsPage)(JSON.parse(row.props)), 'true' === row.expected);
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-page-transform', () => {
     const rows = loadTsv('page-transform');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -810,6 +838,18 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         (0, node_test_1.test)(`inferFieldsFromExamples(${row.opdef}, "${row.envelope}") => ${row.expected}`, () => {
             const fields = (0, field_1.inferFieldsFromExamples)(JSON.parse(row.opdef), '' === row.envelope ? null : row.envelope);
             node_assert_1.default.deepStrictEqual(fields.map((f) => f.key$ + ':' + f.type), JSON.parse(row.expected));
+        });
+    }
+});
+// Where a response transform reads the record it answers with.
+(0, node_test_1.describe)('tsv-transform-place', () => {
+    const rows = loadTsv('transform-place');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const place = (0, field_1.transformPlace)(JSON.parse(row.schema), JSON.parse(row.res));
+            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify(place.record ?? null)), JSON.parse(row.record));
+            node_assert_1.default.strictEqual(place.envelope ?? '', row.envelope);
         });
     }
 });
@@ -915,7 +955,8 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     }
 });
 // One field declared by a load's response and then by a create's request,
-// the order the field transform reads them in.
+// the order the field transform reads them in. A route's fourth word is the
+// body path its response transform reads.
 (0, node_test_1.describe)('tsv-single-identity', () => {
     const rows = loadTsv('single-identity');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -925,7 +966,7 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
             const paths = {};
             const records = JSON.parse(row.routerecords);
             for (const route of row.routes.split(';')) {
-                const [opname, method, path] = route.split(' ');
+                const [opname, method, path, res] = route.split(' ');
                 const elems = path.split('/').filter((e) => '' !== e);
                 const last = elems.length - 1;
                 const wire = (e) => e.slice(1, -1);
@@ -936,6 +977,7 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
                         { var: i === last ? 'id' : wire(e) }),
                     g: { params: elems.filter((e) => e.startsWith('{')).map((e) => ({ n: e === elems[last] ? 'id' : wire(e), or: wire(e), k: 'param' })) },
                     r: { param: keyed ? { [wire(elems[last])]: 'id' } : {} },
+                    ...(null == res ? {} : { t: { res: '`' + res + '`' } }),
                 };
                 ment.op[opname] = { name: opname, points: [...(ment.op[opname]?.points || []), point] };
                 const properties = records[method + ' ' + path] ?? JSON.parse(row.record);
@@ -1889,6 +1931,22 @@ function flowPoint(spec) {
         (0, node_test_1.test)(row.name, async () => {
             const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
             node_assert_1.default.deepStrictEqual((0, top_2.guideDeclarationErrors)(JSON.parse(row.guide), def), JSON.parse(row.errors));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-leave-out', () => {
+    const rows = loadTsv('leave-out');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const spec = JSON.parse(row.spec);
+            const def = true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            const guide = JSON.parse(row.guide);
+            node_assert_1.default.deepStrictEqual((0, leave_1.leftOut)(def, guide, (0, top_2.declaresScheme)(def, guide)), JSON.parse(row.routes));
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({ apimodel, def, guide, opts: {}, warn: () => undefined });
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.leave ?? null, JSON.parse(row.counts));
         });
     }
 });

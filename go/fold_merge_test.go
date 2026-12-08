@@ -176,7 +176,7 @@ func TestMergeCommandEntities(t *testing.T) {
 			map[string]any{"param": map[string]any{"run_id": map[string]any{"target": "id"}}}
 		entities["rerun_failed_job"].(map[string]any)["path"].(map[string]any)["/runs/{run_id}/rerun-failed-jobs"].(map[string]any)["rename"] =
 			map[string]any{"param": map[string]any{"run_id": map[string]any{"target": "run_id"}}}
-		if got := mergeCommandEntities(guide); !reflect.DeepEqual(got, []string{"mdconvert", "rerun_failed_job"}) {
+		if got := mergeCommandEntities(guide, nil); !reflect.DeepEqual(got, []string{"mdconvert", "rerun_failed_job"}) {
 			t.Errorf("merged = %v", got)
 		}
 		want := map[string][]string{
@@ -205,7 +205,7 @@ func TestMergeCommandEntities(t *testing.T) {
 			"nuget":         ops("nuget", map[string][]string{"/p/{id}/packages/nuget": {"update"}}, nil),
 			"symbolpackage": ops("symbolpackage", map[string][]string{"/p/{id}/packages/nuget/symbolpackage": {"update"}}, nil),
 		}}
-		if got := mergeCommandEntities(guide); !reflect.DeepEqual(got, []string{"nuget", "symbolpackage"}) {
+		if got := mergeCommandEntities(guide, nil); !reflect.DeepEqual(got, []string{"nuget", "symbolpackage"}) {
 			t.Errorf("merged = %v", got)
 		}
 		if got := strings.Join(sortedKeys(guide["entity"].(map[string]any)), ","); got != "package" {
@@ -225,7 +225,7 @@ func TestMergeCommandEntities(t *testing.T) {
 			"branch_protection": ops("branch_protection", map[string][]string{"/branches/{id}/protection": {"load"}}, nil),
 			"protected_branch":  ops("protected_branch", map[string][]string{"/branches/{id}/protection": {"update"}}, nil),
 		}}
-		if got := mergeCommandEntities(guide); !reflect.DeepEqual(got, []string{"bulk", "create_story"}) {
+		if got := mergeCommandEntities(guide, nil); !reflect.DeepEqual(got, []string{"bulk", "create_story"}) {
 			t.Errorf("merged = %v", got)
 		}
 		entities := guide["entity"].(map[string]any)
@@ -249,11 +249,33 @@ func TestMergeCommandEntities(t *testing.T) {
 			"disable": ops("disable", map[string][]string{"/disable": {"create"}}, nil),
 			"archive": ops("archive", map[string][]string{"/things/{id}/archive": {"create"}}, false),
 		}}
-		if got := mergeCommandEntities(guide); len(got) != 0 {
+		if got := mergeCommandEntities(guide, nil); len(got) != 0 {
 			t.Errorf("merged = %v", got)
 		}
 		if got := strings.Join(sortedKeys(guide["entity"].(map[string]any)), ","); got != "archive,disable,part,thing,view" {
 			t.Errorf("entities = %s", got)
+		}
+	})
+
+	t.Run("a route the caller keeps stays an entity, and a command beneath it joins it", func(t *testing.T) {
+		guide := map[string]any{"entity": map[string]any{
+			"call":      ops("call", map[string][]string{"/calls/{call_id}": {"load"}}, nil),
+			"recording": ops("recording", map[string][]string{"/calls/{call_id}/recordings": {"create"}}, nil),
+			"url":       ops("url", map[string][]string{"/calls/{call_id}/recordings/urls": {"create"}}, nil),
+		}}
+		kept := func(pathStr string) bool { return pathStr == "/calls/{call_id}/recordings" }
+		if got := mergeCommandEntities(guide, kept); !reflect.DeepEqual(got, []string{"url"}) {
+			t.Errorf("merged = %v", got)
+		}
+		want := map[string][]string{
+			"call":      {"load /calls/{call_id}"},
+			"recording": {"create /calls/{call_id}/recordings", "create /calls/{call_id}/recordings/urls"},
+		}
+		if got := foldRoutes(guide["entity"].(map[string]any)); !reflect.DeepEqual(got, want) {
+			t.Errorf("routes = %v, want %v", got, want)
+		}
+		if got := actionsAt(guide, "recording", "/calls/{call_id}/recordings/urls"); got != "urls" {
+			t.Errorf("urls actions = %s", got)
 		}
 	})
 }

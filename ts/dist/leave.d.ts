@@ -1,0 +1,11 @@
+type LeaveSwitch = 'deprecated' | 'internal' | 'credential';
+type LeaveCounts = Partial<Record<LeaveSwitch, number>>;
+type LeftOut = Record<string, LeaveSwitch[]>;
+declare const LEAVE_SWITCHES: LeaveSwitch[];
+declare function leaveSwitches(guide: any): LeaveSwitch[];
+declare function leftOut(def: any, guide: any, declared: boolean): LeftOut;
+declare function leftOutAll(by: (LeaveSwitch[] | undefined)[]): LeaveSwitch[] | undefined;
+declare function leaveCounts(def: any, guide: any, declared: boolean): LeaveCounts | undefined;
+declare function leaveNote(counts: LeaveCounts): string;
+export type { LeaveSwitch, LeaveCounts, LeftOut, };
+export { LEAVE_SWITCHES, leaveSwitches, leftOut, leftOutAll, leaveCounts, leaveNote, };

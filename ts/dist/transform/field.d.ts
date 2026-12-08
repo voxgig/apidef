@@ -7,7 +7,11 @@ declare function singleIdentity(ment: ModelEntity, gid?: any, def?: any, wires?:
     from?: Record<string, string>;
 };
 declare function routeFieldNames(ment: ModelEntity, opname: string, mpoint: ModelPoint, def: any, media?: string): string[];
+declare function transformPlace(schema: any, res: any): {
+    record: any;
+    envelope: string | null;
+};
 declare function inferFieldsFromExamples(opdef: any, envelope?: string | null): SchemaDef[];
 declare function findExampleObject(opdef: any, envelope?: string | null): any;
 declare function inferTypeFromValue(value: any): string;
-export { fieldTransform, findExampleObject, inferFieldsFromExamples, inferTypeFromValue, routeFieldNames, singleIdentity, };
+export { fieldTransform, findExampleObject, inferFieldsFromExamples, inferTypeFromValue, routeFieldNames, singleIdentity, transformPlace, };

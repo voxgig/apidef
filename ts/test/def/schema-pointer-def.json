@@ -1,0 +1,282 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "schema-pointer",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/gardens": {
+   "get": {
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Garden"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gardens/{gardenId}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "gardenId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Garden"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gardens/{gardenId}/pages/bed_totals": {
+   "get": {
+    "parameters": [
+     {
+      "name": "gardenId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GardenBedTotalsPage"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/plants": {
+   "get": {
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Plant"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/plants/{plantId}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "plantId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Plant"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tools": {
+   "get": {
+    "parameters": [],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "$ref": "#/components/schemas/Tool"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/tools/{toolId}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "toolId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Tool"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/seeds/{seedId}": {
+   "get": {
+    "parameters": [
+     {
+      "name": "seedId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Seed"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Garden": {
+    "type": "object",
+    "required": [
+     "id",
+     "totals"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "totals": {
+      "type": "object",
+      "required": [
+       "beds",
+       "plants"
+      ],
+      "properties": {
+       "beds": {
+        "type": "string"
+       },
+       "plants": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "GardenBedTotalsPage": {
+    "type": "object",
+    "required": [
+     "totals"
+    ],
+    "properties": {
+     "totals": {
+      "$ref": "#/components/schemas/Garden/properties/totals"
+     }
+    }
+   },
+   "Plant": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "Tool": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "Seed": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

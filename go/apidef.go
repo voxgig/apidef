@@ -13,7 +13,7 @@ import (
 	jostraca "github.com/jostraca/jostraca/go"
 )
 
-const VERSION = "0.35.0"
+const VERSION = "0.36.0"
 
 // ApiDef creates a new API definition generator with the given options.
 func NewApiDef(opts ApiDefOptions) *apiDefInstance {
@@ -133,6 +133,14 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 	def, err := Parse("OpenAPI", defsrc, map[string]string{"file": defpath})
 	if err != nil {
 		return fail(err)
+	}
+	if cut := CutOffProblem(defsrc); cut != "" {
+		return fail(fmt.Errorf("@voxgig/apidef: definition %s: the file looks cut off (%s)",
+			cut, RelativizePath(defpath)))
+	}
+	if problem := PathsProblem(def); problem != "" {
+		return fail(fmt.Errorf("@voxgig/apidef: definition has no paths: %s (%s)",
+			problem, RelativizePath(defpath)))
 	}
 
 	// Write debug file if debug mode

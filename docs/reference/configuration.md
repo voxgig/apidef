@@ -100,7 +100,11 @@ heuristic classification that apidef regenerates on every run
 ```
 
 Within a single run the base-guide is written *before* this file is read, so a
-cold start works in one pass as long as the guide entry file exists. The
+cold start works in one pass as long as the guide entry file exists. A run
+whose guide sets a [leave switch](./guide.md#leaving-operations-out) unifies
+it twice: the switches come from the unified guide, so the base guide is then
+written again with the operations they leave out switched off, and this file
+is unified over it once more. The
 `@voxgig/apidef/model/guide.aontu` reference is resolved from `node_modules`,
 so apidef must be installed in the project. The Go module serves the same file
 from its embedded copy of the model, to the entry file only: in Go, a file the

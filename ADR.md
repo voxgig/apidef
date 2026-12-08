@@ -18,7 +18,7 @@ ADR-NNN**, so the reasoning that led there stays readable.
 | ADR | Decision | Status |
 |-----|----------|--------|
 | [ADR-001](#adr-001--entity-names-are-singular-always) | Entity names are singular, always | Accepted |
-| [ADR-002](#adr-002--guideaon-is-the-only-correction-surface) | `guide.aontu` is the only correction surface | Accepted |
+| [ADR-002](#adr-002--guideaon-is-the-only-correction-surface) | `guide.aontu` is the only correction surface | Accepted, amended |
 | [ADR-003](#adr-003--the-model-carries-resolved-structure-not-templates-to-parse) | The model carries resolved structure, not templates to parse | Accepted |
 
 ---
@@ -180,7 +180,8 @@ We accept that:
 
 ## ADR-002 — `guide.aontu` is the only correction surface
 
-**Status:** Accepted
+**Status:** Accepted; amended to read `x-internal` when the guide asks (see
+[Amendment](#amendment--x-internal-read-when-the-guide-asks))
 
 ### Context
 
@@ -220,7 +221,8 @@ that read it, which is a bug, not an argument for a new mechanism.
 
 **All customisation and correction of apidef's inference happens in
 `guide.aontu`. apidef reads no vendor extensions (`x-*`) and no overlay
-documents, and emits none.**
+documents, and emits none.** One exception, `x-internal`, read only when
+the project's guide asks for it, is recorded in the amendment below.
 
 Heuristics are free to be as clever as the evidence allows, because
 `guide.aontu` is always there to overrule them. Two consequences follow,
@@ -284,8 +286,40 @@ the exchange survives into the model as facts on
   where the two concrete values meet.
 - **Grep for `x-` before adding a spec-reading branch.** apidef reads
   `x-ref` (a `$ref` bookkeeping key of its own making, not a vendor
-  extension) and nothing else. A genuine `x-*` read is a reversal of
-  this ADR and needs an ADR of its own.
+  extension), and an operation's `x-internal` while the guide sets
+  `leave: internal: true`, and nothing else. Any other genuine `x-*` read
+  is a reversal of this ADR and needs an ADR of its own.
+
+### Amendment — `x-internal`, read when the guide asks
+
+**Context.** A large definition can mark many operations as internal, and
+a project building a public SDK wants none of them. Composal marks 38
+operations `x-internal: true`. Leaving them out one guide line at a time is
+a list that goes stale on every fetch of the spec, which is the cost this
+ADR exists to avoid.
+
+**Decision.** apidef reads `x-internal` when, and only when, the project's
+own guide sets `guide: leave: internal: true`. The scope is the
+`x-internal` key of an operation object, compared with `true`, read by
+`leftOut()` in `ts/src/leave.ts` and its Go port. A path item's
+`x-internal`, any other value of the key and every other `x-*` key stay
+unread, and with the switch unset apidef reads no `x-internal` at all.
+apidef still emits no `x-*`.
+
+**Why this keeps the decision.** The correction still lives in
+`guide.aontu`: the project opts in by name in its own guide, so the mark is
+read on the project's word rather than the spec's, and a spec that drops or
+moves its marks changes only what the switch leaves out. The consequences
+above still hold. An operation the switch leaves out is emitted, not
+dropped: the base guide writes it `active: *false`, under a comment naming
+the switch, and `active: true` in `guide.aontu` switches it back on. The
+same holds for the two switches beside it, `leave: deprecated`, which reads
+OpenAPI's own `deprecated: true`, and `leave: credential`, which reads the
+security the operation requires; neither is an extension.
+
+**Enforcement.** `test/leave-out.tsv` pins the read in both ports: with the
+switch unset an operation's `x-internal` leaves nothing out, and a path
+item's never does.
 
 ---
 

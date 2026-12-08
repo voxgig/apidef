@@ -704,6 +704,44 @@ func TestTsvParseErrors(t *testing.T) {
 	})
 }
 
+// Mirrors tsv-paths-problem in ts/test/tsv.test.ts.
+func TestTsvPathsProblem(t *testing.T) {
+	rows := loadTsv(t, "paths-problem")
+	if len(rows) == 0 {
+		t.Fatal("no paths-problem rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			if err := json.Unmarshal([]byte(row["def"]), &def); err != nil {
+				t.Fatalf("bad def %q: %v", row["def"], err)
+			}
+			if got := PathsProblem(def); got != row["expected"] {
+				t.Errorf("PathsProblem(%s) = %q, want %q", row["def"], got, row["expected"])
+			}
+		})
+	}
+}
+
+// Mirrors tsv-cut-off in ts/test/tsv.test.ts.
+func TestTsvCutOff(t *testing.T) {
+	rows := loadTsv(t, "cut-off")
+	if len(rows) == 0 {
+		t.Fatal("no cut-off rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var src string
+			if err := json.Unmarshal([]byte(row["source"]), &src); err != nil {
+				t.Fatalf("bad source %q: %v", row["source"], err)
+			}
+			if got := CutOffProblem(src); got != row["expected"] {
+				t.Errorf("CutOffProblem(%s) = %q, want %q", row["source"], got, row["expected"])
+			}
+		})
+	}
+}
+
 func TestTsvFormatJsonSrc(t *testing.T) {
 	rows := loadTsv(t, "format-json-src")
 	for _, row := range rows {
@@ -1233,6 +1271,25 @@ func TestAnswersPage(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-holds-page in ts/test/tsv.test.ts.
+func TestHoldsPage(t *testing.T) {
+	rows := loadTsv(t, "holds-page")
+	if len(rows) == 0 {
+		t.Fatal("no holds-page rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var props map[string]any
+			if err := json.Unmarshal([]byte(row["props"]), &props); err != nil {
+				t.Fatalf("bad props %q: %v", row["props"], err)
+			}
+			if got := holdsPage(props); got != ("true" == row["expected"]) {
+				t.Errorf("holdsPage(%s) = %v, want %s", row["props"], got, row["expected"])
+			}
+		})
+	}
+}
+
 // Mirrors tsv-answers-record-map in ts/test/tsv.test.ts.
 func TestAnswersRecordMap(t *testing.T) {
 	rows := loadTsv(t, "answers-record-map")
@@ -1338,6 +1395,35 @@ func TestInferFieldsFromExamples(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, wantVal) {
 				t.Errorf("inferFieldsFromExamples(%s, %q) = %v, want %v", src, envelope, got, wantVal)
+			}
+		})
+	}
+}
+
+// Mirrors tsv-transform-place in ts/test/tsv.test.ts.
+func TestTsvTransformPlace(t *testing.T) {
+	rows := loadTsv(t, "transform-place")
+	if len(rows) == 0 {
+		t.Fatal("no transform-place rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var schema, res, want any
+			for _, col := range []struct {
+				name string
+				into *any
+			}{{"schema", &schema}, {"res", &res}, {"record", &want}} {
+				if err := json.Unmarshal([]byte(row[col.name]), col.into); err != nil {
+					t.Fatalf("bad %s %q: %v", col.name, row[col.name], err)
+				}
+			}
+			record, envelope := transformPlace(schema, res)
+			if !jsonEqual(record, want) {
+				got, _ := json.Marshal(record)
+				t.Errorf("record = %s, want %s", got, row["record"])
+			}
+			if envelope != row["envelope"] {
+				t.Errorf("envelope = %q, want %q", envelope, row["envelope"])
 			}
 		})
 	}
@@ -1538,7 +1624,8 @@ func TestFieldMerge(t *testing.T) {
 }
 
 // Mirrors tsv-single-identity in ts/test/tsv.test.ts: each route's last
-// parameter is the entity's renamed `id`.
+// parameter is the entity's renamed `id`, and its fourth word is the body path
+// its response transform reads.
 func TestSingleIdentity(t *testing.T) {
 	rows := loadTsv(t, "single-identity")
 	if len(rows) == 0 {
@@ -1593,6 +1680,9 @@ func TestSingleIdentity(t *testing.T) {
 					"o": path, "m": method, "k": "http", "s": segs,
 					"g": map[string]any{"params": params},
 					"r": map[string]any{"param": rename},
+				}
+				if 3 < len(spec) {
+					point["t"] = map[string]any{"res": "`" + spec[3] + "`"}
 				}
 				mop, _ := ops[opname].(map[string]any)
 				if mop == nil {
@@ -2710,6 +2800,50 @@ func TestTsvGuideDeclarationErrors(t *testing.T) {
 			unmarshalCol(t, row, "errors", &want)
 			if got := guideDeclarationErrors(guide, def); !reflect.DeepEqual(got, want) {
 				t.Errorf("errors\ngot  %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+func TestTsvLeaveOut(t *testing.T) {
+	rows := loadTsv(t, "leave-out")
+	if len(rows) == 0 {
+		t.Fatal("no leave-out rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			unmarshalCol(t, row, "spec", &def)
+			if def["graphql"] != true {
+				var err error
+				if def, err = Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var guide map[string]any
+			var wantRoutes, wantCounts any
+			unmarshalCol(t, row, "guide", &guide)
+			unmarshalCol(t, row, "routes", &wantRoutes)
+			unmarshalCol(t, row, "counts", &wantCounts)
+			if got := leftOut(def, guide, declaresScheme(def, guide)); !jsonEqual(got, wantRoutes) {
+				b, _ := json.Marshal(got)
+				t.Errorf("routes\ngot  %s\nwant %s", b, row["routes"])
+			}
+
+			kit := map[string]any{}
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    guide,
+				Warn:     MakeWarner("warning", nil),
+				ApiModel: map[string]any{"main": map[string]any{KIT: kit}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := kit["info"].(map[string]any)
+			if !jsonEqual(info["leave"], wantCounts) {
+				b, _ := json.Marshal(info["leave"])
+				t.Errorf("counts\ngot  %s\nwant %s", b, row["counts"])
 			}
 		})
 	}

@@ -285,6 +285,21 @@ describe('cli', () => {
   })
 
 
+  test('run-leave-counts', async () => {
+    const root = makeProject()
+    Fs.appendFileSync(Path.join(root, 'model', 'guide', SOLAR_PREFIX + 'guide.aontu'),
+      '\nguide: leave: deprecated: true\n')
+    const { io, out } = captureIO()
+
+    const code = await runCli([
+      'solar', '-f', root, '-d', Path.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+    ], io)
+
+    assert.equal(code, 0, out.join('\n'))
+    assert.ok(out[0].includes('  left out: deprecated=0  entities: moon planet'), out.join('\n'))
+  })
+
+
   // Without --debug the library gets no debug option at all, so the
   // definition folder holds nothing but the definition afterwards.
   test('run-default', async () => {
@@ -316,6 +331,35 @@ describe('cli', () => {
     assert.deepEqual(out, [])
     assert.ok(err.join('\n').includes('voxgig-apidef: failed after step'),
       err.join('\n'))
+  })
+
+
+  // A definition with no paths, or one cut off part way, fails the run, and
+  // the model the first run wrote stays in place.
+  test('run-no-paths', async () => {
+    const root = makeProject()
+    const planet = Path.join(root, 'model', 'entity', SOLAR_PREFIX + 'planet.aontu')
+    const first = captureIO()
+    assert.equal(await runCli([
+      'solar', '-f', root, '-d', Path.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+    ], first.io), 0, first.out.concat(first.err).join('\n'))
+    const before = Fs.readFileSync(planet, 'utf8')
+    const head = '{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":'
+
+    for (const [src, message] of [
+      [head + 'null}', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition has no paths: "paths" is null, not an object \(.*cut\.json\)$/],
+      [head + '{', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition ends with a bracket still open: the file looks cut off \(.*cut\.json\)$/],
+    ] as [string, RegExp][]) {
+      const cut = Path.join(root, 'def', 'cut.json')
+      Fs.writeFileSync(cut, src)
+      const { io, out, err } = captureIO()
+      const code = await runCli(['solar', '-f', root, '-d', cut, '-p', SOLAR_PREFIX], io)
+
+      assert.equal(code, 1, out.concat(err).join('\n'))
+      assert.deepEqual(out, [])
+      assert.match(err.join('\n'), message)
+      assert.strictEqual(Fs.readFileSync(planet, 'utf8'), before)
+    }
   })
 
 
