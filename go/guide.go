@@ -257,8 +257,8 @@ func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 	os.MkdirAll(guideDir, 0755)
 	prefix := ctx.Opts.OutPrefix
 	baseGuideFile := filepath.Join(guideDir, prefix+"base-guide.aontu")
-	writeBaseGuide := func(leave map[string][]string) error {
-		guideSrc := buildGuideSource(ctx, baseguide, leave)
+	writeBaseGuide := func(leave map[string][]string, reads bool) error {
+		guideSrc := buildGuideSource(ctx, baseguide, leave, reads)
 		if err := os.WriteFile(baseGuideFile, []byte(guideSrc), 0644); err != nil {
 			return &GuideErrors{Errs: []error{fmt.Errorf("failed to write base guide %s: %w",
 				RelativizePath(baseGuideFile), err)}}
@@ -266,7 +266,7 @@ func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 		removeLegacyAon(ctx.Log, baseGuideFile)
 		return nil
 	}
-	if err := writeBaseGuide(nil); err != nil {
+	if err := writeBaseGuide(nil, true); err != nil {
 		return nil, err
 	}
 
@@ -323,12 +323,13 @@ func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 	// The switches are read from the project's guide, so the base guide
 	// marks what they leave out only after a first evaluation.
 	declared := declaresScheme(ctx.Def, guide)
+	var leave map[string][]string
 	if counts := leaveCounts(ctx.Def, guide, declared); counts != nil {
 		if ctx.Log != nil {
 			ctx.Log.Info(map[string]any{"point": "leave", "counts": counts, "note": leaveNote(counts)})
 		}
-		if leave := leftOut(ctx.Def, guide, declared); 0 < len(leave) {
-			if err := writeBaseGuide(leave); err != nil {
+		if leave = leftOut(ctx.Def, guide, declared); 0 < len(leave) {
+			if err := writeBaseGuide(leave, true); err != nil {
 				return nil, err
 			}
 			if guideModel, guide, err = evaluate(); err != nil {
@@ -338,34 +339,35 @@ func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 	}
 
 	if 0 < len(ctx.Settle) {
-		settleReadWarnings(ctx, guide, projectGuide(guideDir, guidePath, string(src), prefix))
+		project, err := projectGuide(writeBaseGuide, leave, guideDir, guidePath, string(src))
+		if err != nil {
+			return nil, err
+		}
+		settleReadWarnings(ctx, guide, project)
 	}
 
 	return guideModel, nil
 }
 
-var lineCommentRE = regexp.MustCompile(`#[^\n\r\x{2028}\x{2029}]*$`)
-
-// projectGuide mirrors ts/src/guide/guide.ts: the entry file's own
-// declarations, its source less the includes every entry file carries.
-func projectGuide(guideDir string, guidePath string, src string, prefix string) map[string]any {
-	includes := []string{
-		`@"@voxgig/apidef/model/guide.aontu"`,
-		`@"./` + prefix + `base-guide.aontu"`,
+// projectGuide mirrors ts/src/guide/guide.ts: the guide as the project
+// declares it, unified over the base guide written without its inferred reads.
+func projectGuide(writeBaseGuide func(map[string][]string, bool) error, leave map[string][]string,
+	guideDir string, guidePath string, src string) (guide map[string]any, err error) {
+	if err := writeBaseGuide(leave, false); err != nil {
+		return nil, err
 	}
-	var own []string
-	for _, line := range strings.Split(src, "\n") {
-		if !slices.Contains(includes, strings.Trim(lineCommentRE.ReplaceAllString(line, ""), jsWhitespace)) {
-			own = append(own, line)
+	defer func() {
+		if restore := writeBaseGuide(leave, true); restore != nil {
+			guide, err = nil, restore
 		}
-	}
-	out, err := evaluateGuide(guideDir, guidePath, strings.Join(own, "\n"))
-	if err != nil {
-		return nil
+	}()
+	out, evalErr := evaluateGuide(guideDir, guidePath, src)
+	if evalErr != nil {
+		return nil, nil
 	}
 	model, _ := out.(map[string]any)
-	guide, _ := model["guide"].(map[string]any)
-	return guide
+	guide, _ = model["guide"].(map[string]any)
+	return guide, nil
 }
 
 // settleReadWarnings mirrors ts/src/guide/guide.ts: a warning about an
@@ -763,7 +765,7 @@ func writeJSONRune(b *strings.Builder, r rune) {
 	}
 }
 
-func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[string][]string) string {
+func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[string][]string, reads bool) string {
 	var blocks []string
 	blocks = append(blocks, baseGuideHeader(ctx.Opts.OutPrefix)...)
 	blocks = append(blocks, "", "guide: {")
@@ -886,7 +888,7 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[st
 
 					if transform, ok := opdef["transform"].(map[string]any); ok {
 						// Mirrors ts/src/guide/guide.ts: a list default is written bare.
-						if res := transform["res"]; res != nil {
+						if res := transform["res"]; reads && res != nil {
 							format := "      op: %s: transform: res: *(%s)|top"
 							if _, isStr := res.(string); !isStr {
 								format = "      op: %s: transform: res: *%s|top"

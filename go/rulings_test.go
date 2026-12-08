@@ -3,6 +3,8 @@
 package apidef
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -818,6 +820,15 @@ func TestRulings(t *testing.T) {
 			},
 		},
 		{
+			def: "load-points-def.json",
+			expect: map[string]string{
+				"GET /dials/{dialId}":                  "dial load",
+				"GET /panels/{panelId}/dials/{dialId}": "dial load",
+				"POST /dials":                          "dial create",
+				"POST /panels/{panelId}/dials":         "dial create",
+			},
+		},
+		{
 			def: "load-drops-def.json",
 			expect: map[string]string{
 				"GET /alerts":                "alert list",
@@ -978,6 +989,22 @@ func TestRulingRecordCopiesRequired(t *testing.T) {
 	}
 }
 
+// Mirrors the TS `load-points-def.json requiredness` case.
+func TestRulingLoadPointsRequired(t *testing.T) {
+	dial := rulingFields(rulingEntities(t, "load-points-def.json"), "dial")
+	if got, want := requiredFields(dial), []string{"hue", "id"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("dial required = %v, want %v", got, want)
+	}
+	label, _ := dial["label"].(map[string]any)
+	if op, _ := label["op"].(map[string]any); 0 < len(op) {
+		t.Errorf("label op = %v, want none", op)
+	}
+	hue, _ := dial["hue"].(map[string]any)
+	if got, want := hue["op"], map[string]any{"create": map[string]any{"req": false, "type": "`$STRING`"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("hue op = %v, want %v", got, want)
+	}
+}
+
 func requiredFields(fields map[string]any) []string {
 	required := []string{}
 	for _, name := range sortedKeys(fields) {
@@ -994,6 +1021,11 @@ func rulingGuide(t *testing.T, def string, entry string) *ApiDefResult {
 	if err := writeGuideEntry(folder, "", entry); err != nil {
 		t.Fatal(err)
 	}
+	return rulingGuideAt(t, folder, def)
+}
+
+func rulingGuideAt(t *testing.T, folder string, def string) *ApiDefResult {
+	t.Helper()
 	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
 		"model": map[string]any{"name": "rulings", "def": def},
 		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
@@ -1095,5 +1127,34 @@ func TestRulingLoadDrops(t *testing.T) {
 	}
 	if got := ctx.Warn.History(); 1 != len(got) || "load GET /monitors/{monitor_id}: declare" != got[0]["note"] {
 		t.Errorf("warnings = %v", got)
+	}
+}
+
+// Mirrors the TS `load-drops-def.json nested base guide` case.
+func TestRulingLoadDropsNested(t *testing.T) {
+	drops := "load GET /alerts/{alert_id} reads `body.alert` and drops `activations`"
+	nested := func(entry string) (*ApiDefResult, string) {
+		folder := t.TempDir()
+		if err := writeGuideEntry(folder, "", "@\"@voxgig/apidef/model/guide.aontu\"\n@\"./shared.aontu\"\n"+entry); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, "guide", "shared.aontu"), []byte("@\"./base-guide.aontu\"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return rulingGuideAt(t, folder, "load-drops-def.json"), folder
+	}
+
+	res, folder := nested("")
+	if got, want := warningNotes(res), []string{drops + ": declare the one it reads in guide.aontu"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+	base, err := os.ReadFile(filepath.Join(folder, "guide", "base-guide.aontu"))
+	if err != nil || !strings.Contains(string(base), "op: load: transform: res: *(\"`body.alert`\")|top") {
+		t.Errorf("base guide lost its read: err=%v", err)
+	}
+
+	settled, _ := nested("guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: res: '`body.alert`'\n")
+	if got := warningNotes(settled); 0 < len(got) {
+		t.Errorf("settled warnings = %q, want none", got)
 	}
 }

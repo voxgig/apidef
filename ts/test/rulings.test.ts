@@ -29,15 +29,19 @@ async function guide(def: string, strategy: string): Promise<any> {
 
 
 async function build(def: string, strategy: string, transformers: boolean,
-  over: { entry?: string, log?: any } = {}): Promise<any> {
+  over: { entry?: string, log?: any, head?: string, shared?: string } = {}): Promise<any> {
   const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-rulings-'))
   staged.push(dir)
   const folder = Path.join(dir, 'model')
   Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true })
   Fs.mkdirSync(Path.join(dir, 'def'))
   Fs.copyFileSync(Path.join(DEFDIR, def), Path.join(dir, 'def', def))
+  if (null != over.shared) {
+    Fs.writeFileSync(Path.join(folder, 'guide', 'shared.aontu'), over.shared)
+  }
   Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'),
-    '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n' + (over.entry ?? ''))
+    (over.head ?? '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n') +
+    (over.entry ?? ''))
   const build = await ApiDef.makeBuild({ folder, strategy })
   const bres = await build({ name: 'rulings', def }, {
     log: over.log ?? SILENT,
@@ -856,6 +860,15 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     },
   },
   {
+    def: 'load-points-def.json',
+    expect: {
+      'GET /dials/{dialId}': 'dial load',
+      'GET /panels/{panelId}/dials/{dialId}': 'dial load',
+      'POST /dials': 'dial create',
+      'POST /panels/{panelId}/dials': 'dial create',
+    },
+  },
+  {
     def: 'load-drops-def.json',
     expect: {
       'GET /alerts': 'alert list',
@@ -925,6 +938,16 @@ describe('rulings', () => {
     assert.deepStrictEqual(Object.keys(job).filter((n) => job[n].r).sort(), ['id', 'kind', 'status'])
   })
 
+  // An operation requires a field only where all its declarations do, and
+  // takes the type of a declaration that says so.
+  test('load-points-def.json requiredness', async () => {
+    const dial = (await build('load-points-def.json', 'heuristic01', true))
+      .apimodel.main.kit.entity.dial.fields
+    assert.deepStrictEqual(Object.keys(dial).filter((n) => dial[n].r).sort(), ['hue', 'id'])
+    assert.deepStrictEqual(Object.keys(dial.label.op ?? {}), [])
+    assert.deepStrictEqual(dial.hue.op, { create: { req: false, type: '`$STRING`' } })
+  })
+
   // The list warning stays only where neither the array nor the load applies,
   // and still names the lists of records a list drops.
   test('list-answer-def.json transforms', async () => {
@@ -968,6 +991,29 @@ describe('rulings', () => {
     assert.deepStrictEqual(settled.ctx.warn.history, [])
     assert.deepStrictEqual(lines.filter((line: any) => 'warning-resolved' === line.point)
       .map((line: any) => [line.level, line.note]), [[30, drops + ': resolved in guide.aontu']])
+  })
+
+  // The base guide reached through another file settles nothing of its own,
+  // and is left on disk with the reads it infers.
+  test('load-drops-def.json nested base guide', async () => {
+    const drops = 'load GET /alerts/{alert_id} reads `body.alert` and drops `activations`'
+    const over = {
+      head: '@"@voxgig/apidef/model/guide.aontu"\n@"./shared.aontu"\n',
+      shared: '@"./base-guide.aontu"\n',
+    }
+
+    const bres = await build('load-drops-def.json', 'heuristic01', false, over)
+    assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note),
+      [drops + ': declare the one it reads in guide.aontu'])
+    const base = Fs.readFileSync(Path.join(bres.ctx.opts.folder, 'guide', 'base-guide.aontu'), 'utf8')
+    assert.match(base, /op: load: transform: res: \*\("`body\.alert`"\)\|top/)
+
+    const settled = await build('load-drops-def.json', 'heuristic01', false, {
+      ...over,
+      entry: "guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: " +
+        "res: '`body.alert`'\n",
+    })
+    assert.deepStrictEqual(settled.ctx.warn.history, [])
   })
 
   for (const ruling of RULINGS) {

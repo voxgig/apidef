@@ -60,7 +60,11 @@ async function build(def, strategy, transformers, over = {}) {
     Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true });
     Fs.mkdirSync(Path.join(dir, 'def'));
     Fs.copyFileSync(Path.join(DEFDIR, def), Path.join(dir, 'def', def));
-    Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'), '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n' + (over.entry ?? ''));
+    if (null != over.shared) {
+        Fs.writeFileSync(Path.join(folder, 'guide', 'shared.aontu'), over.shared);
+    }
+    Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'), (over.head ?? '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n') +
+        (over.entry ?? ''));
     const build = await apidef_1.ApiDef.makeBuild({ folder, strategy });
     const bres = await build({ name: 'rulings', def }, {
         log: over.log ?? SILENT,
@@ -875,6 +879,15 @@ const RULINGS = [
         },
     },
     {
+        def: 'load-points-def.json',
+        expect: {
+            'GET /dials/{dialId}': 'dial load',
+            'GET /panels/{panelId}/dials/{dialId}': 'dial load',
+            'POST /dials': 'dial create',
+            'POST /panels/{panelId}/dials': 'dial create',
+        },
+    },
+    {
         def: 'load-drops-def.json',
         expect: {
             'GET /alerts': 'alert list',
@@ -933,6 +946,15 @@ const RULINGS = [
         node_assert_1.default.deepStrictEqual(Object.keys(job).sort(), ['duplicate', 'id', 'jobId', 'kind', 'status']);
         node_assert_1.default.deepStrictEqual(Object.keys(job).filter((n) => job[n].r).sort(), ['id', 'kind', 'status']);
     });
+    // An operation requires a field only where all its declarations do, and
+    // takes the type of a declaration that says so.
+    (0, node_test_1.test)('load-points-def.json requiredness', async () => {
+        const dial = (await build('load-points-def.json', 'heuristic01', true))
+            .apimodel.main.kit.entity.dial.fields;
+        node_assert_1.default.deepStrictEqual(Object.keys(dial).filter((n) => dial[n].r).sort(), ['hue', 'id']);
+        node_assert_1.default.deepStrictEqual(Object.keys(dial.label.op ?? {}), []);
+        node_assert_1.default.deepStrictEqual(dial.hue.op, { create: { req: false, type: '`$STRING`' } });
+    });
     // The list warning stays only where neither the array nor the load applies,
     // and still names the lists of records a list drops.
     (0, node_test_1.test)('list-answer-def.json transforms', async () => {
@@ -970,6 +992,25 @@ const RULINGS = [
         node_assert_1.default.deepStrictEqual(settled.ctx.warn.history, []);
         node_assert_1.default.deepStrictEqual(lines.filter((line) => 'warning-resolved' === line.point)
             .map((line) => [line.level, line.note]), [[30, drops + ': resolved in guide.aontu']]);
+    });
+    // The base guide reached through another file settles nothing of its own,
+    // and is left on disk with the reads it infers.
+    (0, node_test_1.test)('load-drops-def.json nested base guide', async () => {
+        const drops = 'load GET /alerts/{alert_id} reads `body.alert` and drops `activations`';
+        const over = {
+            head: '@"@voxgig/apidef/model/guide.aontu"\n@"./shared.aontu"\n',
+            shared: '@"./base-guide.aontu"\n',
+        };
+        const bres = await build('load-drops-def.json', 'heuristic01', false, over);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note), [drops + ': declare the one it reads in guide.aontu']);
+        const base = Fs.readFileSync(Path.join(bres.ctx.opts.folder, 'guide', 'base-guide.aontu'), 'utf8');
+        node_assert_1.default.match(base, /op: load: transform: res: \*\("`body\.alert`"\)\|top/);
+        const settled = await build('load-drops-def.json', 'heuristic01', false, {
+            ...over,
+            entry: "guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: " +
+                "res: '`body.alert`'\n",
+        });
+        node_assert_1.default.deepStrictEqual(settled.ctx.warn.history, []);
     });
     for (const ruling of RULINGS) {
         (0, node_test_1.test)(ruling.def, async () => {

@@ -813,8 +813,9 @@ func declaration(opname string, opfield map[string]any, carrier bool, answer boo
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every
-// copy of the record requires it, with what an operation declares otherwise
-// kept for that operation.
+// copy of the record requires it, and by an operation only where all its
+// declarations do, with what an operation declares otherwise kept for it and
+// typed as a declaration saying so.
 func settleRequired(fields map[string]any, said []fieldDeclaration, copies []map[string]bool) {
 	if len(copies) > 0 {
 		for _, name := range sortedKeys(fields) {
@@ -833,20 +834,29 @@ func settleRequired(fields map[string]any, said []fieldDeclaration, copies []map
 			field["r"] = required
 		}
 	}
+	opreq := map[string]bool{}
+	key := func(decl fieldDeclaration) string { return decl.op + " " + decl.n }
+	for _, decl := range said {
+		if !decl.answer {
+			held, seen := opreq[key(decl)]
+			opreq[key(decl)] = (!seen || held) && decl.req
+		}
+	}
 	for _, decl := range said {
 		field, _ := fields[decl.n].(map[string]any)
 		if field == nil || decl.answer {
 			continue
 		}
 		req, _ := field["r"].(bool)
-		if decl.req != req || (decl.carrier && !sameType(decl.t, field["t"])) {
+		opr := opreq[key(decl)]
+		if (opr != req && opr == decl.req) || (decl.carrier && !sameType(decl.t, field["t"])) {
 			opOverrides, _ := field["op"].(map[string]any)
 			if opOverrides == nil {
 				opOverrides = map[string]any{}
 				field["op"] = opOverrides
 			}
 			opOverrides[decl.op] = map[string]any{
-				"req":  decl.req,
+				"req":  opr,
 				"type": decl.t,
 			}
 		}

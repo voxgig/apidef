@@ -193,35 +193,34 @@ async function unifyGuide(ctx) {
         // marks what they leave out only after a first unification.
         const declared = (0, top_1.declaresScheme)(ctx.def, guideModel.guide);
         const counts = (0, leave_1.leaveCounts)(ctx.def, guideModel.guide, declared);
+        let leave = {};
         if (null != counts) {
             log.info({ point: 'leave', counts, note: (0, leave_1.leaveNote)(counts) });
-            const leave = (0, leave_1.leftOut)(ctx.def, guideModel.guide, declared);
+            leave = (0, leave_1.leftOut)(ctx.def, guideModel.guide, declared);
             if (0 < Object.keys(leave).length) {
                 writeBaseGuide(ctx, baseguide, leave);
                 guideModel = unify();
             }
         }
         if (0 < (ctx.settle?.length ?? 0)) {
-            settleReadWarnings(ctx, guideModel.guide, projectGuide(src, opts, guideprefix));
+            settleReadWarnings(ctx, guideModel.guide, projectGuide(ctx, baseguide, leave, src, opts));
         }
         return guideModel;
     }
 }
-// The entry file's own declarations: its source less the includes of the
-// guide model and the base guide that every entry file carries.
-function projectGuide(src, opts, guideprefix) {
-    const includes = [
-        '@"@voxgig/apidef/model/guide.aontu"',
-        '@"./' + guideprefix + 'base-guide.aontu"',
-    ];
-    const own = String(src).split('\n')
-        .filter((line) => !includes.includes(line.replace(/#.*$/, '').trim()))
-        .join('\n');
+// The guide as the project declares it: unified over the base guide written
+// without its inferred reads, so a transform left is the project's however the
+// entry file reaches the base guide.
+function projectGuide(ctx, baseguide, leave, src, opts) {
+    writeBaseGuide(ctx, baseguide, leave, false);
     try {
-        return aontu.generate(own, opts)?.guide ?? null;
+        return aontu.generate(src, opts)?.guide ?? null;
     }
     catch (_err) {
         return null;
+    }
+    finally {
+        writeBaseGuide(ctx, baseguide, leave);
     }
 }
 // A warning about an operation's read is settled where the project guide
@@ -296,7 +295,7 @@ async function baseGuideOf(ctx) {
     validateBaseBuide(ctx, baseguide);
     return baseguide;
 }
-function writeBaseGuide(ctx, baseguide, leave) {
+function writeBaseGuide(ctx, baseguide, leave, reads = true) {
     const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix;
     const guideBlocks = [
         ...baseGuideHeader(guideprefix),
@@ -376,7 +375,7 @@ function writeBaseGuide(ctx, baseguide, leave) {
                 }
                 // aontu generates a list default only when it is not parenthesized.
                 const res = op.transform?.res;
-                if (null != res) {
+                if (reads && null != res) {
                     guideBlocks.push(`      op: ${opname}: transform: res: ` +
                         `*${'string' === typeof res ? qt(res) : qs(res)}|top`);
                 }

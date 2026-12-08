@@ -290,10 +290,11 @@ async function unifyGuide(ctx: ApiDefContext): Promise<any> {
     // marks what they leave out only after a first unification.
     const declared = declaresScheme(ctx.def, guideModel.guide)
     const counts = leaveCounts(ctx.def, guideModel.guide, declared)
+    let leave: LeftOut = {}
     if (null != counts) {
       log.info({ point: 'leave', counts, note: leaveNote(counts) })
 
-      const leave = leftOut(ctx.def, guideModel.guide, declared)
+      leave = leftOut(ctx.def, guideModel.guide, declared)
       if (0 < Object.keys(leave).length) {
         writeBaseGuide(ctx, baseguide as Guide, leave)
         guideModel = unify()
@@ -301,7 +302,8 @@ async function unifyGuide(ctx: ApiDefContext): Promise<any> {
     }
 
     if (0 < (ctx.settle?.length ?? 0)) {
-      settleReadWarnings(ctx, guideModel.guide, projectGuide(src, opts, guideprefix))
+      settleReadWarnings(ctx, guideModel.guide,
+        projectGuide(ctx, baseguide as Guide, leave, src, opts))
     }
 
     return guideModel
@@ -310,21 +312,20 @@ async function unifyGuide(ctx: ApiDefContext): Promise<any> {
 }
 
 
-// The entry file's own declarations: its source less the includes of the
-// guide model and the base guide that every entry file carries.
-function projectGuide(src: string, opts: any, guideprefix: string): any {
-  const includes = [
-    '@"@voxgig/apidef/model/guide.aontu"',
-    '@"./' + guideprefix + 'base-guide.aontu"',
-  ]
-  const own = String(src).split('\n')
-    .filter((line: string) => !includes.includes(line.replace(/#.*$/, '').trim()))
-    .join('\n')
+// The guide as the project declares it: unified over the base guide written
+// without its inferred reads, so a transform left is the project's however the
+// entry file reaches the base guide.
+function projectGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut,
+  src: string, opts: any): any {
+  writeBaseGuide(ctx, baseguide, leave, false)
   try {
-    return aontu.generate(own, opts)?.guide ?? null
+    return aontu.generate(src, opts)?.guide ?? null
   }
   catch (_err: any) {
     return null
+  }
+  finally {
+    writeBaseGuide(ctx, baseguide, leave)
   }
 }
 
@@ -427,7 +428,7 @@ async function baseGuideOf(ctx: ApiDefContext): Promise<Guide> {
 }
 
 
-function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut) {
+function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut, reads = true) {
   const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix
 
   const guideBlocks = [
@@ -526,7 +527,7 @@ function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut) {
         }
         // aontu generates a list default only when it is not parenthesized.
         const res = op.transform?.res
-        if (null != res) {
+        if (reads && null != res) {
           guideBlocks.push(`      op: ${opname}: transform: res: ` +
             `*${'string' === typeof res ? qt(res) : qs(res)}|top`)
         }

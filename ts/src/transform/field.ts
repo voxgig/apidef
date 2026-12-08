@@ -815,9 +815,10 @@ function declaration(mop: ModelOp, field: ModelField, carrier: boolean, answer: 
 }
 
 
-// Required only where every copy of the record requires it. An operation
-// declaring otherwise keeps its own, and a carrier its array type; an answer's
-// declaration of a field the request declares says nothing of the operation.
+// Required only where every copy of the record requires it, and by an
+// operation only where all its declarations do, typed as one saying so. A
+// carrier keeps its array type; an answer's declaration of a field the request
+// declares says nothing of the operation.
 function settleRequired(
   fields: Record<string, ModelField>,
   said: Declaration[],
@@ -828,10 +829,19 @@ function settleRequired(
       field.r = copies.every((copy) => copy.has(field.n))
     }
   }
+  const opreq: Record<string, boolean> = Object.create(null)
+  const key = (decl: Declaration) => decl.op + ' ' + decl.n
+  for (const decl of said) {
+    if (!decl.answer) {
+      opreq[key(decl)] = (opreq[key(decl)] ?? true) && decl.req
+    }
+  }
   for (const decl of said) {
     const field = fields[decl.n]
-    if (!decl.answer && (decl.req !== field.r || (decl.carrier && !sameType(decl.t, field.t)))) {
-      field.op[decl.op] = { req: decl.req, type: decl.t }
+    const req = opreq[key(decl)]
+    if (!decl.answer && ((req !== field.r && req === decl.req) ||
+      (decl.carrier && !sameType(decl.t, field.t)))) {
+      field.op[decl.op] = { req, type: decl.t }
     }
   }
 }

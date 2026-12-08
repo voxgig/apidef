@@ -426,6 +426,10 @@ list-records-def.json	GET /users/{id}/user-role	user_role	true	list		id->user_id
 load-drops-def.json	GET /alerts	alert	true	list				
 load-drops-def.json	GET /alerts/{alert_id}	alert	true	load		alert_id->id	{"res":"`body.alert`"}	
 load-drops-def.json	GET /monitors/{monitor_id}	monitor	true	load		monitor_id->id	{"res":"`body.monitor`"}	
+load-points-def.json	GET /dials/{dialId}	dial	true	load		dialId->id		
+load-points-def.json	GET /panels/{panelId}/dials/{dialId}	dial	true	load		dialId->id,panelId->panel_id		
+load-points-def.json	POST /dials	dial	true	create				
+load-points-def.json	POST /panels/{panelId}/dials	dial	true	create		panelId->panel_id		
 method-name-def.json	GET /rpc?method=acme.gadgets.parts.getList	part	true	list	get_list			0/response/rpc<path
 method-name-def.json	GET /rpc?method=acme.widgets.getInfo	widget	true	load	get_info			0/response/rpc<path
 method-name-def.json	GET /rpc?method=acme.widgets.search	widget	true	list	search			0/response/rpc<path

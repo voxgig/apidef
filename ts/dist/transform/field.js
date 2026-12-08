@@ -594,19 +594,29 @@ function addField(fields, field) {
 function declaration(mop, field, carrier, answer) {
     return { op: mop.name, n: field.n, req: field.r, t: field.t, carrier, answer };
 }
-// Required only where every copy of the record requires it. An operation
-// declaring otherwise keeps its own, and a carrier its array type; an answer's
-// declaration of a field the request declares says nothing of the operation.
+// Required only where every copy of the record requires it, and by an
+// operation only where all its declarations do, typed as one saying so. A
+// carrier keeps its array type; an answer's declaration of a field the request
+// declares says nothing of the operation.
 function settleRequired(fields, said, copies) {
     if (0 < copies.length) {
         for (const field of Object.values(fields)) {
             field.r = copies.every((copy) => copy.has(field.n));
         }
     }
+    const opreq = Object.create(null);
+    const key = (decl) => decl.op + ' ' + decl.n;
+    for (const decl of said) {
+        if (!decl.answer) {
+            opreq[key(decl)] = (opreq[key(decl)] ?? true) && decl.req;
+        }
+    }
     for (const decl of said) {
         const field = fields[decl.n];
-        if (!decl.answer && (decl.req !== field.r || (decl.carrier && !(0, body_1.sameType)(decl.t, field.t)))) {
-            field.op[decl.op] = { req: decl.req, type: decl.t };
+        const req = opreq[key(decl)];
+        if (!decl.answer && ((req !== field.r && req === decl.req) ||
+            (decl.carrier && !(0, body_1.sameType)(decl.t, field.t)))) {
+            field.op[decl.op] = { req, type: decl.t };
         }
     }
 }
