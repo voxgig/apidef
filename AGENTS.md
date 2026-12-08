@@ -252,10 +252,10 @@ operation today.
 So never name, document or derive a fact as "requires auth" from a declared
 scheme; a new fact about security says which of the two it is; and a
 consumer that wants to refuse on such a fact counts first. sdkgen 4.61.0
-refused on the declaration alone: 154 of the 671 public APIs the SDK fleet
-is built from declare a static scheme, and at least 96 of those leave some
-or all operations open. See "A declared scheme is not a required credential"
-in <https://github.com/voxgig/sdkgen/blob/main/AGENTS.md>.
+refused on the declaration alone: 184 of the 794 public APIs the SDK fleet
+is built from declare a static scheme, and in 122 of those the definition
+leaves some or all operations open. See "A declared scheme is not a
+required credential" in <https://github.com/voxgig/sdkgen/blob/main/AGENTS.md>.
 
 ## Prose follows STYLE-GUIDE.md
 
