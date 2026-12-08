@@ -512,6 +512,16 @@ collections. Each collection whose literal is not the entity's name
 carries that literal as an action, `default_book_acl` and `acl` here, so
 `$action` selects the path and no route is lost in the merge.
 
+Collections that give one name and share no record are separate entities,
+each named for the literal before it. Composal's
+`/api/v1/networking/spaces` and `/api/v1/observability/spaces` both give
+`space` and answer no named schema, so they become `networking_space` and
+`observability_space`, each with plain operations. A collection's record is
+the one its item route answers with, else its own, and a collection with no
+schema shares no record with any other. A version, a key, or the entity's
+own name before the literal names nothing: `/v1/gadgets` and `/v2/gadgets`
+stay `gadget`, and `/files` and `/folders/{folderId}/files` stay `file`.
+
 A record declares an id when it has an `id` field, or the field its item
 route's key names: `/homes/{homeRef}` answers an `Offer` with a
 `homeRef`, so its routes are `offer`. A record inside an envelope that
@@ -603,6 +613,17 @@ route counts as taking the segment's name. Apicurio's reads of artifact
 content by content ID and by global ID each select by their own parameter,
 so they share no selector and stay on `artifact`, the entity their tag
 names.
+
+Every method of a path, and of the item path beneath it, then lands on one
+entity: the one the path's `GET` lands on, else the item path's `GET`, else
+the one most of the methods land on. EdgeTier lists a webhook's secrets as
+`event_webhook_secret`, the name of the list's record, while its create and
+delete took `secret`. The list's `GET` decides, so all three are
+`event_webhook_secret`. In a tie, the entity of the method considered first
+wins: `POST`, then `PUT`, `PATCH`, and `DELETE`. Where the entity already
+holds a path, the path keeps its own actions and those of the joined methods
+arrive switched off. An action named for the entity is switched off too,
+since the path is that entity's own collection.
 
 The move is part of the heuristic, so it shapes the base guide and nothing
 after it. When the collection is a resource of its own, `guide.aontu` can
@@ -832,6 +853,16 @@ the plainest takes the literals that set it apart as its action:
 then the one with fewest literals. A path that needs another required query
 parameter is already apart, and a variant of one path in its query string,
 `GET /widgets?view=full`, stays as it is.
+
+A route the definition marks `deprecated: true` gives way to a current twin.
+Composal keeps a deprecated `/clawder` copy of each agent route beside its
+`/spark` replacement, and the two archive routes of a thread share the
+action `archive`. The current route keeps the plain selector, and the
+deprecated twin joins the literals that set it apart to its action:
+`clawder_archive`, with `archive` switched off on it. Two routes that share
+an action keep it where both are deprecated, or neither is, and the build
+warns that they share a selector. Among paths with no action, a current
+route is plainer than any deprecated one.
 
 ## Parameter renames
 

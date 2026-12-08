@@ -56,6 +56,14 @@ switches it back on. A collection named for a verb, such as `/api/upload`
 beside `/api/upload/{upload_id}`, is one: its action is written switched off,
 and `POST /api/upload` is the entity's plain `create`.
 
+The comment names the reason:
+
+| reason | the action switched off |
+|--------|-------------------------|
+| `own-collection` | an action named for the entity its path lands on, as `upload` is |
+| `deprecated-twin` | the action of a deprecated route that shares a current route's selector, replaced by its namespace joined to the action (`clawder_archive` for `archive`) |
+| `same-path` | an action a joined path brings to a path its new entity already holds, which keeps its own (see [Methods of one path](#methods-of-one-path)) |
+
 ### `GuidePathOp`
 
 | field | type | meaning |
@@ -660,7 +668,9 @@ A verb after a run of keys acts on the item the keys address. A `details`,
 one, is a `load` of the item with an action; a part of a singleton with no
 key, read, written and deleted with no schema, is an action of the
 singleton. Paths of one operation that would share a selector take the
-literals that set them apart as actions, all but the plainest.
+literals that set them apart as actions, all but the plainest, and a
+deprecated route gives way to a current one, as
+[Deprecated twins](#deprecated-twins) describes.
 A `POST` whose literal opens with a read verb and that answers a collection
 is the `list`, with the body as its filter. A `POST` to a singular literal
 that names no component, with no item route it could be a verb on and none
@@ -819,6 +829,99 @@ move, the `command-merge` tests in
 [`go/fold_merge_test.go`](../../go/fold_merge_test.go) pin its guards, and
 [`ts/test/def/command-action-def.json`](../../ts/test/def/command-action-def.json)
 pins it end to end in both builds.
+
+### Methods of one path
+
+After the command move, the methods of a path `/X`, and of its item path
+`/X/{id}`, land on one entity, the first of these:
+
+- The entity the `GET` on `/X` lands on.
+- The entity the `GET` on `/X/{id}` lands on.
+- The entity most of the methods land on. A tie goes to the entity of the
+  method considered first, in the order `QUERY`, `POST`, `PUT`, `PATCH`,
+  `DELETE`, then to the name that sorts first by code point.
+
+An item path here adds one placeholder right after the collection's last
+literal, so a composite key is a path of its own. The methods on other
+entities join the chosen one, and an entity the join empties is removed.
+Where the chosen entity holds the path already, it keeps its own operations
+and actions: a joined operation whose name it has is keyed by its method,
+and a joined action is written switched off with the reason `same-path`. An
+action named for the chosen entity is written switched off with the reason
+`own-collection`, since the path is that entity's own collection. Each
+joined path records `path-methods=<entity>/GET` in its `why_path`, or
+`path-methods=<entity>/majority` where no `GET` decided.
+
+A `PATCH` on `/gauges/{gaugeId}` that answers a `MeterReading` joins
+`gauge`, the entity of `GET /gauges`. A list of `Parcel` records on
+`/yards/{yardId}/crates` beside an item that answers a `Crate` makes both
+`parcel`, since the collection's `GET` comes first. `joinPathMethods` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) is the
+join, and the rulings tests in
+[`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
+[`go/rulings_test.go`](../../go/rulings_test.go) pin each case on
+[`ts/test/def/path-methods-def.json`](../../ts/test/def/path-methods-def.json).
+
+### Collections that share a name
+
+After the join, an entity that holds two or more collections named for it,
+which share no record, splits. A collection here is a literal that gives the
+entity's name and is plural or has an item route right beneath it. Its
+record is the one its item route answers with, else the one it answers with
+itself, and a collection with no record shares none. Collections that share
+a record stay together, as [Collection paths](#collection-paths) describes.
+
+Collections that share a record, or a collection that shares none, take the
+literal before them joined to the entity's name when they all follow the
+same one, and otherwise keep the entity's name. A version, a parameter, or
+the entity's own name before the collection names nothing, and paths that
+differ only in a version are one collection. The split happens only when it
+leaves two names or more. Each renamed collection moves, with its item route
+and the entity's routes beneath them, joining an entity of that name where
+one exists. Each moved path records `namespace-collection=<entity>` in
+its `why_path`, an action named for the new entity is written switched off
+with the reason `own-collection`, and an entity the split empties is
+removed.
+
+`/networking/spaces` and `/observability/spaces` declare no schema, and
+`/north/zones` and `/south/zones` answer different records, so they become
+`networking_space`, `observability_space`, `north_zone`, and `south_zone`.
+`/catalog/books` and `/store/books` share `Book` and stay `book`.
+`/environments`, whose item answers an `Environment`, stays `environment`,
+and `/verify/environments`, which declares no schema, becomes
+`verify_environment`. `/v1/gadgets` and `/v2/gadgets` stay `gadget`, and
+`/files` and `/folders/{folderId}/files` stay `file`. `separateNamespaces` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) is the
+split, and the rulings tests pin each case on
+[`ts/test/def/namespace-collection-def.json`](../../ts/test/def/namespace-collection-def.json).
+
+### Deprecated twins
+
+Points of one operation share a selector when they take the same path
+parameters, required arguments, and action, so a call reaches only the
+first. Where some of them are operations the definition marks
+`deprecated: true` and others are not, the current route takes the plain
+selector:
+
+- Among paths with no action, a current route is plainer than any
+  deprecated one, so each deprecated path takes the literals that set it
+  apart as its action. Deprecated `GET /old/widgets` takes `old`, and
+  `GET /studio/widgets` stays the plain `list`.
+- A deprecated route that shares an action with a current route takes the
+  literals that set it apart from the plainest current route, joined to
+  that action, and the action it had is written switched off with the
+  reason `deprecated-twin`. Deprecated
+  `POST /old/widgets/{widgetId}/archive` takes `old_archive` beside the
+  current `archive`.
+
+A deprecated route whose literals do not set it apart, or whose joined name
+another route of its operation takes, stays as it is. Two routes that share
+an action keep it where both are deprecated, or neither is, and the build
+warns that they have the same selector. `separateSharedPoints` and
+`separateDeprecatedTwins` in
+[`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) make the
+separation, and the rulings tests pin it on
+[`ts/test/def/deprecated-twin-def.json`](../../ts/test/def/deprecated-twin-def.json).
 
 ## Example
 

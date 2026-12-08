@@ -1069,6 +1069,18 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 
 	countMap["entity"] = toInt(countMap["entity"]) - len(mergeFoldedEntities(guide))
 	countMap["entity"] = toInt(countMap["entity"]) - len(mergeCommandEntities(guide))
+	countMap["entity"] = toInt(countMap["entity"]) - len(joinPathMethods(guide, func(method string) int {
+		if r, ok := METHOD_CONSIDER_ORDER[method]; ok {
+			return r
+		}
+		return math.MaxInt
+	}))
+
+	added, emptied := separateNamespaces(guide,
+		func(pathStr string, methods []string, collection bool) string {
+			return pathRecordRef(def, pathStr, methods, collection, true)
+		}, isVersionPart)
+	countMap["entity"] = toInt(countMap["entity"]) + len(added) - len(emptied)
 
 	// After the merge, which can move a path onto another entity.
 	entities, _ := guide["entity"].(map[string]any)

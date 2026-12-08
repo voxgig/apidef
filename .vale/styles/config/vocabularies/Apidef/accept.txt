@@ -65,7 +65,9 @@ Deno
 # asked for them, per the note at the top of this file.
 Apicurio(?:'s)?
 Cloudsmith(?:'s)?
+Composal(?:'s)?
 Contentful(?:'s)?
+EdgeTier(?:'s)?
 GitLab(?:'s)?
 Maxio(?:'s)?
 Mux(?:'s)?

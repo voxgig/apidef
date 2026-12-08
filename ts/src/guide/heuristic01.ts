@@ -86,7 +86,8 @@ import {
 import { snakify } from 'jostraca'
 
 import {
-  mergeCollectionPaths, mergeCommandEntities, mergeFoldedEntities, separateSharedPoints,
+  joinPathMethods, mergeCollectionPaths, mergeCommandEntities, mergeFoldedEntities, separateNamespaces,
+  separateSharedPoints,
 } from '../transform/entity'
 
 import { markFileSlots, markSessions } from '../transform/file'
@@ -261,6 +262,14 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
 
   guide.metrics.count.entity -= mergeFoldedEntities(guide, ctx.log).length
   guide.metrics.count.entity -= mergeCommandEntities(guide, ctx.log).length
+  guide.metrics.count.entity -= joinPathMethods(guide, ctx.log,
+    (method: string) => METHOD_CONSIDER_ORDER[method] ?? Number.MAX_SAFE_INTEGER).length
+
+  const separated = separateNamespaces(guide, ctx.log,
+    (pathStr: string, methods: string[], collection: boolean) =>
+      pathRecordRef(ctx.def, pathStr, methods, collection),
+    isVersionPart)
+  guide.metrics.count.entity += separated.added.length - separated.emptied.length
 
   // After the merge, which can move a path onto another entity.
   for (const entity of Object.values(guide.entity) as GuideEntity[]) {
