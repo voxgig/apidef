@@ -799,7 +799,7 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     def: 'record-envelope-def.json',
     expect: {
       'GET /monitors/{monitorId}': 'monitor load',
-      'POST /observe/samples/search': 'observe list',
+      'POST /observe/samples/search': 'sample list search',
     },
   },
   {
@@ -857,7 +857,7 @@ describe('rulings', () => {
       .apimodel.main.kit.entity
     assert.deepStrictEqual(Object.keys(entity.monitor.fields).sort(), ['id', 'name', 'threshold'])
     assert.strictEqual(entity.monitor.fields.id.r, true)
-    assert.deepStrictEqual(Object.keys(entity.observe.fields).sort(), ['at', 'value'])
+    assert.deepStrictEqual(Object.keys(entity.sample.fields).sort(), ['at', 'value'])
   })
 
   // A field is required only where every copy of the record requires it, and

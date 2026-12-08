@@ -767,7 +767,7 @@ func TestRulings(t *testing.T) {
 			def: "record-envelope-def.json",
 			expect: map[string]string{
 				"GET /monitors/{monitorId}":    "monitor load",
-				"POST /observe/samples/search": "observe list",
+				"POST /observe/samples/search": "sample list search",
 			},
 		},
 		{
@@ -904,8 +904,8 @@ func TestRulingRecordEnvelopeFields(t *testing.T) {
 	if id, _ := monitor["id"].(map[string]any); id["r"] != true {
 		t.Errorf("monitor id r = %v, want true", id["r"])
 	}
-	if got, want := sortedKeys(rulingFields(entities, "observe")), []string{"at", "value"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("observe fields = %v, want %v", got, want)
+	if got, want := sortedKeys(rulingFields(entities, "sample")), []string{"at", "value"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("sample fields = %v, want %v", got, want)
 	}
 }
 
