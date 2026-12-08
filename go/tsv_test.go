@@ -2715,6 +2715,50 @@ func TestTsvGuideDeclarationErrors(t *testing.T) {
 	}
 }
 
+func TestTsvLeaveOut(t *testing.T) {
+	rows := loadTsv(t, "leave-out")
+	if len(rows) == 0 {
+		t.Fatal("no leave-out rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			unmarshalCol(t, row, "spec", &def)
+			if def["graphql"] != true {
+				var err error
+				if def, err = Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var guide map[string]any
+			var wantRoutes, wantCounts any
+			unmarshalCol(t, row, "guide", &guide)
+			unmarshalCol(t, row, "routes", &wantRoutes)
+			unmarshalCol(t, row, "counts", &wantCounts)
+			if got := leftOut(def, guide, declaresScheme(def, guide)); !jsonEqual(got, wantRoutes) {
+				b, _ := json.Marshal(got)
+				t.Errorf("routes\ngot  %s\nwant %s", b, row["routes"])
+			}
+
+			kit := map[string]any{}
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    guide,
+				Warn:     MakeWarner("warning", nil),
+				ApiModel: map[string]any{"main": map[string]any{KIT: kit}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+			info, _ := kit["info"].(map[string]any)
+			if !jsonEqual(info["leave"], wantCounts) {
+				b, _ := json.Marshal(info["leave"])
+				t.Errorf("counts\ngot  %s\nwant %s", b, row["counts"])
+			}
+		})
+	}
+}
+
 func TestTsvTemplateTokens(t *testing.T) {
 	rows := loadTsv(t, "template-tokens")
 	if len(rows) == 0 {

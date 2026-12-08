@@ -66,4 +66,5 @@ export {
   credentialCounts,
   correctsSecurity,
   graphqlCredential,
+  routeSecurity,
 }

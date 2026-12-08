@@ -101,7 +101,12 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		infoMap["auth"] = false
 	}
 
-	infoMap["credential"] = credentialCounts(def, ctx.Guide, declaresScheme(def, ctx.Guide), infoMap["auth"])
+	declared := declaresScheme(def, ctx.Guide)
+	infoMap["credential"] = credentialCounts(def, ctx.Guide, declared, infoMap["auth"])
+
+	if leave := leaveCounts(def, ctx.Guide, declared); leave != nil {
+		infoMap["leave"] = leave
+	}
 
 	warnIgnoredHeaders(ctx, def)
 	warnDuplicateParams(ctx, def)
@@ -556,6 +561,22 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
 		scheme, ok := entry["scheme"].(string)
 		if _, guided := security[scheme]; ok && definedScheme(def, scheme) == nil && !guided {
 			errs = append(errs, guideError(where, "scheme "+tick(scheme)+
+				" is not a security scheme the definition or the guide declares"))
+		}
+	}
+
+	leave, _ := guide["leave"].(map[string]any)
+	cred, _ := leave["credential"].(map[string]any)
+	held, _ := cred["except"].([]any)
+	seen := map[string]bool{}
+	for _, value := range held {
+		scheme, ok := value.(string)
+		if !ok || seen[scheme] {
+			continue
+		}
+		seen[scheme] = true
+		if _, guided := security[scheme]; definedScheme(def, scheme) == nil && !guided {
+			errs = append(errs, guideError("leave", "credential", "scheme "+tick(scheme)+
 				" is not a security scheme the definition or the guide declares"))
 		}
 	}

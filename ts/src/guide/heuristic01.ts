@@ -4657,6 +4657,8 @@ export {
   distinctRecord,
   distinctShare,
   heuristic01,
+  isPathItem,
+  METHOD_CONSIDER_ORDER,
   keyParamOf,
   matchEntityPath,
   pathNoun,

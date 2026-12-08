@@ -13,6 +13,7 @@ guide
 ├─ entity { <name>: GuideEntity }
 ├─ security { <name>: GuideSecurity }
 ├─ server { <name>: GuideServer }
+├─ leave GuideLeave
 ├─ metrics GuideMetrics
 └─ control {}
 ```
@@ -20,6 +21,9 @@ guide
 The heuristic writes `entity` and `metrics`. The `security` and `server`
 sections are yours alone: they declare
 [security schemes and servers the definition omits](#security-schemes-and-servers-the-definition-omits).
+So is `leave`, whose switches
+[leave operations out](#leaving-operations-out) by what the definition says
+of them.
 
 ### `GuideEntity`
 
@@ -1083,7 +1087,9 @@ message naming the entry, when the guide:
 - marks more than one scheme primary;
 - gives a server no `url`, or two servers one URL;
 - names, as a server's `scheme`, a scheme neither the definition nor the
-  guide declares.
+  guide declares;
+- names, in `leave.credential.except`, a scheme neither the definition nor
+  the guide declares.
 
 A value outside the schema, such as `digest: 'md5'` or `type: 'hamc'`,
 fails as aontu reports it. The rows of
@@ -1093,6 +1099,69 @@ fails as aontu reports it. The rows of
 pin each case in both builds, and
 [`ts/test/hmac-guide.test.ts`](../../ts/test/hmac-guide.test.ts) runs the
 preceding example through the whole pipeline.
+
+### Leaving operations out
+
+Three switches in `leave` leave operations out by what the definition says
+of them, rather than one guide line at a time. Each is off until the guide
+sets it, and a build without them is unchanged:
+
+| switch | leaves out an operation |
+|--------|-------------------------|
+| `deprecated: true` | marked `deprecated: true` |
+| `internal: true` | marked `x-internal: true` |
+| `credential.except` | whose security none of the schemes it names can meet |
+
+```jsonic
+@"@voxgig/apidef/model/guide.aontu"
+@"./base-guide.aontu"
+
+guide: leave: deprecated: true
+guide: leave: internal: true
+guide: leave: credential: except: [ 'bearerAuth' ]
+```
+
+Both marks are read on the operation object, and only as `true`. A path
+item's mark leaves nothing out. `x-internal` is the one vendor extension
+apidef reads, and it reads it only while `internal` is set.
+
+The credential switch reads the security an operation requires as
+[a point's `cr`](./model.md#what-a-point-says-about-its-credential) does:
+the operation's own list, else the definition's, with a guide
+`contract.security` correction in their place. An alternative is met when
+`except` names every scheme it lists. An operation stays when a call needs
+no credential: its list is empty, one of its alternatives is an empty `{}`,
+or neither the definition nor the guide declares a scheme. It also stays
+when a scheme is declared but no list applies to it, since the definition
+then says nothing about its security. Each name in `except` must be a
+scheme the definition or the guide declares, and an empty list leaves the
+switch off.
+
+A left-out operation is not dropped. The base guide writes it
+`active: *false`, under a comment naming the switches that left it out,
+and does the same for a path whose every operation is left out, and for an
+entity whose every path is. A path switched off gives its entity no point
+and no parent, and an entity switched off leaves the model, as they do when
+`guide.aontu` switches them off. To switch an operation back on, set
+`active: true` on it in `guide.aontu`, and on its path and entity where the
+base guide switched those off too:
+
+```jsonic
+guide: entity: widget: path: "/widgets/{id}": op: update: active: true
+
+guide: entity: gadget: active: true
+guide: entity: gadget: path: "/gadgets/{id}": active: true
+guide: entity: gadget: path: "/gadgets/{id}": op: load: active: true
+```
+
+The build reports how many operations each switch that is set leaves out,
+counted before any is switched back on: in an `INFO` log line, in the
+model's [`info.leave`](./model.md#infoleave), and in the command-line
+tool's `ok` line. An operation two switches leave out counts under both.
+The rows of [`test/leave-out.tsv`](../../test/leave-out.tsv) pin which
+operations each switch leaves out in both builds, and
+[`ts/test/leave-out.test.ts`](../../ts/test/leave-out.test.ts) runs the
+switches through the whole pipeline.
 
 ### Covering a subset of a large API
 
@@ -1108,7 +1177,8 @@ the model still knows what the API contains and the next person can see
 exactly what was left out and turn it back on.
 
 `active` is declared `active?: boolean` — OPTIONAL, with no default — and
-the base guide writes it only for an entity the heuristic switches off. An
+the base guide writes it only for an entity the heuristic switches off, or
+one a [leave switch](#leaving-operations-out) leaves out whole. An
 entity whose every operation is an access-token exchange (a `POST` that clears
 the spec's `security` and answers with a token) gets the default
 `active: *false`, under a comment naming the reason. Every other entity leaves

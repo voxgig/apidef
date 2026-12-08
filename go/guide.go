@@ -240,18 +240,22 @@ func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
 		return nil, &GuideErrors{Errs: []error{err}}
 	}
 
-	// Generate guide JSONIC source
-	guideSrc := buildGuideSource(ctx, baseguide)
-
 	guideDir := filepath.Join(folder, "guide")
 	os.MkdirAll(guideDir, 0755)
 	prefix := ctx.Opts.OutPrefix
 	baseGuideFile := filepath.Join(guideDir, prefix+"base-guide.aontu")
-	if err := os.WriteFile(baseGuideFile, []byte(guideSrc), 0644); err != nil {
-		return nil, &GuideErrors{Errs: []error{fmt.Errorf("failed to write base guide %s: %w",
-			RelativizePath(baseGuideFile), err)}}
+	writeBaseGuide := func(leave map[string][]string) error {
+		guideSrc := buildGuideSource(ctx, baseguide, leave)
+		if err := os.WriteFile(baseGuideFile, []byte(guideSrc), 0644); err != nil {
+			return &GuideErrors{Errs: []error{fmt.Errorf("failed to write base guide %s: %w",
+				RelativizePath(baseGuideFile), err)}}
+		}
+		removeLegacyAon(ctx.Log, baseGuideFile)
+		return nil
 	}
-	removeLegacyAon(ctx.Log, baseGuideFile)
+	if err := writeBaseGuide(nil); err != nil {
+		return nil, err
+	}
 
 	guidePath := filepath.Join(guideDir, prefix+"guide.aontu")
 
@@ -276,16 +280,23 @@ func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
 			errors.New(guideConflictMessage(RelativizePath(guidePath), conflict))}}
 	}
 
-	out, err := evaluateGuide(guideDir, guidePath, string(src))
-	if err != nil {
-		return nil, &GuideErrors{Errs: []error{err}}
+	evaluate := func() (map[string]any, map[string]any, error) {
+		out, err := evaluateGuide(guideDir, guidePath, string(src))
+		if err != nil {
+			return nil, nil, &GuideErrors{Errs: []error{err}}
+		}
+		guideModel, _ := out.(map[string]any)
+		guide, ok := guideModel["guide"].(map[string]any)
+		if !ok {
+			return nil, nil, &GuideErrors{Errs: []error{
+				errors.New(missingGuideMessage(RelativizePath(guidePath), prefix))}}
+		}
+		return guideModel, guide, nil
 	}
 
-	guideModel, _ := out.(map[string]any)
-	guide, ok := guideModel["guide"].(map[string]any)
-	if !ok {
-		return nil, &GuideErrors{Errs: []error{
-			errors.New(missingGuideMessage(RelativizePath(guidePath), prefix))}}
+	guideModel, guide, err := evaluate()
+	if err != nil {
+		return nil, err
 	}
 
 	if msgs := guideDeclarationErrors(guide, ctx.Def); 0 < len(msgs) {
@@ -294,6 +305,23 @@ func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
 			errs[i] = errors.New(msg)
 		}
 		return nil, &GuideErrors{Errs: errs}
+	}
+
+	// The switches are read from the project's guide, so the base guide
+	// marks what they leave out only after a first evaluation.
+	declared := declaresScheme(ctx.Def, guide)
+	if counts := leaveCounts(ctx.Def, guide, declared); counts != nil {
+		if ctx.Log != nil {
+			ctx.Log.Info(map[string]any{"point": "leave", "counts": counts, "note": leaveNote(counts)})
+		}
+		if leave := leftOut(ctx.Def, guide, declared); 0 < len(leave) {
+			if err := writeBaseGuide(leave); err != nil {
+				return nil, err
+			}
+			if guideModel, _, err = evaluate(); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	return guideModel, nil
@@ -639,7 +667,7 @@ func writeJSONRune(b *strings.Builder, r rune) {
 	}
 }
 
-func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any) string {
+func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[string][]string) string {
 	var blocks []string
 	blocks = append(blocks, baseGuideHeader(ctx.Opts.OutPrefix)...)
 	blocks = append(blocks, "", "guide: {")
@@ -665,6 +693,14 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any) string {
 		}
 		blocks = append(blocks, fmt.Sprintf("\n  entity: %s: {", entname))
 
+		paths, _ := ent["path"].(map[string]any)
+		pathnames := sortedKeys(paths)
+
+		entityops := [][]string{}
+		for _, pathstr := range pathnames {
+			entityops = append(entityops, pathLeftOut(paths[pathstr], pathstr, leave)...)
+		}
+
 		if active, ok := ent["active"].(bool); ok && !active {
 			why := ""
 			if reason, ok := ent["why_inactive"].(string); ok {
@@ -674,19 +710,30 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any) string {
 				"    # Deactivated by the heuristic"+why+". Set"+
 					" `active: true` here in guide.aontu to generate it as an entity.",
 				"    active: *false")
+		} else if entityleft := leftOutAll(entityops); entityleft != nil {
+			blocks = append(blocks,
+				"    # Left out by guide: leave ("+strings.Join(entityleft, ", ")+"). Set"+
+					" `active: true` here, and on each path and operation wanted, in guide.aontu to"+
+					" generate it.",
+				"    active: *false")
 		}
 
 		session, _ := ent["session"].(map[string]any)
 		blocks = append(blocks, sessionLines(session)...)
 
-		paths, _ := ent["path"].(map[string]any)
-		pathnames := sortedKeys(paths)
 		for _, pathstr := range pathnames {
 			path, _ := paths[pathstr].(map[string]any)
 			if path == nil {
 				continue
 			}
 			blocks = append(blocks, "    path: "+guideJSON(pathstr)+": {")
+
+			if pathleft := leftOutAll(pathLeftOut(path, pathstr, leave)); pathleft != nil {
+				blocks = append(blocks,
+					"      # Left out by guide: leave ("+strings.Join(pathleft, ", ")+"). Set"+
+						" `active: true` here, and on each operation wanted, in guide.aontu to generate it.",
+					"      active: *false")
+			}
 
 			// Actions
 			if action, ok := path["action"].(map[string]any); ok && len(action) > 0 {
@@ -733,6 +780,12 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any) string {
 						continue
 					}
 					method, _ := opdef["method"].(string)
+					if opleft := leave[method+" "+pathstr]; opleft != nil {
+						blocks = append(blocks,
+							"      # Left out by guide: leave ("+strings.Join(opleft, ", ")+"). Set"+
+								" `active: true` on it in guide.aontu to generate it.",
+							fmt.Sprintf("      op: %s: active: *false", opname))
+					}
 					blocks = append(blocks, fmt.Sprintf("      op: %s: method: *%s", opname, method))
 
 					if transform, ok := opdef["transform"].(map[string]any); ok {
@@ -763,6 +816,19 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any) string {
 
 	blocks = append(blocks, "", "}")
 	return strings.Join(blocks, "\n")
+}
+
+// What the switches leave out of each operation of a path, nil where one stays.
+func pathLeftOut(path any, pathstr string, leave map[string][]string) [][]string {
+	p, _ := path.(map[string]any)
+	op, _ := p["op"].(map[string]any)
+	out := [][]string{}
+	for _, opname := range sortedKeys(op) {
+		opdef, _ := op[opname].(map[string]any)
+		method, _ := opdef["method"].(string)
+		out = append(out, leave[method+" "+pathstr])
+	}
+	return out
 }
 
 // binaryLines mirrors ts/src/guide/guide.ts.

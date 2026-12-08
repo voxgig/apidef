@@ -247,6 +247,13 @@ type Guide = {
   control: GuideControl
   security?: Record<string, GuideSecurity>
   server?: Record<string, GuideServer>
+  leave?: GuideLeave
+}
+
+type GuideLeave = {
+  deprecated?: boolean
+  internal?: boolean
+  credential?: { except?: string[] }
 }
 
 type HashOutput = 'hex' | 'base64' | 'base64url'
@@ -400,6 +407,7 @@ export type {
   GuideSecurity,
   GuideHmac,
   GuideServer,
+  GuideLeave,
   GuideEntity,
   GuidePath,
   GuidePathAction,

@@ -79,8 +79,9 @@ import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
 import { buildRelations, resolvePathList } from '../dist/transform/entity'
 import {
   resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite, tokenTarget,
-  guideDeclarationErrors, templateTokens,
+  guideDeclarationErrors, templateTokens, declaresScheme,
 } from '../dist/transform/top'
+import { leftOut } from '../dist/leave'
 
 import { snakify, camelify, kebabify } from 'jostraca'
 
@@ -2293,6 +2294,26 @@ describe('tsv-guide-declaration-errors', () => {
       const def = await parse('OpenAPI', row.spec, { file: row.name })
       assert.deepStrictEqual(guideDeclarationErrors(JSON.parse(row.guide), def),
         JSON.parse(row.errors))
+    })
+  }
+})
+
+
+describe('tsv-leave-out', () => {
+  const rows = loadTsv('leave-out')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const spec = JSON.parse(row.spec)
+      const def = true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name })
+      const guide = JSON.parse(row.guide)
+      assert.deepStrictEqual(leftOut(def, guide, declaresScheme(def, guide)),
+        JSON.parse(row.routes))
+
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({ apimodel, def, guide, opts: {}, warn: () => undefined })
+      assert.deepStrictEqual(apimodel.main.kit.info.leave ?? null, JSON.parse(row.counts))
     })
   }
 })

@@ -22,6 +22,7 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 | `auth` | `false` | present only when neither the spec nor the guide declares security |
 | `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
 | `credential` | `{ required, optional, none, unspecified }` | how many of the spec's operations take each [credential value](#what-a-point-says-about-its-credential); always present |
+| `leave` | `{ deprecated?, internal?, credential? }` | how many operations each guide [leave switch](./guide.md#leaving-operations-out) that is set leaves out; present only when one is set |
 
 ### `info.servers`
 
@@ -193,6 +194,19 @@ When `info.auth` is `false`, every operation is `none`. The converse does
 not hold: a spec that declares a scheme and gives every operation
 `security: []` counts only `none`, while `info.security` still describes
 the scheme. Each case is a row in `test/credential.tsv`.
+
+### `info.leave`
+
+One integer for each [leave switch](./guide.md#leaving-operations-out) the
+guide sets: how many of the spec's operations it leaves out, before
+`guide.aontu` switches any back on. Each method of each path is one
+operation, and one no entity models still counts. An operation two switches
+leave out counts under both. A build that sets no switch writes no
+`info.leave`, and a GraphQL schema counts `0` for each switch set.
+
+```jsonic
+info: leave: { deprecated: 5, internal: 2, credential: 2 }
+```
 
 ## `ModelEntity`
 

@@ -9,6 +9,7 @@ import {
 
 import { METHODS } from '../resolved'
 import { credentialCounts } from '../credential'
+import { leaveCounts } from '../leave'
 import { DUPLICATE_PARAMS_KEY, IGNORED_HEADERS_KEY } from '../parse'
 
 import type { TransformResult } from '../transform'
@@ -148,7 +149,13 @@ const topTransform = async function(
     kit.info.auth = false
   }
 
-  kit.info.credential = credentialCounts(def, guide, declaresScheme(def, guide), kit.info.auth)
+  const declared = declaresScheme(def, guide)
+  kit.info.credential = credentialCounts(def, guide, declared, kit.info.auth)
+
+  const leave = leaveCounts(def, guide, declared)
+  if (null != leave) {
+    kit.info.leave = leave
+  }
 
   for (const ignored of def[IGNORED_HEADERS_KEY] ?? []) {
     ctx.warn?.({
@@ -727,6 +734,15 @@ function guideDeclarationErrors(guide: any, def: any): string[] {
     if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
       !Object.prototype.hasOwnProperty.call(security, scheme)) {
       errs.push(guideError(where, 'scheme ' + tick(scheme) +
+        ' is not a security scheme the definition or the guide declares'))
+    }
+  }
+
+  const held = guide?.leave?.credential?.except
+  for (const scheme of new Set(Array.isArray(held) ? held : [])) {
+    if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+      !Object.prototype.hasOwnProperty.call(security, scheme)) {
+      errs.push(guideError('leave', 'credential', 'scheme ' + tick(scheme) +
         ' is not a security scheme the definition or the guide declares'))
     }
   }

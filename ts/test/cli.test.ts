@@ -285,6 +285,21 @@ describe('cli', () => {
   })
 
 
+  test('run-leave-counts', async () => {
+    const root = makeProject()
+    Fs.appendFileSync(Path.join(root, 'model', 'guide', SOLAR_PREFIX + 'guide.aontu'),
+      '\nguide: leave: deprecated: true\n')
+    const { io, out } = captureIO()
+
+    const code = await runCli([
+      'solar', '-f', root, '-d', Path.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+    ], io)
+
+    assert.equal(code, 0, out.join('\n'))
+    assert.ok(out[0].includes('  left out: deprecated=0  entities: moon planet'), out.join('\n'))
+  })
+
+
   // Without --debug the library gets no debug option at all, so the
   // definition folder holds nothing but the definition afterwards.
   test('run-default', async () => {
