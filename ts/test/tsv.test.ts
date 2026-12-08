@@ -55,12 +55,15 @@ import {
   loadFile,
   sortedKeys,
   ownModelFile,
+  pathsProblem,
+  cutOffProblem,
 } from '../dist/utility'
 
 import {
   fieldTransform,
   inferTypeFromValue,
   inferFieldsFromExamples,
+  transformPlace,
 } from '../dist/transform/field'
 
 import { makeResolved, operationIndex } from '../dist/resolved'
@@ -757,6 +760,28 @@ describe('tsv-parse-errors', () => {
 })
 
 
+describe('tsv-paths-problem', () => {
+  const rows = loadTsv('paths-problem')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(pathsProblem(JSON.parse(row.def)) ?? '', row.expected)
+    })
+  }
+})
+
+
+describe('tsv-cut-off', () => {
+  const rows = loadTsv('cut-off')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(cutOffProblem(JSON.parse(row.source)) ?? '', row.expected)
+    })
+  }
+})
+
+
 describe('tsv-fixName', () => {
   test('fixName sets lowercase, camelCase, and UPPERCASE', () => {
     const base: any = {}
@@ -1025,6 +1050,20 @@ describe('tsv-infer-fields-from-examples', () => {
 })
 
 
+// Where a response transform reads the record it answers with.
+describe('tsv-transform-place', () => {
+  const rows = loadTsv('transform-place')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const place = transformPlace(JSON.parse(row.schema), JSON.parse(row.res))
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(place.record ?? null)), JSON.parse(row.record))
+      assert.strictEqual(place.envelope ?? '', row.envelope)
+    })
+  }
+})
+
+
 describe('tsv-arg-example', () => {
   const rows = loadTsv('arg-example')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1142,7 +1181,8 @@ describe('tsv-allof-record', () => {
 
 
 // One field declared by a load's response and then by a create's request,
-// the order the field transform reads them in.
+// the order the field transform reads them in. A route's fourth word is the
+// body path its response transform reads.
 describe('tsv-single-identity', () => {
   const rows = loadTsv('single-identity')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1152,7 +1192,7 @@ describe('tsv-single-identity', () => {
       const paths: any = {}
       const records = JSON.parse(row.routerecords)
       for (const route of row.routes.split(';')) {
-        const [opname, method, path] = route.split(' ')
+        const [opname, method, path, res] = route.split(' ')
         const elems = path.split('/').filter((e: string) => '' !== e)
         const last = elems.length - 1
         const wire = (e: string) => e.slice(1, -1)
@@ -1164,6 +1204,7 @@ describe('tsv-single-identity', () => {
           g: { params: elems.filter((e: string) => e.startsWith('{')).map((e: string) =>
             ({ n: e === elems[last] ? 'id' : wire(e), or: wire(e), k: 'param' })) },
           r: { param: keyed ? { [wire(elems[last])]: 'id' } : {} },
+          ...(null == res ? {} : { t: { res: '`' + res + '`' } }),
         }
         ment.op[opname] = { name: opname, points: [...(ment.op[opname]?.points || []), point] }
         const properties = records[method + ' ' + path] ?? JSON.parse(row.record)

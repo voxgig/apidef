@@ -16,6 +16,15 @@ console.log(result.ok, result.steps)
 if (!result.ok) console.error(result.err)
 ```
 
+A definition with no paths does not fail soft, and neither does one cut off
+part way. When an OpenAPI or Swagger definition's `paths` is missing, or is
+anything but an object, or a source that opens with `{` or `[` ends with a
+bracket still open or inside a string, the build fails before any stage
+completes: `result.ok` is `false`, `result.steps` is empty, `result.err`
+names the problem and the file, and the CLI exits `1`. No model file is
+written or removed, so the model of an earlier build stays in place. A
+`paths` that is an empty object still builds.
+
 ## Read the warnings
 
 Non-fatal issues are collected during the run and, if any occurred, written to
@@ -82,6 +91,8 @@ the `why_*` traces and the entity/op assignments directly.
 | symptom | likely cause | where to look |
 |---------|-------------|---------------|
 | `Unsupported` thrown at parse | no `openapi`/`swagger` field | the spec's top-level keys |
+| `definition has no paths` error | the spec's `paths` is missing or not an object | the spec's `paths` key |
+| `the file looks cut off` error | a JSON spec file that ends with a bracket still open or inside a string, such as one a dropped download left part written | the end of the spec file |
 | `ENOENT … <prefix>guide.aontu` | missing guide entry file | create it — [the guide file](../reference/configuration.md#the-guide-file) |
 | `no server URL in the definition` warning | spec has no `servers[0].url` | add a `servers:` entry, declare one in the guide's `server` section, pass the `server` option, or supply `base` to the SDK |
 | `@voxgig/apidef: guide:` error naming a security scheme or a server | a scheme or server the guide declares that the model cannot hold, such as an unknown template token | the entry the message names, as [the guide reference](../reference/guide.md#security-schemes-and-servers-the-definition-omits) describes |

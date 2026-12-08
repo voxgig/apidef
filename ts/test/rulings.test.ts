@@ -788,6 +788,31 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
       'GET /yards/{yardId}/crates/{crateId}': 'parcel load',
     },
   },
+  {
+    def: 'created-answer-def.json',
+    expect: {
+      'POST /badges': 'badge create',
+      'POST /transcripts': 'transcript create',
+    },
+  },
+  {
+    def: 'record-envelope-def.json',
+    expect: {
+      'GET /monitors/{monitorId}': 'monitor load',
+      'POST /observe/samples/search': 'observe list',
+    },
+  },
+  {
+    def: 'record-copies-def.json',
+    expect: {
+      'GET /gauges': 'gauge list',
+      'GET /gauges/{gaugeId}': 'gauge load',
+      'GET /jobs/{jobId}': 'job load',
+      'PATCH /gauges/{gaugeId}': 'gauge patch',
+      'POST /gauges': 'gauge create',
+      'POST /jobs': 'job create',
+    },
+  },
 ]
 
 
@@ -813,6 +838,41 @@ describe('rulings', () => {
       .entity.widget.path['/widgets/list'].op
     assert.strictEqual(ops.list.transform.res, '`body.items`')
     assert.strictEqual(ops.post.transform.res, '`body.data`')
+  })
+
+  // A create answering 201 and no 200 is typed from its answer as from a 200.
+  test('created-answer-def.json fields', async () => {
+    const entity = (await build('created-answer-def.json', 'heuristic01', true))
+      .apimodel.main.kit.entity
+    assert.deepStrictEqual(Object.keys(entity.transcript.fields).sort(),
+      ['createdAt', 'fileName', 'interviewId', 'locale', 'transcriptId'])
+    assert.strictEqual(entity.transcript.fields.transcriptId.r, true)
+    assert.deepStrictEqual(Object.keys(entity.badge.fields).sort(), ['id', 'label'])
+  })
+
+  // Fields come from the record the response transform reads, not the keys
+  // beside it, and a list's request body is its filter.
+  test('record-envelope-def.json fields', async () => {
+    const entity = (await build('record-envelope-def.json', 'heuristic01', true))
+      .apimodel.main.kit.entity
+    assert.deepStrictEqual(Object.keys(entity.monitor.fields).sort(), ['id', 'name', 'threshold'])
+    assert.strictEqual(entity.monitor.fields.id.r, true)
+    assert.deepStrictEqual(Object.keys(entity.observe.fields).sort(), ['at', 'value'])
+  })
+
+  // A field is required only where every copy of the record requires it, and
+  // a 202 answer, which describes the request, is no copy.
+  test('record-copies-def.json requiredness', async () => {
+    const entity = (await build('record-copies-def.json', 'heuristic01', true))
+      .apimodel.main.kit.entity
+    const fields = entity.gauge.fields
+    assert.deepStrictEqual(Object.keys(fields).sort(), ['firingGroups', 'id', 'name', 'unit'])
+    assert.deepStrictEqual(Object.keys(fields).filter((n) => fields[n].r).sort(), ['id', 'name'])
+    assert.deepStrictEqual(fields.firingGroups.op.list, { req: true, type: '`$INTEGER`' })
+
+    const job = entity.job.fields
+    assert.deepStrictEqual(Object.keys(job).sort(), ['duplicate', 'id', 'jobId', 'kind', 'status'])
+    assert.deepStrictEqual(Object.keys(job).filter((n) => job[n].r).sort(), ['id', 'kind', 'status'])
   })
 
   for (const ruling of RULINGS) {

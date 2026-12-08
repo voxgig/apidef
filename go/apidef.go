@@ -134,6 +134,14 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 	if err != nil {
 		return fail(err)
 	}
+	if cut := CutOffProblem(defsrc); cut != "" {
+		return fail(fmt.Errorf("@voxgig/apidef: definition %s: the file looks cut off (%s)",
+			cut, RelativizePath(defpath)))
+	}
+	if problem := PathsProblem(def); problem != "" {
+		return fail(fmt.Errorf("@voxgig/apidef: definition has no paths: %s (%s)",
+			problem, RelativizePath(defpath)))
+	}
 
 	// Write debug file if debug mode
 	if a.opts.Debug != nil {

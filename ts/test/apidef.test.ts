@@ -475,8 +475,9 @@ describe('apidef', () => {
     assert.strictEqual(entities.greenhouse.op.create.points[0].t.req, '`reqdata`')
     assert.deepStrictEqual(entities.kennel.op.create.points[0].t.req, { kennel: '`reqdata`' })
 
-    // Such a body gives the fields of the record it wraps, not the wrapper.
-    assert.deepStrictEqual(Object.keys(entities.kennel.fields).sort(), ['breed', 'name'])
+    // Such a body gives the fields of the record it wraps, not the wrapper,
+    // and the create's answer, its 201, gives the record's own.
+    assert.deepStrictEqual(Object.keys(entities.kennel.fields).sort(), ['breed', 'id', 'name'])
   })
 
 
@@ -2366,6 +2367,98 @@ def: '${outprefix}def.yaml'
         .filter((note: any) => /double braces/.test(note)),
       ['server URL `http://{{base_url}}` writes its variables in Postman\'s double' +
         ' braces: taken as `http://{base_url}`'])
+  })
+
+
+  // Each source builds, or fails before any step with a message that starts
+  // with its head and names the file. go/apidef_test.go mirrors the cases.
+  async function definitionSources(cases: [string, string, string | null][]) {
+    const Os = require('node:os')
+    const Path = require('node:path')
+
+    for (const [name, src, head] of cases) {
+      const def = name + '-def.json'
+      const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-paths-'))
+      const folder = Path.join(dir, 'model')
+      Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true })
+      Fs.mkdirSync(Path.join(dir, 'def'))
+      Fs.writeFileSync(Path.join(dir, 'def', def), src)
+      Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'),
+        '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n')
+
+      const build = await ApiDef.makeBuild({ folder })
+      const bres = await build(
+        { name: 'shop', def },
+        {
+          spec: {
+            base: folder,
+            buildargs: {
+              apidef: {
+                ctrl: { step: {
+                  parse: true, guide: true, transformers: true,
+                  builders: false, generate: false,
+                } }
+              }
+            }
+          }
+        },
+        {}
+      )
+      Fs.rmSync(dir, { recursive: true, force: true })
+
+      if (null == head) {
+        assert.ok(bres.ok, name + ': ' + bres.err?.message)
+        continue
+      }
+      assert.strictEqual(bres.ok, false, name)
+      assert.deepStrictEqual(bres.steps, [], name)
+      const message = String(bres.err?.message)
+      assert.ok(message.startsWith(head), message)
+      assert.ok(message.endsWith(def + ')'), message)
+    }
+  }
+
+  const SHOP = '{"openapi":"3.0.3","info":{"title":"Shop","version":"1.0.0"},' +
+    '"servers":[{"url":"https://example.com"}]'
+
+  test('definition-without-paths', async () => {
+    const none = '@voxgig/apidef: definition has no paths: '
+    await definitionSources([
+      ['missing', SHOP + '}', none + '"paths" is missing ('],
+      ['null', SHOP + ',"paths":null}', none + '"paths" is null, not an object ('],
+      ['array', SHOP + ',"paths":[]}', none + '"paths" is an array, not an object ('],
+      ['text', SHOP + ',"paths":"none"}', none + '"paths" is a string, not an object ('],
+      ['empty', SHOP + ',"paths":{}}', null],
+    ])
+  })
+
+  // A source cut off anywhere fails, and a complete one builds however
+  // leniently it is written.
+  test('definition-cut-off', async () => {
+    const cut = '@voxgig/apidef: definition ends with a bracket still open: ' +
+      'the file looks cut off ('
+    const open = '@voxgig/apidef: definition ends inside a string: ' +
+      'the file looks cut off ('
+    const path = '"paths":{"/shops/{id}":{"get":{"responses":' +
+      '{"200":{"description":"a [shop] {"}}}}}'
+    const get = SHOP + ',"paths":{"/shops/{id}":{"get":{'
+    await definitionSources([
+      ['after-paths', SHOP + ',"paths":', cut],
+      ['paths-brace', SHOP + ',"paths":{', cut],
+      ['mid-path', get + '"responses":', cut],
+      ['in-string', get + '"summary":"a sho', open],
+      ['after-backslash', get + '"summary":"a\\', open],
+      // The parser refuses a key cut off inside its string before the check.
+      ['in-key', SHOP + ',"paths":{"/shops/{i', '@voxgig/apidef: '],
+      ['brackets-in-strings', SHOP + ',' + path + '}', null],
+      ['escaped-quotes', SHOP.replace('"Shop"', '"say \\"hi\\" {"') + ',' + path + ',}', null],
+      ['comments', SHOP + ', /* a { [ comment */ // and another {\n' + path + '}', null],
+      ['trailing-commas', SHOP.replace('"}]', '"},]') + ',' + path + ',}', null],
+      ['flow-yaml', '{openapi: 3.0.3, info: {title: It\'s a shop, version: 1.0.0}, ' +
+        'servers: [{url: \'https://example.com\'}], paths: {\'/shops/{id}\': ' +
+        '{get: {responses: {\'200\': {description: \'a [shop] {\'}}}}}}', null],
+      ['empty-paths', SHOP + ', paths: {}}', null],
+    ])
   })
 
 

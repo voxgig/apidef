@@ -1,0 +1,56 @@
+name	source	expected
+complete	"{\"openapi\":\"3.0.3\",\"paths\":{}}"	
+brackets in strings	"{\"title\":\"a { [ b\",\"paths\":{\"/a/{id}\":{}},}"	
+escaped quotes	"{\"title\":\"say \\\"hi\\\" {[\",\"paths\":{},}"	
+escaped backslash	"{\"title\":\"C:\\\\\",\"paths\":{},}"	
+line comment	"{\"title\":\"T\", // a { comment\n\"paths\":{}}"	
+block comment	"{\"title\":\"T\", /* a { [ comment */ \"paths\":{}}"	
+hash comment	"{\"title\":\"T\", # a { comment\n\"paths\":{}}"	
+hash comment after a comma	"{\"title\":\"T\",# a { comment\n\"paths\":{}}"	
+comment after the document	"{\"openapi\":\"3.0.3\",\"paths\":{}} // end {"	
+trailing commas	"{\"tags\":[\"a\",\"b\",],\"paths\":{},}"	
+single-quoted strings	"{'title':'it''s {','path':'C:\\','paths':{}}"	
+flow YAML	"{openapi: 3.0.3, info: {title: It's here, version: '1'}, paths: {}}"	
+plain value holding a colon and a brace	"{title: a:{b, paths: {}}"	
+plain value holding a quote	"{title: x\"y{, paths: {}}"	
+plain value holding slashes	"{title: a // b {, paths: {}}"	
+plain value holding a hash	"{title: a#{b, paths: {}}"	
+comment after a plain value	"{title: a # c {\n, paths: {}}"	
+number then slashes	"{\"x\": 1 // c {\n,\"paths\":{}}"	
+sequence holding a plain brace	"{\"x\": [a {b], \"paths\": {}}"	
+tagged sequence	"{\"x\": !!seq [a], \"paths\": {}}"	
+mapping in a plain value	"{\"x\": b: [c], \"paths\": {}}"	
+quote after a closed string	"{\"a\": \"x\"\n\"b #c\": 1, \"paths\": {}}"	
+quote after a closed string on its line	"{\"a\": \"x\" \"b #c\": 1, \"paths\": {}}"	
+quote after a closed mapping	"{\"a\": {}\n\"b #c\": 1, \"paths\": {}}"	
+mapping after a closed mapping	"{\"a\": [{\"b\": 1}\n{\"c {\": 2}], \"paths\": {}}"	
+quote after a number ending its line	"{\"a\": 1\n\"/b/{id} #c\": 1, \"paths\": {}}"	
+quote after a number and a comment ending its line	"{\"a\": 0x1F # n\n\"/b/{id}\": 1, \"paths\": {}}"	
+block comment opening a line	"{\"tags\": [1,\n/* x ], \"paths\": {}}"	
+line comment opening a line	"{\"tags\": [1,\n// x ], \"paths\": {}}"	
+multi-line string	"{\"title\": \"multi\nline {\", \"paths\": {},}"	
+empty paths	"{openapi: 3.0.3, paths: {}}"	
+YAML block document	"openapi: 3.0.3\npaths: {\n"	
+scalar document	"\"text {\""	
+empty source	""	
+cut after paths	"{\"openapi\":\"3.0.3\",\"paths\":"	ends with a bracket still open
+cut after paths and a space	"{\"openapi\":\"3.0.3\",\"paths\": "	ends with a bracket still open
+cut at the paths brace	"{\"openapi\":\"3.0.3\",\"paths\":{"	ends with a bracket still open
+cut mid-path	"{\"openapi\":\"3.0.3\",\"paths\":{\"/a/{id}\":{\"get\":{\"responses\":"	ends with a bracket still open
+cut after an inner close	"{\"openapi\":\"3.0.3\",\"paths\":{\"/a\":{}}"	ends with a bracket still open
+cut after a comment	"{\"openapi\":\"3.0.3\", // c }\n\"paths\":{"	ends with a bracket still open
+cut in a plain value	"{openapi: 3.0.3, info: {title: Some ti"	ends with a bracket still open
+cut after a colon	"{openapi: 3.0.3, info: {title:"	ends with a bracket still open
+cut in a block comment	"{\"openapi\":\"3.0.3\", /* note {"	ends with a bracket still open
+cut after a byte order mark	"\ufeff{\"openapi\":\"3.0.3\",\"paths\":{"	ends with a bracket still open
+cut after a leading block comment	"/* c */ {\"openapi\":\"3.0.3\",\"paths\":{"	ends with a bracket still open
+cut in a top-level array	"[{\"a\": 1}, {\"b\": [2"	ends with a bracket still open
+only a brace	"{"	ends with a bracket still open
+cut after a mapping that follows a closed one	"[{\"b\": 1}\n{\"c\": 2}"	ends with a bracket still open
+cut inside a string	"{\"openapi\":\"3.0.3\",\"paths\":{\"/a/{i"	ends inside a string
+cut right after a backslash	"{\"openapi\":\"3.0.3\",\"paths\":{\"/a\\"	ends inside a string
+cut after an escaped quote	"{\"title\":\"say \\\""	ends inside a string
+cut inside a single-quoted string	"{'openapi':'3.0.3','paths':{'/a"	ends inside a string
+cut after a doubled single quote	"{'title':'it''"	ends inside a string
+cut inside a string after a closed one	"{\"a\": \"x\"\n\"b"	ends inside a string
+cut inside a string after a number ending its line	"{\"a\": 1\n\"/b/{i"	ends inside a string

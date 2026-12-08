@@ -334,6 +334,35 @@ describe('cli', () => {
   })
 
 
+  // A definition with no paths, or one cut off part way, fails the run, and
+  // the model the first run wrote stays in place.
+  test('run-no-paths', async () => {
+    const root = makeProject()
+    const planet = Path.join(root, 'model', 'entity', SOLAR_PREFIX + 'planet.aontu')
+    const first = captureIO()
+    assert.equal(await runCli([
+      'solar', '-f', root, '-d', Path.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+    ], first.io), 0, first.out.concat(first.err).join('\n'))
+    const before = Fs.readFileSync(planet, 'utf8')
+    const head = '{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":'
+
+    for (const [src, message] of [
+      [head + 'null}', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition has no paths: "paths" is null, not an object \(.*cut\.json\)$/],
+      [head + '{', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition ends with a bracket still open: the file looks cut off \(.*cut\.json\)$/],
+    ] as [string, RegExp][]) {
+      const cut = Path.join(root, 'def', 'cut.json')
+      Fs.writeFileSync(cut, src)
+      const { io, out, err } = captureIO()
+      const code = await runCli(['solar', '-f', root, '-d', cut, '-p', SOLAR_PREFIX], io)
+
+      assert.equal(code, 1, out.concat(err).join('\n'))
+      assert.deepEqual(out, [])
+      assert.match(err.join('\n'), message)
+      assert.strictEqual(Fs.readFileSync(planet, 'utf8'), before)
+    }
+  })
+
+
   // A project created before the rename still carries <prefix>guide.aon;
   // the CLI accepts it and the run leaves the migrated .aontu in its place.
   test('run-legacy-guide', async () => {

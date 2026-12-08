@@ -314,10 +314,10 @@ describe('field-spec-facts', () => {
                 ttl: { type: ['integer', 'null'], default: 3600 },
               },
             }),
-            // Accepted, and reporting what it applied: the answer requires the
+            // Created, and reporting what it applied: the answer requires the
             // ttl the request may leave out, and leaves out the name it requires.
             responses: {
-              202: json({
+              201: json({
                 allOf: [
                   { type: 'object', properties: { name: { type: 'string' } } },
                   {
@@ -338,14 +338,16 @@ describe('field-spec-facts', () => {
 
     const fields = fieldsByName(await runFieldTransform(entity, def))
 
+    // The answer is a copy of the record that leaves name optional and lacks
+    // size, so the record requires neither; the create still requires both.
     assert.strictEqual(fields.ttl.r, false)
     assert.strictEqual(fields.ttl.op.create, undefined,
       'the answer made the create require what the request leaves optional')
-    assert.strictEqual(fields.name.r, true)
-    assert.strictEqual(fields.name.op.create, undefined,
+    assert.strictEqual(fields.name.r, false)
+    assert.strictEqual(fields.name.op.create?.req, true,
       'the answer made the create leave out what the request requires')
-    assert.deepStrictEqual(fields.size.op, {})
-    assert.strictEqual(fields.size.r, true)
+    assert.strictEqual(fields.size.r, false)
+    assert.strictEqual(fields.size.op.create?.req, true)
   })
 
 

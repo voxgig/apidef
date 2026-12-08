@@ -1,0 +1,9 @@
+name	def	expected
+an object	{"paths":{}}	
+an object with paths	{"paths":{"/a":{}}}	
+missing	{"openapi":"3.0.3"}	"paths" is missing
+null	{"paths":null}	"paths" is null, not an object
+an array	{"paths":[]}	"paths" is an array, not an object
+a string	{"paths":"none"}	"paths" is a string, not an object
+a number	{"paths":0}	"paths" is a number, not an object
+a boolean	{"paths":false}	"paths" is a boolean, not an object

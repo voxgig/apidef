@@ -70,7 +70,7 @@ The comment names the reason:
 |-------|------|---------|
 | `method` | `string` | HTTP method (`GET`, `POST`, …) |
 | `why_op` | `string[]` | trace of the CRUD classification |
-| `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record (see [Response envelopes](#response-envelopes)) |
+| `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record; the entity's fields come from the record it reads, whether the base guide or the entry guide sets it (see [Response envelopes](#response-envelopes)) |
 | `transform.req` | `object` or `string` | request envelope wrap when the body wraps the entity; a string names the field a JSON array body is sent from. The base guide never writes it, so it is yours to set (see the model's `t.req`) |
 | `transform.page` | `object` | where a list's page keeps its `total`, `cursor`, `more` flag and `next` link, each a body path beside the records `transform.res` reads (see [Response envelopes](#response-envelopes)) |
 | `body.media` | `string` | the media type the request body is sent as; the base guide never writes it, so it is yours to set (see the model's `rb`) |
@@ -321,8 +321,9 @@ before any entity is named:
 - An operation reads its result from its `200` response, from its `201`
   when it has no `200`, or from its `202` when it has neither, such as the
   job each of Mux's robots queues; `transform.res` unwraps that same
-  response. It unwraps a component only there. An operation that only a
-  `202` answers takes the entity's fields from that answer too, as a
+  response. It unwraps a component only there. The entity's fields come
+  from that answer too, from the record `transform.res` reads in it, so a
+  create that answers only `201` gives the fields the server adds, as a
   `200` would give them.
 - A component is an envelope only when every operation that answers with it
   in a `200` or `201` response unwraps it. A `202` does not count: it says

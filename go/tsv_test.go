@@ -704,6 +704,44 @@ func TestTsvParseErrors(t *testing.T) {
 	})
 }
 
+// Mirrors tsv-paths-problem in ts/test/tsv.test.ts.
+func TestTsvPathsProblem(t *testing.T) {
+	rows := loadTsv(t, "paths-problem")
+	if len(rows) == 0 {
+		t.Fatal("no paths-problem rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			if err := json.Unmarshal([]byte(row["def"]), &def); err != nil {
+				t.Fatalf("bad def %q: %v", row["def"], err)
+			}
+			if got := PathsProblem(def); got != row["expected"] {
+				t.Errorf("PathsProblem(%s) = %q, want %q", row["def"], got, row["expected"])
+			}
+		})
+	}
+}
+
+// Mirrors tsv-cut-off in ts/test/tsv.test.ts.
+func TestTsvCutOff(t *testing.T) {
+	rows := loadTsv(t, "cut-off")
+	if len(rows) == 0 {
+		t.Fatal("no cut-off rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var src string
+			if err := json.Unmarshal([]byte(row["source"]), &src); err != nil {
+				t.Fatalf("bad source %q: %v", row["source"], err)
+			}
+			if got := CutOffProblem(src); got != row["expected"] {
+				t.Errorf("CutOffProblem(%s) = %q, want %q", row["source"], got, row["expected"])
+			}
+		})
+	}
+}
+
 func TestTsvFormatJsonSrc(t *testing.T) {
 	rows := loadTsv(t, "format-json-src")
 	for _, row := range rows {
@@ -1343,6 +1381,35 @@ func TestInferFieldsFromExamples(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-transform-place in ts/test/tsv.test.ts.
+func TestTsvTransformPlace(t *testing.T) {
+	rows := loadTsv(t, "transform-place")
+	if len(rows) == 0 {
+		t.Fatal("no transform-place rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var schema, res, want any
+			for _, col := range []struct {
+				name string
+				into *any
+			}{{"schema", &schema}, {"res", &res}, {"record", &want}} {
+				if err := json.Unmarshal([]byte(row[col.name]), col.into); err != nil {
+					t.Fatalf("bad %s %q: %v", col.name, row[col.name], err)
+				}
+			}
+			record, envelope := transformPlace(schema, res)
+			if !jsonEqual(record, want) {
+				got, _ := json.Marshal(record)
+				t.Errorf("record = %s, want %s", got, row["record"])
+			}
+			if envelope != row["envelope"] {
+				t.Errorf("envelope = %q, want %q", envelope, row["envelope"])
+			}
+		})
+	}
+}
+
 // The field FieldTransform builds from one property, beside a plain property
 // so that the record is not read as an envelope around it.
 // TestFieldRequired mirrors tsv-field-required: only the parent's `required`
@@ -1538,7 +1605,8 @@ func TestFieldMerge(t *testing.T) {
 }
 
 // Mirrors tsv-single-identity in ts/test/tsv.test.ts: each route's last
-// parameter is the entity's renamed `id`.
+// parameter is the entity's renamed `id`, and its fourth word is the body path
+// its response transform reads.
 func TestSingleIdentity(t *testing.T) {
 	rows := loadTsv(t, "single-identity")
 	if len(rows) == 0 {
@@ -1593,6 +1661,9 @@ func TestSingleIdentity(t *testing.T) {
 					"o": path, "m": method, "k": "http", "s": segs,
 					"g": map[string]any{"params": params},
 					"r": map[string]any{"param": rename},
+				}
+				if 3 < len(spec) {
+					point["t"] = map[string]any{"res": "`" + spec[3] + "`"}
 				}
 				mop, _ := ops[opname].(map[string]any)
 				if mop == nil {

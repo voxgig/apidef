@@ -1,0 +1,11 @@
+name	schema	res	record	envelope
+the whole body	{"type":"object","properties":{"id":{"type":"string"}}}	"`body`"	{"type":"object","properties":{"id":{"type":"string"}}}	
+no transform	{"type":"object","properties":{"id":{"type":"string"}}}	null	{"type":"object","properties":{"id":{"type":"string"}}}	
+a record beside other keys	{"type":"object","properties":{"alert":{"type":"object","properties":{"id":{"type":"string"}}},"activations":{"type":"array","items":{"type":"object"}}}}	"`body.alert`"	{"type":"object","properties":{"id":{"type":"string"}}}	alert
+a list of records beside other keys	{"type":"object","properties":{"logs":{"type":"array","items":{"type":"object","properties":{"at":{"type":"string"}}}},"since":{"type":"string"}}}	"`body.logs`"	{"type":"object","properties":{"at":{"type":"string"}}}	logs
+a path two keys deep	{"type":"object","properties":{"data":{"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}},"total":{"type":"integer"}}}}}	"`body.data.items`"	{"type":"object","properties":{"id":{"type":"string"}}}	data.items
+a key in a composed body	{"allOf":[{"type":"object","properties":{"data":{"type":"object","properties":{"id":{"type":"string"}}}}},{"type":"object","properties":{"meta":{"type":"object"}}}]}	"`body.data`"	{"type":"object","properties":{"id":{"type":"string"}}}	data
+a key the body lacks	{"type":"object","properties":{"id":{"type":"string"}}}	"`body.data`"	null	data
+a whole-body list	{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"}}}}	"`body`"	{"type":"object","properties":{"id":{"type":"string"}}}	
+records wrapped under a key in each item	{"type":"array","items":{"type":"object","properties":{"node":{"type":"object","properties":{"id":{"type":"string"}}},"cursor":{"type":"string"}}}}	["`$EACH`","body",{"`$MERGE`":"`.node`"}]	{"type":"object","properties":{"id":{"type":"string"}}}	
+a transform that is not a body reference	{"type":"object","properties":{"data":{"type":"object","properties":{"id":{"type":"string"}}}}}	{"`$COPY`":"x"}	{"type":"object","properties":{"data":{"type":"object","properties":{"id":{"type":"string"}}}}}	

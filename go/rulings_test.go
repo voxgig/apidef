@@ -756,6 +756,31 @@ func TestRulings(t *testing.T) {
 				"GET /yards/{yardId}/crates/{crateId}":       "parcel load",
 			},
 		},
+		{
+			def: "created-answer-def.json",
+			expect: map[string]string{
+				"POST /badges":      "badge create",
+				"POST /transcripts": "transcript create",
+			},
+		},
+		{
+			def: "record-envelope-def.json",
+			expect: map[string]string{
+				"GET /monitors/{monitorId}":    "monitor load",
+				"POST /observe/samples/search": "observe list",
+			},
+		},
+		{
+			def: "record-copies-def.json",
+			expect: map[string]string{
+				"GET /gauges":             "gauge list",
+				"GET /gauges/{gaugeId}":   "gauge load",
+				"GET /jobs/{jobId}":       "job load",
+				"PATCH /gauges/{gaugeId}": "gauge patch",
+				"POST /gauges":            "gauge create",
+				"POST /jobs":              "job create",
+			},
+		},
 	}
 
 	for _, ruling := range rulings {
@@ -827,4 +852,94 @@ func TestRulingCollisionTransforms(t *testing.T) {
 			t.Errorf("%s transform res = %q, want %q", opname, got, want)
 		}
 	}
+}
+
+// The entities of a fixture's transformed model.
+func rulingEntities(t *testing.T, def string) map[string]any {
+	t.Helper()
+	folder := stageGuideEntry(t, t.TempDir(), "")
+	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
+		"model": map[string]any{"name": "rulings", "def": def},
+		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
+		"ctrl": map[string]any{"step": map[string]any{
+			"parse": true, "guide": true, "transformers": true,
+			"builders": false, "generate": false,
+		}},
+	})
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v", err)
+	}
+	return res.ApiModel["main"].(map[string]any)["kit"].(map[string]any)["entity"].(map[string]any)
+}
+
+func rulingFields(entities map[string]any, name string) map[string]any {
+	ent, _ := entities[name].(map[string]any)
+	fields, _ := ent["fields"].(map[string]any)
+	return fields
+}
+
+// Mirrors the TS `created-answer-def.json fields` case.
+func TestRulingCreatedAnswerFields(t *testing.T) {
+	entities := rulingEntities(t, "created-answer-def.json")
+	transcript := rulingFields(entities, "transcript")
+	want := []string{"createdAt", "fileName", "interviewId", "locale", "transcriptId"}
+	if got := sortedKeys(transcript); !reflect.DeepEqual(got, want) {
+		t.Errorf("transcript fields = %v, want %v", got, want)
+	}
+	if id, _ := transcript["transcriptId"].(map[string]any); id["r"] != true {
+		t.Errorf("transcriptId r = %v, want true", id["r"])
+	}
+	if got, want := sortedKeys(rulingFields(entities, "badge")), []string{"id", "label"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("badge fields = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `record-envelope-def.json fields` case.
+func TestRulingRecordEnvelopeFields(t *testing.T) {
+	entities := rulingEntities(t, "record-envelope-def.json")
+	monitor := rulingFields(entities, "monitor")
+	if got, want := sortedKeys(monitor), []string{"id", "name", "threshold"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("monitor fields = %v, want %v", got, want)
+	}
+	if id, _ := monitor["id"].(map[string]any); id["r"] != true {
+		t.Errorf("monitor id r = %v, want true", id["r"])
+	}
+	if got, want := sortedKeys(rulingFields(entities, "observe")), []string{"at", "value"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("observe fields = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `record-copies-def.json requiredness` case.
+func TestRulingRecordCopiesRequired(t *testing.T) {
+	entities := rulingEntities(t, "record-copies-def.json")
+	fields := rulingFields(entities, "gauge")
+	if got, want := sortedKeys(fields), []string{"firingGroups", "id", "name", "unit"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gauge fields = %v, want %v", got, want)
+	}
+	if got, want := requiredFields(fields), []string{"id", "name"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gauge required = %v, want %v", got, want)
+	}
+	firing, _ := fields["firingGroups"].(map[string]any)
+	op, _ := firing["op"].(map[string]any)
+	if got, want := op["list"], map[string]any{"req": true, "type": "`$INTEGER`"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("firingGroups op.list = %v, want %v", got, want)
+	}
+
+	job := rulingFields(entities, "job")
+	if got, want := sortedKeys(job), []string{"duplicate", "id", "jobId", "kind", "status"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("job fields = %v, want %v", got, want)
+	}
+	if got, want := requiredFields(job), []string{"id", "kind", "status"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("job required = %v, want %v", got, want)
+	}
+}
+
+func requiredFields(fields map[string]any) []string {
+	required := []string{}
+	for _, name := range sortedKeys(fields) {
+		if field, _ := fields[name].(map[string]any); field["r"] == true {
+			required = append(required, name)
+		}
+	}
+	return required
 }

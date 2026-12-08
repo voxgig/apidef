@@ -1987,6 +1987,166 @@ function authExchangeOp(
 }
 
 
+// What is wrong with a definition's `paths`, or null when it is an object.
+function pathsProblem(def: any): string | null {
+  const paths = def?.paths
+  if (undefined === paths) {
+    return '"paths" is missing'
+  }
+  if (null !== paths && 'object' === typeof paths && !Array.isArray(paths)) {
+    return null
+  }
+  const what = null === paths ? 'null' : Array.isArray(paths) ? 'an array' :
+    'a ' + typeof paths
+  return '"paths" is ' + what + ', not an object'
+}
+
+
+const SOURCE_SPACE = ' \t\r\n'
+
+const SOURCE_NUMBER =
+  /^[-+]?(?:0(?:[xX][0-9a-fA-F_]+|[oO][0-7_]+|[bB][01_]+)|\.?[0-9](?:[0-9_]*[0-9])?(?:\.(?:[0-9](?:[0-9_]*[0-9])?)?)?(?:[eE][-+]?[0-9](?:[0-9_]*[0-9])?)?)$/
+
+
+// Why a source that opens with a bracket looks cut off, or null. What strict
+// JSON accepts is complete; otherwise the scan reads as the lenient parser
+// does: inside an unquoted value a quote, an opening bracket and `//` are
+// text, and `#` needs a space; such a value runs on past its line unless it
+// is a number; and a line that starts with `/` starts one.
+function cutOffProblem(src: string): string | null {
+  const text = 0xFEFF === src.charCodeAt(0) ? src.slice(1) : src
+  let i = skipSourceSpace(text, 0)
+  if ('{' !== text[i] && '[' !== text[i]) {
+    return null
+  }
+  try {
+    JSON.parse(text)
+    return null
+  }
+  catch (_err: any) {
+    // Not strict JSON, so scanned.
+  }
+
+  let depth = 0
+  let mode: 'start' | 'plain' | 'after' = 'start'
+  let spaced = true
+  let linestart = false
+  let from = 0
+  let to = 0
+  while (i < text.length) {
+    const c = text[i]
+    const next = text[i + 1]
+    if (SOURCE_SPACE.includes(c)) {
+      spaced = true
+      if ('\n' === c || '\r' === c) {
+        linestart = true
+        if ('plain' === mode && SOURCE_NUMBER.test(text.slice(from, to))) {
+          mode = 'after'
+        }
+      }
+      i++
+    }
+    else if ('#' === c && ('plain' !== mode || spaced)) {
+      i = sourceLineEnd(text, i)
+    }
+    else if ('/' === c && 'plain' !== mode && !linestart && ('/' === next || '*' === next)) {
+      i = '/' === next ? sourceLineEnd(text, i) : sourceCommentEnd(text, i)
+      spaced = true
+    }
+    else {
+      spaced = false
+      linestart = false
+      if (('"' === c || '\'' === c) && 'plain' !== mode) {
+        i = sourceQuoteEnd(text, i)
+        if (i < 0) {
+          return 'ends inside a string'
+        }
+        mode = 'after'
+      }
+      else if (('{' === c || '[' === c) && 'plain' !== mode) {
+        depth++
+      }
+      else if ('}' === c || ']' === c) {
+        depth = Math.max(0, depth - 1)
+        mode = 'after'
+      }
+      else if (',' === c ||
+        (':' === c && ('plain' !== mode || null == next || SOURCE_SPACE.includes(next)))) {
+        mode = 'start'
+      }
+      else {
+        if ('plain' !== mode) {
+          from = i
+        }
+        mode = 'plain'
+        to = i + 1
+      }
+      i++
+    }
+  }
+  return 0 < depth ? 'ends with a bracket still open' : null
+}
+
+
+function skipSourceSpace(text: string, i: number): number {
+  while (i < text.length) {
+    const c = text[i]
+    if (SOURCE_SPACE.includes(c)) {
+      i++
+    }
+    else if ('#' === c || ('/' === c && '/' === text[i + 1])) {
+      i = sourceLineEnd(text, i)
+    }
+    else if ('/' === c && '*' === text[i + 1]) {
+      i = sourceCommentEnd(text, i)
+    }
+    else {
+      break
+    }
+  }
+  return i
+}
+
+
+function sourceLineEnd(text: string, i: number): number {
+  while (i < text.length && '\n' !== text[i] && '\r' !== text[i]) {
+    i++
+  }
+  return i
+}
+
+
+function sourceCommentEnd(text: string, i: number): number {
+  const end = text.indexOf('*/', i + 2)
+  return end < 0 ? text.length : end + 2
+}
+
+
+// The closing quote's index, or -1. A single-quoted string doubles its quote
+// and takes a backslash as text, as YAML does.
+function sourceQuoteEnd(text: string, i: number): number {
+  const quote = text[i]
+  let j = i + 1
+  while (j < text.length) {
+    if ('"' === quote && '\\' === text[j]) {
+      j += 2
+    }
+    else if (quote === text[j]) {
+      if ('\'' === quote && '\'' === text[j + 1]) {
+        j += 2
+      }
+      else {
+        return j
+      }
+    }
+    else {
+      j++
+    }
+  }
+  return -1
+}
+
+
 // Does the spec require a credential by default? Only a non-empty top-level
 // `security` makes a per-operation `security: []` meaningful.
 function specSecuredByDefault(def: any): boolean {
@@ -3095,6 +3255,8 @@ function routeParams(pathItem: any, op: any): any[] {
 
 export {
   paramKey,
+  pathsProblem,
+  cutOffProblem,
   routeParams,
   bodyRequestTransform,
   nom,

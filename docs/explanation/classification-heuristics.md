@@ -190,11 +190,12 @@ paging, like `{ items: [Observation], page, pageSize, total }`; for a
 single-item operation, a lone property like `{ data: Item }`. The guide
 unwraps the envelope and applies the rule below to the record's schema,
 with that schema's count and that schema's name. It starts from the test
-the field transform uses to unwrap a response, so an entity named after a
-record takes its fields from that record too.
+that writes the response transform, and the entity's fields are read
+through that transform, so an entity named after a record takes its fields
+from that record too.
 
-The naming test is narrower than the field transform's, which accepts any
-schema whose only structured property is one list or one nested object. An
+The naming test is narrower than the transform's, which accepts any schema
+whose only structured property is one list or one nested object. An
 envelope declares no `id`, and a single-item envelope holds nothing beside
 the item. A page holds nothing beside its records but paging: a count or
 total, a page number or size, a limit or offset, a cursor, a next or

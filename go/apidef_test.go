@@ -528,7 +528,7 @@ func TestGuideEnvelope(t *testing.T) {
 
 // Mirrors the TS `guide-envelope` case's request transforms and kennel fields:
 // a body that sends the record under one key gives the record's fields, not the
-// wrapper.
+// wrapper, and the create's answer, its 201, gives the record's own.
 func TestEnvelopeWrappedRequestFields(t *testing.T) {
 	folder := stageGuideEntry(t, t.TempDir(), "envelope-")
 	res, err := NewApiDef(ApiDefOptions{Folder: folder, OutPrefix: "envelope-", Strategy: "heuristic01"}).
@@ -568,7 +568,7 @@ func TestEnvelopeWrappedRequestFields(t *testing.T) {
 
 	kennel, _ := entities["kennel"].(map[string]any)
 	fields, _ := kennel["fields"].(map[string]any)
-	if got, want := sortedKeys(fields), []string{"breed", "name"}; !reflect.DeepEqual(got, want) {
+	if got, want := sortedKeys(fields), []string{"breed", "id", "name"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("kennel fields = %v, want %v", got, want)
 	}
 }
@@ -3176,7 +3176,7 @@ func TestFieldRequiredFromRequest(t *testing.T) {
 					},
 				}),
 				"responses": map[string]any{
-					"202": json(map[string]any{"allOf": []any{
+					"201": json(map[string]any{"allOf": []any{
 						map[string]any{"type": "object", "properties": map[string]any{"name": str()}},
 						map[string]any{
 							"type":       "object",
@@ -3212,17 +3212,23 @@ func TestFieldRequiredFromRequest(t *testing.T) {
 	if got := createOf("ttl"); got != nil {
 		t.Errorf("ttl.op.create = %v, want none: the answer made the create require what the request leaves optional", got)
 	}
-	if r := field("name")["r"]; r != true {
-		t.Errorf("name.r = %v, want true", r)
+	// The answer is a copy of the record that leaves name optional and lacks
+	// size, so the record requires neither; the create still requires both.
+	createReq := func(name string) any {
+		op, _ := createOf(name).(map[string]any)
+		return op["req"]
 	}
-	if got := createOf("name"); got != nil {
-		t.Errorf("name.op.create = %v, want none: the answer made the create leave out what the request requires", got)
+	if r := field("name")["r"]; r != false {
+		t.Errorf("name.r = %v, want false", r)
 	}
-	if r := field("size")["r"]; r != true {
-		t.Errorf("size.r = %v, want true", r)
+	if got := createReq("name"); got != true {
+		t.Errorf("name.op.create.req = %v, want true: the answer made the create leave out what the request requires", got)
 	}
-	if got := createOf("size"); got != nil {
-		t.Errorf("size.op.create = %v, want none", got)
+	if r := field("size")["r"]; r != false {
+		t.Errorf("size.r = %v, want false", r)
+	}
+	if got := createReq("size"); got != true {
+		t.Errorf("size.op.create.req = %v, want true", got)
 	}
 }
 
@@ -3421,6 +3427,97 @@ func TestPostmanServerVariable(t *testing.T) {
 	if !reflect.DeepEqual(notes, wantNotes) {
 		t.Errorf("warnings = %q, want %q", notes, wantNotes)
 	}
+}
+
+type definitionSource struct{ name, src, head string }
+
+// Mirrors definitionSources in ts/test/apidef.test.ts: an empty head builds.
+func checkDefinitionSources(t *testing.T, cases []definitionSource) {
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			def := c.name + "-def.json"
+			dir := t.TempDir()
+			t.Chdir(dir)
+			if err := os.MkdirAll(filepath.Join(dir, "def"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "def", def), []byte(c.src), 0644); err != nil {
+				t.Fatal(err)
+			}
+			folder := stageGuideEntry(t, filepath.Join(dir, "model"), "")
+			res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
+				"model": map[string]any{"name": "shop", "def": def},
+				"build": map[string]any{"spec": map[string]any{"base": folder}},
+				"ctrl": map[string]any{"step": map[string]any{
+					"parse": true, "guide": true, "transformers": true,
+					"builders": false, "generate": false,
+				}},
+			})
+			if c.head == "" {
+				if err != nil || res == nil || !res.OK {
+					t.Fatalf("generate failed: err=%v", err)
+				}
+				return
+			}
+			if err == nil || res == nil || res.OK {
+				t.Fatalf("want a failed build: err=%v res=%+v", err, res)
+			}
+			if 0 != len(res.Steps) {
+				t.Errorf("steps: %v", res.Steps)
+			}
+			msg := err.Error()
+			if !strings.HasPrefix(msg, c.head) {
+				t.Errorf("err = %q, want a prefix %q", msg, c.head)
+			}
+			if !strings.HasSuffix(msg, def+")") {
+				t.Errorf("err = %q, want it to name %s", msg, def)
+			}
+		})
+	}
+}
+
+const definitionShop = `{"openapi":"3.0.3","info":{"title":"Shop","version":"1.0.0"},` +
+	`"servers":[{"url":"https://example.com"}]`
+
+// Mirrors the TS `definition-without-paths` case.
+func TestDefinitionWithoutPaths(t *testing.T) {
+	none := "@voxgig/apidef: definition has no paths: "
+	checkDefinitionSources(t, []definitionSource{
+		{"missing", definitionShop + `}`, none + `"paths" is missing (`},
+		{"null", definitionShop + `,"paths":null}`, none + `"paths" is null, not an object (`},
+		{"array", definitionShop + `,"paths":[]}`, none + `"paths" is an array, not an object (`},
+		{"text", definitionShop + `,"paths":"none"}`, none + `"paths" is a string, not an object (`},
+		{"empty", definitionShop + `,"paths":{}}`, ""},
+	})
+}
+
+// Mirrors the TS `definition-cut-off` case.
+func TestDefinitionCutOff(t *testing.T) {
+	cut := "@voxgig/apidef: definition ends with a bracket still open: " +
+		"the file looks cut off ("
+	open := "@voxgig/apidef: definition ends inside a string: " +
+		"the file looks cut off ("
+	path := `"paths":{"/shops/{id}":{"get":{"responses":` +
+		`{"200":{"description":"a [shop] {"}}}}}`
+	get := definitionShop + `,"paths":{"/shops/{id}":{"get":{`
+	checkDefinitionSources(t, []definitionSource{
+		{"after-paths", definitionShop + `,"paths":`, cut},
+		{"paths-brace", definitionShop + `,"paths":{`, cut},
+		{"mid-path", get + `"responses":`, cut},
+		{"in-string", get + `"summary":"a sho`, open},
+		{"after-backslash", get + `"summary":"a\`, open},
+		// The parser refuses a key cut off inside its string before the check.
+		{"in-key", definitionShop + `,"paths":{"/shops/{i`, "@voxgig/apidef: "},
+		{"brackets-in-strings", definitionShop + "," + path + "}", ""},
+		{"escaped-quotes", strings.Replace(definitionShop, `"Shop"`, `"say \"hi\" {"`, 1) +
+			"," + path + ",}", ""},
+		{"comments", definitionShop + ", /* a { [ comment */ // and another {\n" + path + "}", ""},
+		{"trailing-commas", strings.Replace(definitionShop, `"}]`, `"},]`, 1) + "," + path + ",}", ""},
+		{"flow-yaml", "{openapi: 3.0.3, info: {title: It's a shop, version: 1.0.0}, " +
+			"servers: [{url: 'https://example.com'}], paths: {'/shops/{id}': " +
+			"{get: {responses: {'200': {description: 'a [shop] {'}}}}}}", ""},
+		{"empty-paths", definitionShop + ", paths: {}}", ""},
+	})
 }
 
 // Mirrors the TS `guide-item-envelope` case, and writes the base guide that

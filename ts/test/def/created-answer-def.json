@@ -1,0 +1,142 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "created-answer",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/transcripts": {
+   "post": {
+    "operationId": "createTranscript",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TranscriptUpload"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "made",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Transcript"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/badges": {
+   "post": {
+    "operationId": "createBadge",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BadgeRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "issued",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Badge"
+        }
+       }
+      }
+     },
+     "201": {
+      "description": "queued",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BadgeReceipt"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "TranscriptUpload": {
+    "type": "object",
+    "required": [
+     "fileName"
+    ],
+    "properties": {
+     "fileName": {
+      "type": "string"
+     },
+     "locale": {
+      "type": "string"
+     }
+    }
+   },
+   "Transcript": {
+    "type": "object",
+    "required": [
+     "transcriptId",
+     "fileName"
+    ],
+    "properties": {
+     "transcriptId": {
+      "type": "string"
+     },
+     "interviewId": {
+      "type": "string"
+     },
+     "fileName": {
+      "type": "string"
+     },
+     "createdAt": {
+      "type": "string"
+     }
+    }
+   },
+   "BadgeRequest": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": "string"
+     }
+    }
+   },
+   "Badge": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "label": {
+      "type": "string"
+     }
+    }
+   },
+   "BadgeReceipt": {
+    "type": "object",
+    "properties": {
+     "receipt": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

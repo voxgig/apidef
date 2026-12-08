@@ -233,7 +233,7 @@ compiler model retains entity names until the file builder renders them.
 | `n` | `string` | canonical field name, matching its map key |
 | `h` | `string` | human title derived from `n`, such as `created_at` → `Created At` |
 | `t` | `string` or `array` | validator token — `` `$STRING` ``, `` `$NUMBER` ``, `` `$BOOLEAN` ``, `` `$ANY` ``, …, or a `` `$ONE` `` union of tokens, such as a type that may be null |
-| `r` | `boolean` | required (from the schema's `required[]`) |
+| `r` | `boolean` | required: every copy of the record requires it (see [What an answer gives the entity](#what-an-answer-gives-the-entity)) |
 | `a` | `boolean` | included in output |
 | `op` | `{ [opname]: { req, type } }` | per-operation overrides when `req`/`type` differ for a specific op |
 | `syn` | `boolean?` | apidef added the field, and no schema property declares it |
@@ -340,6 +340,41 @@ nothing else a remove sends or answers becomes a field. A point that is an
 action declares none, as an action's body never describes the record. A
 Swagger 2 `body` parameter is the request body: its properties become fields
 as an OpenAPI 3 body's do, and it is never an argument.
+
+### What an answer gives the entity
+
+An operation's answer gives the entity the fields of the record its `t.res`
+reads: the property a `` `body.<path>` `` names, the items of a list found
+there, or the record under the key of an item envelope. A transform that
+reads the whole body reads it as the record. The keys beside the record are
+not fields, so a load that answers `{ monitor, incidents }` and reads
+`` `body.monitor` `` gives the fields of the monitor alone, and a list that
+answers `{ samples, since, until }` and reads `` `body.samples` `` gives
+those of one sample. The answer is the operation's `200`, else its `201`,
+else its `202`, so a create that answers only `201` gives the fields the
+server adds, such as the record's identifier. A list's request body is its
+filter, and gives no fields.
+
+A field is required, with `r` true, only when every copy of the record
+requires it. A copy is the record a load, list, create, update, or patch
+reads from its answer, an action's answer when its record is the entity's,
+and the type a GraphQL operation returns. A copy that lacks the field, or
+holds it without requiring it, makes it optional, so a field only a list's
+copy carries is optional. An answer that declares no fields is no copy. A
+`202` answer describes the request, not the record, so its fields reach the
+entity but it is no copy. A request body is no copy either, as it leaves out
+what the server assigns, and neither is a record read from a response
+example, which says nothing of what is required. With no copy at all, `r`
+comes from the first declaration in operation precedence order: `load`,
+`create`, `update`, `patch`, then `list`. Where an operation's own
+declaration differs from `r`, `op.<name>` records its `req` and `type`, so a
+create still requires what its request body requires.
+[`test/transform-place.tsv`](../../test/transform-place.tsv)
+pins where an answer's record is read in both builds, and the rulings tests
+pin both rules for whole definitions on
+[`ts/test/def/record-envelope-def.json`](../../ts/test/def/record-envelope-def.json),
+[`ts/test/def/created-answer-def.json`](../../ts/test/def/created-answer-def.json)
+and [`ts/test/def/record-copies-def.json`](../../ts/test/def/record-copies-def.json).
 
 ## `ModelOp`
 

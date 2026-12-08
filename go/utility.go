@@ -3,6 +3,7 @@
 package apidef
 
 import (
+	"encoding/json"
 	"fmt"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -2007,6 +2008,167 @@ var paramNounSuffixRE = regexp.MustCompile(`_(name|id|key|code|slug|number|uuid)
 // named for, as `sheetName` is sheet.
 func ParamNoun(name string) string {
 	return paramNounSuffixRE.ReplaceAllString(CanonizeParam(name), "")
+}
+
+// PathsProblem mirrors pathsProblem in ts/src/utility.ts: what is wrong with
+// a definition's `paths`, or "" when it is an object.
+func PathsProblem(def map[string]any) string {
+	paths, has := def["paths"]
+	if !has {
+		return `"paths" is missing`
+	}
+	what := "a number"
+	switch paths.(type) {
+	case map[string]any:
+		return ""
+	case nil:
+		what = "null"
+	case []any:
+		what = "an array"
+	case string:
+		what = "a string"
+	case bool:
+		what = "a boolean"
+	}
+	return `"paths" is ` + what + ", not an object"
+}
+
+var sourceNumber = regexp.MustCompile(`^[-+]?(?:0(?:[xX][0-9a-fA-F_]+|[oO][0-7_]+|[bB][01_]+)|\.?[0-9](?:[0-9_]*[0-9])?(?:\.(?:[0-9](?:[0-9_]*[0-9])?)?)?(?:[eE][-+]?[0-9](?:[0-9_]*[0-9])?)?)$`)
+
+// CutOffProblem mirrors cutOffProblem in ts/src/utility.ts: why a source that
+// opens with a bracket looks cut off, or "".
+func CutOffProblem(src string) string {
+	text := strings.TrimPrefix(src, "\uFEFF")
+	i := skipSourceSpace(text, 0)
+	if i >= len(text) || (text[i] != '{' && text[i] != '[') {
+		return ""
+	}
+	if json.Valid([]byte(text)) {
+		return ""
+	}
+
+	depth := 0
+	mode := "start"
+	spaced := true
+	linestart := false
+	from, to := 0, 0
+	for i < len(text) {
+		c := text[i]
+		hasNext := i+1 < len(text)
+		var next byte
+		if hasNext {
+			next = text[i+1]
+		}
+		switch {
+		case isSourceSpace(c):
+			spaced = true
+			if c == '\n' || c == '\r' {
+				linestart = true
+				if mode == "plain" && sourceNumber.MatchString(text[from:to]) {
+					mode = "after"
+				}
+			}
+			i++
+		case c == '#' && (mode != "plain" || spaced):
+			i = sourceLineEnd(text, i)
+		case c == '/' && mode != "plain" && !linestart && hasNext && (next == '/' || next == '*'):
+			if next == '/' {
+				i = sourceLineEnd(text, i)
+			} else {
+				i = sourceCommentEnd(text, i)
+			}
+			spaced = true
+		default:
+			spaced = false
+			linestart = false
+			switch {
+			case (c == '"' || c == '\'') && mode != "plain":
+				i = sourceQuoteEnd(text, i)
+				if i < 0 {
+					return "ends inside a string"
+				}
+				mode = "after"
+			case (c == '{' || c == '[') && mode != "plain":
+				depth++
+			case c == '}' || c == ']':
+				if depth > 0 {
+					depth--
+				}
+				mode = "after"
+			case c == ',' || (c == ':' && (mode != "plain" || !hasNext || isSourceSpace(next))):
+				mode = "start"
+			default:
+				if mode != "plain" {
+					from = i
+				}
+				mode = "plain"
+				to = i + 1
+			}
+			i++
+		}
+	}
+	if depth > 0 {
+		return "ends with a bracket still open"
+	}
+	return ""
+}
+
+func isSourceSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+func skipSourceSpace(text string, i int) int {
+	for i < len(text) {
+		c := text[i]
+		slash := c == '/' && i+1 < len(text)
+		switch {
+		case isSourceSpace(c):
+			i++
+		case c == '#' || (slash && text[i+1] == '/'):
+			i = sourceLineEnd(text, i)
+		case slash && text[i+1] == '*':
+			i = sourceCommentEnd(text, i)
+		default:
+			return i
+		}
+	}
+	return i
+}
+
+func sourceLineEnd(text string, i int) int {
+	for i < len(text) && text[i] != '\n' && text[i] != '\r' {
+		i++
+	}
+	return i
+}
+
+func sourceCommentEnd(text string, i int) int {
+	end := strings.Index(text[i+2:], "*/")
+	if end < 0 {
+		return len(text)
+	}
+	return i + 2 + end + 2
+}
+
+// sourceQuoteEnd mirrors ts/src/utility.ts: the closing quote's index, or -1.
+func sourceQuoteEnd(text string, i int) int {
+	quote := text[i]
+	j := i + 1
+	for j < len(text) {
+		switch {
+		case quote == '"' && text[j] == '\\':
+			j += 2
+		case text[j] == quote:
+			if quote == '\'' && j+1 < len(text) && text[j+1] == '\'' {
+				j += 2
+			} else {
+				return j
+			}
+		default:
+			j++
+		}
+	}
+	return -1
 }
 
 // RelativizePath makes a path relative to the current working directory.

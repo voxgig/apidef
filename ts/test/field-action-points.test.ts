@@ -159,6 +159,8 @@ function installmentByAction(withBody = false) {
               m: withBody ? 'POST' : 'GET',
               k: 'json',
               q: { $action: 'active', exist: [] },
+              // The page's records, where the guide reads them.
+              t: { res: '`body.data`' },
             },
           ],
         },
