@@ -751,8 +751,9 @@ func joinPathMethods(guide map[string]any, rank func(method string) int) []strin
 
 // separateNamespaces mirrors ts/src/transform/entity.ts: same-named
 // collections that share no record are separate entities, each named for the
-// literal right before its collection.
-func separateNamespaces(guide map[string]any, recordRef func(pathStr string, methods []string, collection bool) string, isVersion func(part string) bool) ([]string, []string) {
+// literal right before its collection, or before its key where names meet and
+// its record is named and not the entity's own.
+func separateNamespaces(guide map[string]any, recordRef func(pathStr string, methods []string, collection bool) string, isVersion func(part string) bool, recordName func(ref string) string) ([]string, []string) {
 	type route struct {
 		pathStr string
 		item    bool
@@ -782,7 +783,17 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 		under := map[string]string{}
 		routes := map[string][]route{}
 		many := map[string]bool{}
-		namespace := map[string]string{}
+		literal := map[string]string{}
+		keyed := map[string]string{}
+		spaceOf := func(parts []string, at int) string {
+			if at < 0 || isParam(parts[at]) || (isVersion != nil && isVersion(parts[at])) {
+				return ""
+			}
+			if ns := LiteralName(parts[at]); ns != ename {
+				return ns
+			}
+			return ""
+		}
 		for _, pathStr := range order {
 			parts := guideParts(pathStr)
 			at := len(parts) - 1
@@ -810,16 +821,12 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 			if 0 == len(rest) || (1 == len(rest) && isParam(rest[0])) {
 				routes[key] = append(routes[key], route{pathStr, 1 == len(rest)})
 			}
-			ns := ""
-			if 0 < at {
-				if before := parts[at-1]; !isParam(before) && !(isVersion != nil && isVersion(before)) {
-					ns = LiteralName(before)
-				}
+			before := at - 1
+			for 0 <= before && isParam(parts[before]) {
+				before--
 			}
-			if ns == ename {
-				ns = ""
-			}
-			namespace[key] = ns
+			literal[key] = spaceOf(parts, at-1)
+			keyed[key] = spaceOf(parts, before)
 		}
 
 		keys := []string{}
@@ -865,19 +872,33 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 			continue
 		}
 
-		named := map[string]string{}
-		for _, members := range groups {
+		nameOf := func(members []string, space map[string]string) string {
 			spaces := map[string]bool{}
 			for _, key := range members {
-				spaces[namespace[key]] = true
+				spaces[space[key]] = true
 			}
-			name := ename
 			if 1 == len(spaces) {
-				for space := range spaces {
-					if space != "" {
-						name = space + "_" + ename
+				for ns := range spaces {
+					if ns != "" {
+						return ns + "_" + ename
 					}
 				}
+			}
+			return ename
+		}
+		plain := map[string]string{}
+		for id, members := range groups {
+			plain[id] = nameOf(members, literal)
+		}
+		named := map[string]string{}
+		for id, members := range groups {
+			meets := false
+			for other := range groups {
+				meets = meets || (other != id && plain[other] == plain[id])
+			}
+			name := plain[id]
+			if meets && !strings.HasPrefix(id, "\t") && (recordName == nil || recordName(id) != ename) {
+				name = nameOf(members, keyed)
 			}
 			for _, key := range members {
 				named[key] = name

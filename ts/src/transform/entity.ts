@@ -428,15 +428,16 @@ function joinPathMethods(guide: any, log?: any, rank?: (method: string) => numbe
 
 
 // Same-named collections that share no record become entities named for the
-// literal before each: `/networking/spaces` is `networking_space`. A version,
-// a key or the entity's own name there adds nothing. A collection has an item
-// route or a plural literal, and its record is its item route's, else its own.
-// Guide stage only.
+// literal before each: `/networking/spaces` is `networking_space`. A version
+// or the entity's own name there adds nothing, and a key adds only as noted
+// below. A collection has an item route or a plural literal, and its record is
+// its item route's, else its own. Guide stage only.
 function separateNamespaces(
   guide: any,
   log?: any,
   recordRef?: (pathStr: string, methods: string[], collection: boolean) => string | null,
   isVersion?: (part: string) => boolean,
+  recordName?: (ref: string) => string,
 ): { added: string[], emptied: string[] } {
   const entities = guide.entity as Record<string, any>
   const added: string[] = []
@@ -452,7 +453,12 @@ function separateNamespaces(
     const under: Record<string, string> = {}
     const routes: Record<string, { pathStr: string, item: boolean }[]> = {}
     const many: Record<string, boolean> = {}
-    const namespace: Record<string, string | null> = {}
+    const literal: Record<string, string | null> = {}
+    const keyed: Record<string, string | null> = {}
+    const spaceOf = (part?: string): string | null => {
+      const ns = null == part || isParam(part) || true === isVersion?.(part) ? '' : literalName(part)
+      return '' === ns || ename === ns ? null : ns
+    }
     for (const pathStr of Object.keys(entity.path ?? {}).sort(byCodePoint)) {
       const parts = guideParts(pathStr)
       let at = parts.length - 1
@@ -466,9 +472,10 @@ function separateNamespaces(
       if (0 === rest.length || (1 === rest.length && isParam(rest[0]))) {
         (routes[key] = routes[key] ?? []).push({ pathStr, item: 1 === rest.length })
       }
-      const before = parts[at - 1]
-      const ns = null == before || isParam(before) || true === isVersion?.(before) ? '' : literalName(before)
-      namespace[key] = '' === ns || ename === ns ? null : ns
+      let before = at - 1
+      while (0 <= before && isParam(parts[before])) before--
+      literal[key] = spaceOf(parts[at - 1])
+      keyed[key] = spaceOf(parts[before])
     }
 
     const keys = Object.keys(routes).filter((key: string) =>
@@ -491,11 +498,25 @@ function separateNamespaces(
     }
     if (Object.keys(groups).length < 2) continue
 
+    const nameOf = (members: string[], space: Record<string, string | null>) => {
+      const spaces = [...new Set(members.map((key: string) => space[key]))]
+      return 1 === spaces.length && null != spaces[0] ? spaces[0] + '_' + ename : ename
+    }
+    const ids = Object.keys(groups)
+    const plain: Record<string, string> = {}
+    ids.forEach((id: string) => (plain[id] = nameOf(groups[id], literal)))
     const named: Record<string, string> = {}
-    for (const members of Object.values(groups)) {
-      const spaces = [...new Set(members.map((key: string) => namespace[key]))]
-      const name = 1 === spaces.length && null != spaces[0] ? spaces[0] + '_' + ename : ename
-      members.forEach((key: string) => (named[key] = name))
+    const byKey: Record<string, boolean> = {}
+    for (const id of ids) {
+      // Where another group's name meets its own, a named record that is not
+      // the entity's own takes the literal before its key.
+      const meets = ids.some((other: string) => other !== id && plain[other] === plain[id])
+      const name = meets && !id.startsWith('\t') && ename !== recordName?.(id) ?
+        nameOf(groups[id], keyed) : plain[id]
+      for (const key of groups[id]) {
+        named[key] = name
+        byKey[key] = name !== plain[id]
+      }
     }
     if (new Set(keys.map((key: string) => named[key])).size < 2) continue
 
@@ -516,7 +537,7 @@ function separateNamespaces(
       log?.info?.({
         point: 'namespace-collection', from: ename, to: name, collection: key, paths,
         note: `collections of ${ename} share no record; ${key} is ${name}, ` +
-          'named for the literal before it.',
+          `named for the literal before ${byKey[key] ? 'its key' : 'it'}.`,
       })
     }
     if (0 === Object.keys(entity.path ?? {}).length) {

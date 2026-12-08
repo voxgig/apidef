@@ -950,13 +950,24 @@ Collections that share a record, or a collection that shares none, take the
 literal before them joined to the entity's name when they all follow the
 same one, and otherwise keep the entity's name. A version, a parameter, or
 the entity's own name before the collection names nothing, and paths that
-differ only in a version are one collection. The split happens only when it
-leaves two names or more. Each renamed collection moves, with its item route
-and the entity's routes beneath them, joining an entity of that name where
-one exists. Each moved path records `namespace-collection=<entity>` in
-its `why_path`, an action named for the new entity is written switched off
-with the reason `own-collection`, and an entity the split empties is
-removed.
+differ only in a version are one collection.
+
+A parameter names nothing only while the name it leaves belongs to no other
+collection. Collections that share a named record, and would take a name
+another collection takes, take the nearest literal before their parameters
+instead, joined to the entity's name when they all follow the same one,
+unless the record is the entity's own. A record is the entity's own when its
+component name, with the definition's namespace and wrapper affixes cleaned
+away, is the entity's name, as `Component` is for `component`. A collection
+that answers no named record keeps the name the literal right before it
+gives.
+
+The split happens only when it leaves two names or more. Each renamed
+collection moves, with its item route and the entity's routes beneath them,
+joining an entity of that name where one exists. Each moved path records
+`namespace-collection=<entity>` in its `why_path`, an action named for the
+new entity is written switched off with the reason `own-collection`, and an
+entity the split empties is removed.
 
 `/networking/spaces` and `/observability/spaces` declare no schema, and
 `/north/zones` and `/south/zones` answer different records, so they become
@@ -965,7 +976,16 @@ removed.
 `/environments`, whose item answers an `Environment`, stays `environment`,
 and `/verify/environments`, which declares no schema, becomes
 `verify_environment`. `/v1/gadgets` and `/v2/gadgets` stay `gadget`, and
-`/files` and `/folders/{folderId}/files` stay `file`. `separateNamespaces` in
+`/files` and `/folders/{folderId}/files` stay `file`.
+
+`/apps/{appId}/deployments` and `/sites/{siteId}/deployments` answer a
+`DeploymentSummary` and a `DeploymentDetail`, so they become
+`app_deployment` and `site_deployment`. `/pages/{pageId}/components`
+answers a `Component`, the entity's own record, and stays `component`,
+while `/groups/{groupId}/components`, which answers a `ComponentGrant`,
+becomes `group_component`. `/teams/{teamId}/members` answers a `MemberRole`
+and becomes `team_member`, and `/orgs/{orgId}/members`, which declares no
+schema, stays `member`. `separateNamespaces` in
 [`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) is the
 split, and the rulings tests pin each case on
 [`ts/test/def/namespace-collection-def.json`](../../ts/test/def/namespace-collection-def.json).

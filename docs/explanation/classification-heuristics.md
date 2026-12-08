@@ -544,6 +544,19 @@ schema shares no record with any other. A version, a key, or the entity's
 own name before the literal names nothing: `/v1/gadgets` and `/v2/gadgets`
 stay `gadget`, and `/files` and `/folders/{folderId}/files` stay `file`.
 
+A key names nothing only while the name it leaves belongs to no other
+collection. Composal's `/api/v1/hosting/apps/{app_id}/environments` and
+`/api/v1/organizations/{organization_id}/verification/projects/{project_id}/environments`
+would both stay `environment`, and they answer an `AppEnvironment` and an
+`EnvironmentDetail`, so each takes the nearest literal before its key and
+becomes `app_environment` or `project_environment`. A key still names
+nothing for a collection whose record is the entity's own, as Statuspage's
+`/pages/{page_id}/components` answers a `Component` and stays `component`.
+A record is the entity's own when its component name, cleaned of the
+definition's namespace and wrapper affixes, is the entity's name. A
+collection that answers no named record keeps the name the literal right
+before it gives.
+
 A record declares an id when it has an `id` field, or the field its item
 route's key names: `/homes/{homeRef}` answers an `Offer` with a
 `homeRef`, so its routes are `offer`. A record inside an envelope that

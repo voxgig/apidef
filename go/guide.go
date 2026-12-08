@@ -1174,7 +1174,8 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 	added, emptied := separateNamespaces(guide,
 		func(pathStr string, methods []string, collection bool) string {
 			return pathRecordRef(def, pathStr, methods, collection, true)
-		}, isVersionPart)
+		}, isVersionPart,
+		func(ref string) string { return cleanCmp(data, cmpRefName(ref)) })
 	countMap["entity"] = toInt(countMap["entity"]) + len(added) - len(emptied)
 
 	// After the merge, which can move a path onto another entity.

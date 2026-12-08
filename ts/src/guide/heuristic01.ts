@@ -270,7 +270,8 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
   const separated = separateNamespaces(guide, ctx.log,
     (pathStr: string, methods: string[], collection: boolean) =>
       pathRecordRef(ctx.def, pathStr, methods, collection),
-    isVersionPart)
+    isVersionPart,
+    (ref: string) => cleanCmp(result.data, cmpRefName(ref)))
   guide.metrics.count.entity += separated.added.length - separated.emptied.length
 
   // After the merge, which can move a path onto another entity.
