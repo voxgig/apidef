@@ -83,11 +83,11 @@ Thirteen passes run in this fixed order; each is a file under
 
 | # | pass | builds |
 |---|------|--------|
-| 1 | `top` | `kit.info` — title, version, `security` with the schemes the guide declares, and `servers[]` with the guide's (a URL with no scheme and no leading server variable gets `https://`, and Postman's `{{name}}` becomes `{name}`) |
+| 1 | `top` | `kit.info` — title, version, `security` with the schemes the guide declares, `credential` counts over every operation, and `servers[]` with the guide's (a URL with no scheme and no leading server variable gets `https://`, and Postman's `{{name}}` becomes `{name}`) |
 | 2 | `entity` | `kit.entity[name]` skeletons; ancestor relations; the source path list (`paths$`) |
 | 3 | `operation` | each entity's `op` map (`load`/`list`/`create`/`update`/`remove`/`patch`) and its `points[]`, carrying the guide's transforms in `t` |
 | 4 | `graphql` | for a GraphQL definition, each point's `k: graphql` and its `gq` document, variables, and pagination |
-| 5 | `contract` | each point's `co` identity, and `li` from the guide's `live` entry |
+| 5 | `contract` | each point's `co` identity, its `cr` credential, and `li` from the guide's `live` entry |
 | 6 | `args` | each point's `g.params[]` from path parameters (`n`, `or`, `r`, `t`) |
 | 7 | `body` | each point's `rb`, when its request body is not JSON alone, its `bf`, the properties a JSON request body declares, and its `rs`, when a success response declares a body |
 | 8 | `select` | each point's `select` — `exist[]` identifiers and `$action` markers |

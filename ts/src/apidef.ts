@@ -580,6 +580,11 @@ export type {
   ModelFlowFile,
 } from './model'
 
+export type {
+  Credential,
+  CredentialCounts,
+} from './credential'
+
 
 export {
   KIT,

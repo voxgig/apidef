@@ -5,6 +5,8 @@ import "strings"
 func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	entities, _ := getKit(ctx)["entity"].(map[string]any)
 	paths, _ := ctx.Def["paths"].(map[string]any)
+	info, _ := getKit(ctx)["info"].(map[string]any)
+	declared := declaresScheme(ctx.Def, ctx.Guide)
 	for _, ev := range entities {
 		entity, _ := ev.(map[string]any)
 		ops, _ := entity["op"].(map[string]any)
@@ -57,6 +59,14 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					source = "graphql"
 				}
 				point["co"] = map[string]any{"version": 2, "id": verb + " " + orig, "source": source}
+				if graphql != nil {
+					point["cr"] = graphqlCredential(info["auth"])
+				} else if correctsSecurity(gop) {
+					contract, _ := gop["contract"].(map[string]any)
+					point["cr"] = credential(contract["security"], declared)
+				} else {
+					point["cr"] = credential(OperationFacts(ctx.Def, point)["security"], declared)
+				}
 			}
 		}
 	}

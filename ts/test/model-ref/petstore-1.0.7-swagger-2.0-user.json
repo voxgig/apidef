@@ -70,6 +70,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "m": "POST",
           "o": "/user/createWithArray",
           "q": {
@@ -100,6 +101,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "m": "POST",
           "o": "/user/createWithList",
           "q": {
@@ -137,6 +139,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "m": "POST",
           "o": "/user",
           "s": [
@@ -160,6 +163,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "g": {
             "query": [
               {
@@ -220,6 +224,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "g": {
             "params": [
               {
@@ -272,6 +277,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "m": "GET",
           "o": "/user/logout",
           "q": {
@@ -301,6 +307,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "g": {
             "params": [
               {
@@ -358,6 +365,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "unspecified",
           "g": {
             "params": [
               {

@@ -45,6 +45,7 @@ const node_assert_1 = __importDefault(require("node:assert"));
 const utility_1 = require("../dist/utility");
 const field_1 = require("../dist/transform/field");
 const resolved_1 = require("../dist/resolved");
+const contract_1 = require("../dist/transform/contract");
 const select_1 = require("../dist/transform/select");
 const top_1 = require("../dist/transform/top");
 const select_2 = require("../dist/transform/select");
@@ -1823,6 +1824,43 @@ function flowPoint(spec) {
             await (0, top_2.topTransform)({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined });
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security));
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
+        });
+    }
+});
+// One point per route, on entity `item`, under an op named for the method,
+// so a row's guide corrects a point as `item: path: <route>: op: <method>`.
+(0, node_test_1.describe)('tsv-credential', () => {
+    const rows = loadTsv('credential');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const spec = JSON.parse(row.spec);
+            const def = true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            const guide = JSON.parse(row.guide);
+            const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) };
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({ apimodel, def, guide, opts, warn: () => undefined });
+            const routes = Object.keys((0, resolved_1.operationIndex)(def));
+            const op = {};
+            for (const route of routes) {
+                const [m, o] = [route.slice(0, route.indexOf(' ')), route.slice(route.indexOf(' ') + 1)];
+                const name = m.toLowerCase();
+                op[name] = op[name] ?? { name, points: [] };
+                op[name].points.push({ m, o });
+            }
+            apimodel.main.kit.entity = { item: { name: 'item', op } };
+            await (0, contract_1.contractTransform)({ apimodel, def, guide });
+            const points = Object.fromEntries(Object.values(op).flatMap((o) => o.points)
+                .map((point) => [point.m + ' ' + point.o, point.cr]));
+            const info = apimodel.main.kit.info;
+            node_assert_1.default.deepStrictEqual(points, JSON.parse(row.points));
+            node_assert_1.default.deepStrictEqual(info.credential, JSON.parse(row.counts));
+            node_assert_1.default.deepStrictEqual(info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
+            if (false === info.auth) {
+                node_assert_1.default.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), []);
+                node_assert_1.default.strictEqual(info.credential.none, routes.length);
+            }
         });
     }
 });

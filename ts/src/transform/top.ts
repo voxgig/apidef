@@ -8,6 +8,7 @@ import {
 } from '../utility'
 
 import { METHODS } from '../resolved'
+import { credentialCounts } from '../credential'
 import { DUPLICATE_PARAMS_KEY, IGNORED_HEADERS_KEY } from '../parse'
 
 import type { TransformResult } from '../transform'
@@ -146,6 +147,8 @@ const topTransform = async function(
   else if (unsecured) {
     kit.info.auth = false
   }
+
+  kit.info.credential = credentialCounts(def, guide, declaresScheme(def, guide), kit.info.auth)
 
   for (const ignored of def[IGNORED_HEADERS_KEY] ?? []) {
     ctx.warn?.({
@@ -1101,6 +1104,13 @@ function specDeclaresAuth(def: any): boolean {
 }
 
 
+// A guide entry counts as a scheme when withGuideSecurity reads it as one.
+function declaresScheme(def: any, guide: any): boolean {
+  const declared = isObject(guide?.security) ? guide.security : {}
+  return specDeclaresAuth(def) || Object.values(declared).some(isObject)
+}
+
+
 function stringifyInfoScalars(node: any): any {
   if (null == node) return node
   if (Array.isArray(node)) return node.map(stringifyInfoScalars)
@@ -1122,6 +1132,7 @@ export {
   topTransform,
   stringifyInfoScalars,
   resolveSecurity,
+  declaresScheme,
   withGuideSecurity,
   withGuideServers,
   guideDeclarationErrors,

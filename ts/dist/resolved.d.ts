@@ -20,8 +20,9 @@ declare function operationFacts(def: any, point: {
 declare function operationIndex(def: any): {
     [id: string]: OperationFacts;
 };
+declare function guideOps(guide: any, method: string, path: string, graphql: boolean, holds: (op: any) => boolean, selector?: OperationSelector): any[];
 declare function makeResolved(kind: string, def: any, guide?: () => any): ResolvedSpec;
 declare function publishResolved(ctx: any, kind: string, def: any, guide?: () => any): ResolvedSpec;
 declare function resolvedSpec(carrier: any): ResolvedSpec | undefined;
 export type { OperationSelector, OperationFacts, ResolvedSpec, };
-export { METHODS, operationFacts, operationIndex, makeResolved, publishResolved, resolvedSpec, };
+export { METHODS, guideOps, operationFacts, operationIndex, makeResolved, publishResolved, resolvedSpec, };

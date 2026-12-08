@@ -2,6 +2,7 @@
 
 
 import type { MethodName } from './types'
+import type { Credential } from './credential'
 
 
 type OpName = 'load' | 'list' | 'create' | 'update' | 'remove' | 'patch' | 'head' | 'options'
@@ -166,6 +167,7 @@ type ModelBody = {
 
 type ModelPoint = {
   co?: { version: 2, id: string, source: string }
+  cr?: Credential
   li?: boolean | Record<string, any>
   o: string
   k?: PointKind

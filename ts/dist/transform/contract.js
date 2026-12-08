@@ -1,8 +1,13 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.contractTransform = void 0;
+const resolved_1 = require("../resolved");
+const credential_1 = require("../credential");
+const top_1 = require("./top");
 const contractTransform = async (ctx) => {
     const def = ctx.def || {};
+    const auth = ctx.apimodel.main.kit.info?.auth;
+    const declared = (0, top_1.declaresScheme)(def, ctx.guide);
     for (const entity of Object.values(ctx.apimodel.main.kit.entity || {})) {
         for (const op of Object.values(entity.op || {})) {
             for (const point of op?.points || []) {
@@ -21,6 +26,9 @@ const contractTransform = async (ctx) => {
                 // docs/design/resolved-spec-capability.md
                 point.co = { version: 2, id: point.m + ' ' + point.o,
                     source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' };
+                point.cr = graphql ? (0, credential_1.graphqlCredential)(auth) :
+                    (0, credential_1.credential)((0, credential_1.correctsSecurity)(guideOp) ? guideOp.contract.security :
+                        (0, resolved_1.operationFacts)(def, point)?.security, declared);
             }
         }
     }

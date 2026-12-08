@@ -53,6 +53,7 @@ main: kit: entity: moon: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           gq: {
             doc: "mutation MoonCreate($input: MoonCreateInput!) { moonCreate(input: $input) { moon { ...MoonFields } success } } fragment MoonFields on Moon { diameter id kind name planet { id } }"
             field: "moonCreate"
@@ -84,6 +85,7 @@ main: kit: entity: moon: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -156,6 +158,7 @@ main: kit: entity: moon: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -203,6 +206,7 @@ main: kit: entity: moon: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -250,6 +254,7 @@ main: kit: entity: moon: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {

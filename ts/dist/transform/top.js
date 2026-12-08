@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.topTransform = void 0;
 exports.stringifyInfoScalars = stringifyInfoScalars;
 exports.resolveSecurity = resolveSecurity;
+exports.declaresScheme = declaresScheme;
 exports.withGuideSecurity = withGuideSecurity;
 exports.withGuideServers = withGuideServers;
 exports.guideDeclarationErrors = guideDeclarationErrors;
@@ -17,6 +18,7 @@ const struct_1 = require("@voxgig/struct");
 const types_1 = require("../types");
 const utility_1 = require("../utility");
 const resolved_1 = require("../resolved");
+const credential_1 = require("../credential");
 const parse_1 = require("../parse");
 const topTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
@@ -123,6 +125,7 @@ const topTransform = async function (ctx) {
     else if (unsecured) {
         kit.info.auth = false;
     }
+    kit.info.credential = (0, credential_1.credentialCounts)(def, guide, declaresScheme(def, guide), kit.info.auth);
     for (const ignored of def[parse_1.IGNORED_HEADERS_KEY] ?? []) {
         ctx.warn?.({
             note: 'header parameter `' + ignored.name + '` of ' +
@@ -922,6 +925,11 @@ function specDeclaresAuth(def) {
         }
     }
     return false;
+}
+// A guide entry counts as a scheme when withGuideSecurity reads it as one.
+function declaresScheme(def, guide) {
+    const declared = isObject(guide?.security) ? guide.security : {};
+    return specDeclaresAuth(def) || Object.values(declared).some(isObject);
 }
 function stringifyInfoScalars(node) {
     if (null == node)
