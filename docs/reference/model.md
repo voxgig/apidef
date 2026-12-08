@@ -21,6 +21,7 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 | `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
 | `auth` | `false` | present only when neither the spec nor the guide declares security |
 | `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
+| `credential` | `{ required, optional, none, unspecified }` | how many of the spec's operations take each [credential value](#what-a-point-says-about-its-credential); always present |
 
 ### `info.servers`
 
@@ -177,6 +178,21 @@ servers: [
 
 Each case of the merge is a row in `test/guide-security.tsv`, and
 [`model/apidef.aontu`](../../model/apidef.aontu) declares both shapes.
+
+### `info.credential`
+
+Four integers, always written: how many of the spec's operations are
+`required`, `optional`, `none` and `unspecified`, each value as
+[a point's `cr`](#what-a-point-says-about-its-credential) defines it. Each
+method of each path is one operation, and so is each root field of a
+GraphQL schema; an operation no entity models still counts. A guide
+`contract.security` changes a route's count only when exactly one guide
+entry corrects that route; otherwise the count reads the spec's own list.
+
+When `info.auth` is `false`, every operation is `none`. The converse does
+not hold: a spec that declares a scheme and gives every operation
+`security: []` counts only `none`, while `info.security` still describes
+the scheme. Each case is a row in `test/credential.tsv`.
 
 ## `ModelEntity`
 
@@ -339,8 +355,50 @@ list. Required attributes use one character; optional metadata uses two.
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
 | `co` | `object?` | operation contract identity |
+| `cr` | `string`, optional | what the source says about the credential the operation needs: `required`, `optional`, `none` or `unspecified`, as [the next section](#what-a-point-says-about-its-credential) defines them; written on every point |
 | `li` | `boolean` or `object`, optional | live invocation hint |
 | `gq` | `object?` | GraphQL document, variables, and pagination |
+
+### What a point says about its credential
+
+`cr` states what the API definition says about one operation, never what
+the API accepts in practice. It reads the operation's resolved `security`
+list: the operation's own, else the spec's top-level list, replaced by the
+`contract.security` of the guide entry the point came from when that entry
+gives one. A Swagger 2.0 spec reads the same way, with
+`securityDefinitions` for its schemes. Each entry of the list is one
+alternative, and an alternative names the schemes it sends together.
+
+| `cr` | when |
+|---|---|
+| `required` | the list is not empty, and every alternative names at least one scheme |
+| `optional` | an alternative names no scheme, as `{}` does, so a call without a credential is one of the alternatives |
+| `none` | the list is empty, as `security: []` is, or neither the spec nor the guide declares a scheme |
+| `unspecified` | the source does not say: a scheme is declared and no list applies to the operation, or the spec is a GraphQL schema, which cannot say |
+
+A scheme counts as declared when the spec has a `securitySchemes` or
+`securityDefinitions` entry, or a `security` list with an entry anywhere,
+or the guide's `security` declares one. A list counts a name as written,
+so an alternative naming a scheme the spec never defines still makes the
+operation `required`, and a spec whose only `security` is `[{}]` makes its
+operations `optional` with no scheme declared.
+
+`unspecified` is not `none`. A spec that declares an API key and gives no
+operation a list says nothing about whether a call needs the key, so its
+operations are `unspecified`. Only an empty list, or an API with no scheme
+at all, says that a call needs none.
+
+A GraphQL schema declares no HTTP authentication, so its points are
+`unspecified`, unless the `auth` build option sets `active: false` and the
+guide declares no scheme: then `info.auth` is `false` and every point is
+`none`.
+
+Four public definitions in
+[`ts/test/authshape/`](../../ts/test/authshape/) run through the whole
+build in `ts/test/authshape.test.ts`. One of them declares two API keys
+and gives `GET /api/{ip}` the list `[{}, {ApiKeyAuth: []}, {ApiKeyQuery: []}]`,
+which is `optional`, and `GET /api/usage` the list `[{ApiKeyAuth: []}]`,
+which is `required`. Each case is a row in `test/credential.tsv`.
 
 ### `ModelArg`
 
