@@ -274,10 +274,10 @@ function loadOnly(schema) {
                                 ttl: { type: ['integer', 'null'], default: 3600 },
                             },
                         }),
-                        // Accepted, and reporting what it applied: the answer requires the
+                        // Created, and reporting what it applied: the answer requires the
                         // ttl the request may leave out, and leaves out the name it requires.
                         responses: {
-                            202: json({
+                            201: json({
                                 allOf: [
                                     { type: 'object', properties: { name: { type: 'string' } } },
                                     {
@@ -296,12 +296,14 @@ function loadOnly(schema) {
             },
         };
         const fields = fieldsByName(await runFieldTransform(entity, def));
+        // The answer is a copy of the record that leaves name optional and lacks
+        // size, so the record requires neither; the create still requires both.
         node_assert_1.default.strictEqual(fields.ttl.r, false);
         node_assert_1.default.strictEqual(fields.ttl.op.create, undefined, 'the answer made the create require what the request leaves optional');
-        node_assert_1.default.strictEqual(fields.name.r, true);
-        node_assert_1.default.strictEqual(fields.name.op.create, undefined, 'the answer made the create leave out what the request requires');
-        node_assert_1.default.deepStrictEqual(fields.size.op, {});
-        node_assert_1.default.strictEqual(fields.size.r, true);
+        node_assert_1.default.strictEqual(fields.name.r, false);
+        node_assert_1.default.strictEqual(fields.name.op.create?.req, true, 'the answer made the create leave out what the request requires');
+        node_assert_1.default.strictEqual(fields.size.r, false);
+        node_assert_1.default.strictEqual(fields.size.op.create?.req, true);
     });
     (0, node_test_1.test)('the parsed schema keeps its own keys', async () => {
         const schema = {

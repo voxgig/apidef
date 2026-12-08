@@ -53,17 +53,17 @@ const staged = [];
 async function guide(def, strategy) {
     return (await build(def, strategy, false)).guide;
 }
-async function build(def, strategy, transformers) {
+async function build(def, strategy, transformers, over = {}) {
     const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-rulings-'));
     staged.push(dir);
     const folder = Path.join(dir, 'model');
     Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true });
     Fs.mkdirSync(Path.join(dir, 'def'));
     Fs.copyFileSync(Path.join(DEFDIR, def), Path.join(dir, 'def', def));
-    Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'), '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n');
+    Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'), '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n' + (over.entry ?? ''));
     const build = await apidef_1.ApiDef.makeBuild({ folder, strategy });
     const bres = await build({ name: 'rulings', def }, {
-        log: SILENT,
+        log: over.log ?? SILENT,
         spec: {
             base: folder,
             buildargs: {
@@ -301,8 +301,8 @@ const RULINGS = [
             'GET /fr/{sheetName}{fileExtension}': 'sheet load',
             'GET /search/{versionNumber}/q/{term}.{ext}': 'term load',
             'GET /x/db': 'database load',
-            'GET /misc/qq': 'qqn load',
-            'GET /misc/qq/{id}': 'qqn load',
+            'GET /misc/qq': 'qq load',
+            'GET /misc/qq/{id}': 'qq load',
         },
     },
     {
@@ -689,6 +689,199 @@ const RULINGS = [
             'POST /groups/playlists/{id}/ids': 'playlist create ids',
         },
     },
+    {
+        def: 'verb-tag-def.json',
+        expect: {
+            'GET /archive/photos/{photoId}': 'photo load',
+            'GET /sso/okta/start': 'okta load start',
+            'POST /archive/notes/search': 'note list search',
+            'POST /archive/photos/search': 'photo list search',
+            'POST /library/books/search': 'book list search',
+        },
+    },
+    {
+        def: 'trailing-verb-def.json',
+        expect: {
+            'GET /snoozes': 'snooze list',
+            'POST /alerts/snooze': 'alert create snooze',
+            'POST /caches/clear': 'cache create clear',
+            'POST /drones/enroll': 'drone create enroll',
+            'POST /journals/compact': 'journal create compact',
+            'POST /nodes/{nodeId}/certificate/rotate': 'node create certificate_rotate',
+            'POST /pools/warm': 'pool create warm',
+            'POST /secrets/rotate': 'secret create rotate',
+            'POST /tickets/resolve': 'ticket create resolve',
+            'POST /tickets/unresolve': 'ticket create unresolve',
+            'POST /uploads/finalize': 'upload create finalize',
+        },
+    },
+    {
+        def: 'se-plural-def.json',
+        expect: {
+            'GET /addresses': 'address list',
+            'GET /clauses/{clauseId}': 'clause load',
+            'GET /leases': 'lease list',
+            'GET /leases/{leaseId}': 'lease load',
+            'GET /purposes': 'purpose list',
+            'GET /statuses': 'status list',
+            'GET /tool_uses': 'tool_use list',
+        },
+    },
+    {
+        def: 'schema-pointer-def.json',
+        expect: {
+            'GET /gardens/{gardenId}': 'garden load',
+            'GET /gardens/{gardenId}/pages/bed_totals': 'bed_total load',
+        },
+    },
+    {
+        def: 'two-letter-def.json',
+        expect: {
+            'GET /db': 'db load',
+            'GET /me': 'me load',
+            'GET /x': 'xnt load',
+        },
+    },
+    {
+        def: 'codename-def.json',
+        expect: {
+            'GET /robots/{id}/nova/lifecycle': 'robot_lifecycle load',
+            'GET /robots/{id}/zeta/lifecycle': 'robot_lifecycle load zeta',
+            'POST /robots/{id}/nova/dock': 'managed_robot_docking create',
+            'POST /robots/{id}/nova/lifecycle': 'robot_lifecycle create',
+            'POST /robots/{id}/nova/tasks/{taskId}/replies': 'robot_task create',
+            'POST /robots/{id}/zeta/lifecycle': 'robot_lifecycle create zeta',
+            'POST /robots/{id}/zeta/tasks/{taskId}/replies': 'robot_task create zeta',
+        },
+    },
+    {
+        def: 'deprecated-twin-def.json',
+        expect: {
+            'GET /studio/widgets': 'widget list',
+            'GET /old/widgets': 'widget list old',
+            'GET /studio/widgets/{widgetId}': 'widget load',
+            'POST /studio/widgets/{widgetId}/archive': 'widget create archive',
+            'POST /old/widgets/{widgetId}/archive': 'widget create old_archive',
+            'POST /studio/widgets/{widgetId}/pause': 'widget create pause',
+            'POST /old/widgets/{widgetId}/pause': 'widget create pause',
+            'POST /studio/widgets/{widgetId}/resume': 'widget create resume',
+            'POST /old/widgets/{widgetId}/resume': 'widget create resume',
+        },
+    },
+    {
+        def: 'namespace-collection-def.json',
+        expect: {
+            'GET /networking/spaces': 'networking_space load',
+            'POST /networking/spaces': 'networking_space create',
+            'GET /networking/spaces/{spaceId}': 'networking_space load',
+            'POST /networking/spaces/{spaceId}/archive': 'networking_space create archive',
+            'GET /observability/spaces': 'observability_space load',
+            'DELETE /observability/spaces/{spaceId}': 'observability_space remove',
+            'POST /observability/spaces/{spaceId}/archive': 'observability_space create archive',
+            'GET /store/books': 'book list',
+            'GET /catalog/books': 'book list catalog',
+            'GET /environments': 'environment list',
+            'GET /environments/{environmentId}': 'environment load',
+            'GET /verify/environments': 'verify_environment load',
+            'POST /verify/environments': 'verify_environment create',
+            'PATCH /verify/environments/{environmentId}': 'verify_environment patch',
+            'GET /v1/gadgets': 'gadget load v1',
+            'GET /v2/gadgets': 'gadget load',
+            'GET /files/{fileId}': 'file load',
+            'GET /folders/{folderId}/files/{fileId}': 'file load',
+            'GET /north/zones': 'north_zone list',
+            'GET /south/zones/{zoneId}': 'south_zone load',
+            'GET /apps/{appId}/deployments': 'app_deployment list',
+            'GET /sites/{siteId}/deployments/{deploymentId}': 'site_deployment load',
+            'GET /pages/{pageId}/components': 'component list',
+            'GET /pages/{pageId}/components/{componentId}': 'component load',
+            'GET /groups/{groupId}/components': 'group_component list',
+            'GET /teams/{teamId}/members': 'team_member list',
+            'GET /orgs/{orgId}/members': 'member load',
+            'GET /orgs/{orgId}/members/{memberId}': 'member load',
+        },
+    },
+    {
+        def: 'path-methods-def.json',
+        expect: {
+            'GET /gauges': 'gauge list',
+            'PATCH /gauges/{gaugeId}': 'gauge patch',
+            'PUT /locks/{lockId}': 'lock update',
+            'PATCH /locks/{lockId}': 'lock patch',
+            'PUT /doors/{doorId}': 'door update',
+            'PATCH /doors/{doorId}': 'door patch',
+            'POST /meters/{meterId}/readings': 'reading create',
+            'GET /meters/{meterId}/readings/{readingId}': 'reading load',
+            'GET /yards/{yardId}/crates': 'parcel list',
+            'GET /yards/{yardId}/crates/{crateId}': 'parcel load',
+        },
+    },
+    {
+        def: 'created-answer-def.json',
+        expect: {
+            'POST /badges': 'badge create',
+            'POST /transcripts': 'transcript create',
+        },
+    },
+    {
+        def: 'record-envelope-def.json',
+        expect: {
+            'GET /monitors/{monitorId}': 'monitor load',
+            'POST /observe/samples/search': 'sample list search',
+        },
+    },
+    {
+        def: 'record-copies-def.json',
+        expect: {
+            'GET /gauges': 'gauge list',
+            'GET /gauges/{gaugeId}': 'gauge load',
+            'GET /jobs/{jobId}': 'job load',
+            'PATCH /gauges/{gaugeId}': 'gauge patch',
+            'POST /gauges': 'gauge create',
+            'POST /jobs': 'job create',
+        },
+    },
+    // Beneath a record's key, a command is decided by its answer: nothing or
+    // that record makes it the record's action, a record with an id of its own
+    // a child entity, and a non-record beneath the child the child's action.
+    {
+        def: 'command-answer-def.json',
+        expect: {
+            'GET /tasks/{task_id}': 'task load',
+            'POST /tasks/{task_id}/handled': 'task create handled',
+            'POST /agents/{agent_id}/desk/marked_read': 'agent create desk_marked_read',
+            'POST /agents/{agent_id}/desk/opened': 'agent create desk_opened',
+            'POST /agents/{agent_id}/lab/marked_read': 'agent create lab_marked_read',
+            'GET /reports/{report_id}': 'report load',
+            'POST /reports/{report_id}/summary': 'report create summary',
+            'GET /calls/{call_id}': 'call load',
+            'POST /calls/{call_id}/recordings': 'recording create',
+            'POST /calls/{call_id}/recordings/urls': 'recording create urls',
+            'POST /calls/{call_id}/transcript': 'call create transcript',
+        },
+    },
+    // A list reads the array its body names for its entity, and a GET that a
+    // list would read whole answers one record, so it is a load.
+    {
+        def: 'list-answer-def.json',
+        expect: {
+            'GET /agent_apps': 'agent_app list',
+            'GET /agent_skills': 'agent_skill list',
+            'GET /dreams': 'dream list',
+            'GET /readings': 'reading list',
+            'POST /reports/search': 'report list search',
+            'GET /settings': 'setting load',
+            'GET /workspace_activity': 'workspace_activity load',
+        },
+    },
+    {
+        def: 'load-drops-def.json',
+        expect: {
+            'GET /alerts': 'alert list',
+            'GET /alerts/{alert_id}': 'alert load',
+            'GET /monitors/{monitor_id}': 'monitor load',
+        },
+    },
 ];
 (0, node_test_1.describe)('rulings', () => {
     (0, node_test_1.after)(() => {
@@ -709,6 +902,74 @@ const RULINGS = [
             .entity.widget.path['/widgets/list'].op;
         node_assert_1.default.strictEqual(ops.list.transform.res, '`body.items`');
         node_assert_1.default.strictEqual(ops.post.transform.res, '`body.data`');
+    });
+    // A create answering 201 and no 200 is typed from its answer as from a 200.
+    (0, node_test_1.test)('created-answer-def.json fields', async () => {
+        const entity = (await build('created-answer-def.json', 'heuristic01', true))
+            .apimodel.main.kit.entity;
+        node_assert_1.default.deepStrictEqual(Object.keys(entity.transcript.fields).sort(), ['createdAt', 'fileName', 'interviewId', 'locale', 'transcriptId']);
+        node_assert_1.default.strictEqual(entity.transcript.fields.transcriptId.r, true);
+        node_assert_1.default.deepStrictEqual(Object.keys(entity.badge.fields).sort(), ['id', 'label']);
+    });
+    // Fields come from the record the response transform reads, not the keys
+    // beside it, and a list's request body is its filter.
+    (0, node_test_1.test)('record-envelope-def.json fields', async () => {
+        const entity = (await build('record-envelope-def.json', 'heuristic01', true))
+            .apimodel.main.kit.entity;
+        node_assert_1.default.deepStrictEqual(Object.keys(entity.monitor.fields).sort(), ['id', 'name', 'threshold']);
+        node_assert_1.default.strictEqual(entity.monitor.fields.id.r, true);
+        node_assert_1.default.deepStrictEqual(Object.keys(entity.sample.fields).sort(), ['at', 'value']);
+    });
+    // A field is required only where every copy of the record requires it, and
+    // a 202 answer, which describes the request, is no copy.
+    (0, node_test_1.test)('record-copies-def.json requiredness', async () => {
+        const entity = (await build('record-copies-def.json', 'heuristic01', true))
+            .apimodel.main.kit.entity;
+        const fields = entity.gauge.fields;
+        node_assert_1.default.deepStrictEqual(Object.keys(fields).sort(), ['firingGroups', 'id', 'name', 'unit']);
+        node_assert_1.default.deepStrictEqual(Object.keys(fields).filter((n) => fields[n].r).sort(), ['id', 'name']);
+        node_assert_1.default.deepStrictEqual(fields.firingGroups.op.list, { req: true, type: '`$INTEGER`' });
+        const job = entity.job.fields;
+        node_assert_1.default.deepStrictEqual(Object.keys(job).sort(), ['duplicate', 'id', 'jobId', 'kind', 'status']);
+        node_assert_1.default.deepStrictEqual(Object.keys(job).filter((n) => job[n].r).sort(), ['id', 'kind', 'status']);
+    });
+    // The list warning stays only where neither the array nor the load applies,
+    // and still names the lists of records a list drops.
+    (0, node_test_1.test)('list-answer-def.json transforms', async () => {
+        const bres = await build('list-answer-def.json', 'heuristic01', false);
+        const op = (ent, path, name) => bres.guide.entity[ent].path[path].op[name];
+        node_assert_1.default.strictEqual(op('dream', '/dreams', 'list').transform.res, '`body.dreams`');
+        node_assert_1.default.strictEqual(op('agent_skill', '/agent_skills', 'list').transform.res, '`body.skills`');
+        node_assert_1.default.strictEqual(op('agent_app', '/agent_apps', 'list').transform.res, '`body.items`');
+        node_assert_1.default.strictEqual(op('setting', '/settings', 'load').transform?.res, undefined);
+        node_assert_1.default.strictEqual(op('workspace_activity', '/workspace_activity', 'load').transform?.res, undefined);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note), [
+            'list GET /agent_apps reads `body.items` and drops `install_targets`: ' +
+                'declare the one it reads in guide.aontu',
+            'list GET /agent_skills reads `body.skills` and drops `agents`: ' +
+                'declare the one it reads in guide.aontu',
+            'list GET /readings reads its whole body, an object holding no list of records: ' +
+                'declare what it lists in guide.aontu',
+            'list POST /reports/search reads its whole body, an object holding no list of records: ' +
+                'declare what it lists in guide.aontu',
+        ]);
+    });
+    // A load that unwraps one key warns about the lists of records beside it,
+    // and a project guide that declares what it reads settles the warning.
+    (0, node_test_1.test)('load-drops-def.json warnings', async () => {
+        const drops = 'load GET /alerts/{alert_id} reads `body.alert` and drops `activations`';
+        const bres = await build('load-drops-def.json', 'heuristic01', false);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note), [drops + ': declare the one it reads in guide.aontu']);
+        const lines = [];
+        const log = (0, util_1.Pino)({ level: 'info' }, { write: (line) => lines.push(JSON.parse(line)) });
+        const settled = await build('load-drops-def.json', 'heuristic01', false, {
+            log,
+            entry: "guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: " +
+                "res: '`body.alert`'\n",
+        });
+        node_assert_1.default.deepStrictEqual(settled.ctx.warn.history, []);
+        node_assert_1.default.deepStrictEqual(lines.filter((line) => 'warning-resolved' === line.point)
+            .map((line) => [line.level, line.note]), [[30, drops + ': resolved in guide.aontu']]);
     });
     for (const ruling of RULINGS) {
         (0, node_test_1.test)(ruling.def, async () => {

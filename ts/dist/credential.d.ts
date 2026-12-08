@@ -3,6 +3,7 @@ type CredentialCounts = Record<Credential, number>;
 declare function credential(security: any, declared: boolean): Credential;
 declare function graphqlCredential(auth: any): Credential;
 declare function correctsSecurity(op: any): boolean;
+declare function routeSecurity(guide: any, method: string, path: string, security: any): any;
 declare function credentialCounts(def: any, guide: any, declared: boolean, auth: any): CredentialCounts;
 export type { Credential, CredentialCounts, };
-export { credential, credentialCounts, correctsSecurity, graphqlCredential, };
+export { credential, credentialCounts, correctsSecurity, graphqlCredential, routeSecurity, };

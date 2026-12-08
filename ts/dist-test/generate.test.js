@@ -275,6 +275,25 @@ function meta(folder) {
         node_assert_1.default.deepStrictEqual(res.steps, []);
         node_assert_1.default.ok(warnings(folder)?.includes('!! BUILD FAILED !!'), String(warnings(folder)));
     });
+    // A definition with no paths, or one cut off where its paths still parse as
+    // empty, fails before it writes or collects a file.
+    (0, node_test_1.test)('rerun-without-paths-keeps-the-model', async () => {
+        const folder = stage();
+        await inProject(folder, () => generate(folder));
+        const before = [...FILES, '.jostraca/jostraca.meta.log'].map((file) => read(folder, file));
+        const head = '{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":';
+        for (const [src, message] of [
+            [head + 'null}', '@voxgig/apidef: definition has no paths: "paths" is null, not an object ('],
+            [head + '{', '@voxgig/apidef: definition ends with a bracket still open: the file looks cut off ('],
+        ]) {
+            Fs.writeFileSync(Path.join(Path.dirname(folder), 'def', 'cut.json'), src);
+            const res = await inProject(folder, () => generate(folder, 'cut.json'));
+            node_assert_1.default.strictEqual(res.ok, false);
+            node_assert_1.default.deepStrictEqual(res.steps, []);
+            node_assert_1.default.ok(String(res.err?.message).startsWith(message), String(res.err?.message));
+            node_assert_1.default.deepStrictEqual([...FILES, '.jostraca/jostraca.meta.log'].map((file) => read(folder, file)), before);
+        }
+    });
     (0, node_test_1.test)('client-credentials-flow-reaches-api-info', async () => {
         const folder = stage();
         const defdir = Path.join(Path.dirname(folder), 'def');

@@ -6,6 +6,7 @@ exports.inferFieldsFromExamples = inferFieldsFromExamples;
 exports.inferTypeFromValue = inferTypeFromValue;
 exports.routeFieldNames = routeFieldNames;
 exports.singleIdentity = singleIdentity;
+exports.transformPlace = transformPlace;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const body_1 = require("./body");
@@ -18,6 +19,8 @@ const fieldTransform = async function (ctx) {
     (0, jostraca_1.each)(kit.entity, (ment, entname) => {
         const fields = ment.fields;
         const wires = Object.create(null);
+        const said = [];
+        const copies = [];
         for (let opname of opFieldPrecedence) {
             const mop = ment.op[opname];
             if (mop) {
@@ -25,10 +28,15 @@ const fieldTransform = async function (ctx) {
                 for (let mpoint of mpoints) {
                     const media = (0, body_1.guideMedia)(guide, entname, opname, mpoint).body;
                     const carrier = carrierOf(mpoint, def, media)?.name;
-                    for (const fielddef of findFieldDefs(ment, mop, mpoint, def, media)) {
+                    const found = pointFields(ment, mop, mpoint, def, media);
+                    if (null != found.copy) {
+                        copies.push(found.copy);
+                    }
+                    for (const fielddef of found.defs) {
                         const opfield = modelField(fielddef);
                         (wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String(fielddef.key$));
-                        addField(fields, mop, opfield, carrier === opfield.n, true === fielddef.ans$);
+                        addField(fields, opfield);
+                        said.push(declaration(mop, opfield, carrier === opfield.n, true === fielddef.ans$));
                     }
                 }
             }
@@ -37,9 +45,12 @@ const fieldTransform = async function (ctx) {
         for (const mpoint of ment.op.remove?.points ?? []) {
             const carrier = carrierOf(mpoint, def, (0, body_1.guideMedia)(guide, entname, 'remove', mpoint).body);
             if (null != carrier) {
-                addField(fields, ment.op.remove, modelField(carrierDef(carrier)), true);
+                const opfield = modelField(carrierDef(carrier));
+                addField(fields, opfield);
+                said.push(declaration(ment.op.remove, opfield, true, false));
             }
         }
+        settleRequired(fields, said, copies);
         const gent = guide?.entity?.[ment.name];
         const composite = compositeId(ment, gent, def);
         const idField = fields.id;
@@ -521,11 +532,11 @@ function addressedById(ment) {
     return found;
 }
 function resolveOpFields(ment, mop, mpoint, def, media) {
-    return findFieldDefs(ment, mop, mpoint, def, media).map(modelField);
+    return pointFields(ment, mop, mpoint, def, media).defs.map(modelField);
 }
 // The names of a route's fields, read with no action and no carrier of its own.
 function routeFieldNames(ment, opname, mpoint, def, media) {
-    const route = { k: mpoint.k, m: mpoint.m, o: mpoint.o, q: {} };
+    const route = { k: mpoint.k, m: mpoint.m, o: mpoint.o, q: {}, t: { res: mpoint.t?.res } };
     return resolveOpFields(ment, { name: opname }, route, def, media).map((mfield) => mfield.n);
 }
 function modelField(fielddef) {
@@ -572,12 +583,31 @@ function modelField(fielddef) {
     }
     return mfield;
 }
-function addField(fields, mop, field, carrier, answer = false) {
+function addField(fields, field) {
     if (!Object.prototype.hasOwnProperty.call(fields, field.n)) {
         fields[field.n] = field;
     }
     else {
-        mergeField(mop, fields[field.n], field, carrier, answer);
+        mergeField(fields[field.n], field);
+    }
+}
+function declaration(mop, field, carrier, answer) {
+    return { op: mop.name, n: field.n, req: field.r, t: field.t, carrier, answer };
+}
+// Required only where every copy of the record requires it. An operation
+// declaring otherwise keeps its own, and a carrier its array type; an answer's
+// declaration of a field the request declares says nothing of the operation.
+function settleRequired(fields, said, copies) {
+    if (0 < copies.length) {
+        for (const field of Object.values(fields)) {
+            field.r = copies.every((copy) => copy.has(field.n));
+        }
+    }
+    for (const decl of said) {
+        const field = fields[decl.n];
+        if (!decl.answer && (decl.req !== field.r || (decl.carrier && !(0, body_1.sameType)(decl.t, field.t)))) {
+            field.op[decl.op] = { req: decl.req, type: decl.t };
+        }
     }
 }
 // GraphQL entity fields come straight from the object type: every
@@ -635,83 +665,63 @@ function gqlFieldType(typeName) {
                 ('String' === typeName || 'ID' === typeName) ? 'string' :
                     undefined;
 }
-function findFieldDefs(ment, mop, mpoint, def, media) {
+// A point's field declarations, and what its copy of the record requires.
+function pointFields(ment, mop, mpoint, def, media) {
     if ('graphql' === mpoint.k) {
-        return findGraphqlFieldDefs(ment, mpoint, def);
+        const defs = findGraphqlFieldDefs(ment, mpoint, def);
+        return { defs, copy: copyOf(defs) };
     }
     // A verb, rather than an address: see the call site in the transform.
     const isAction = null != mpoint?.q?.['$action'];
     const fielddefs = [];
+    const record = [];
     const pathdef = def.paths[mpoint.o];
     const method = mpoint.m.toLowerCase();
     const opdef = pathdef?.[method];
     // The response property the schema was read through, so an example is too.
     let envelope = null;
+    let fromAccepted = false;
     if (opdef) {
         const responses = opdef.responses;
         const requestBody = opdef.requestBody;
         let fieldSets;
         if (responses) {
-            fieldSets = (0, utility_1.responseSchema)(responses['200'] ?? (0, utility_1.rangeResponse)(responses));
+            fieldSets = (0, utility_1.responseSchema)(responses['200'] ?? responses['201'] ?? (0, utility_1.rangeResponse)(responses));
             if (null == fieldSets && answersOnlyAccepted(responses)) {
                 fieldSets = (0, utility_1.responseSchema)(responses['202']);
+                fromAccepted = null != fieldSets;
             }
-            if ('list' == mop.name) {
-                const unwrapped = transformRecords(fieldSets, mpoint.t?.res) ?? unwrapArrayWrapper(fieldSets);
-                envelope = null == unwrapped ? (0, utility_1.composedEnvelopeProp)(fieldSets, 'list') : null;
-                const itemkey = (0, utility_1.itemEnvelopeOf)(mpoint.t?.res);
-                if (unwrapped) {
-                    fieldSets = null == itemkey ? unwrapped :
-                        (0, utility_1.mergedProperties)(unwrapped)?.[itemkey] ?? unwrapped;
-                }
-                else if (null != envelope) {
-                    fieldSets = (0, utility_1.mergedProperties)(fieldSets)?.[envelope]?.items;
-                }
-                else {
-                    const fromCreated = (0, utility_1.responseSchema)(responses['201'])?.items;
-                    if (fromCreated)
-                        fieldSets = fromCreated;
-                }
-            }
-            else if ('put' === method && null == fieldSets) {
+            if (null == fieldSets && 'put' === method && 'list' !== mop.name) {
                 fieldSets = (0, utility_1.responseSchema)(responses['201']);
             }
-            if ('list' != mop.name) {
-                const props = fieldSets?.properties;
-                envelope = (0, utility_1.envelopeProp)(props, mop.name);
-                if (null != envelope) {
-                    fieldSets = props[envelope];
-                }
-                else {
-                    envelope = (0, utility_1.composedEnvelopeProp)(fieldSets, mop.name);
-                    if (null != envelope) {
-                        fieldSets = (0, utility_1.mergedProperties)(fieldSets)?.[envelope];
-                    }
-                }
-            }
+            const place = transformPlace(fieldSets, mpoint.t?.res);
+            fieldSets = place.record;
+            envelope = place.envelope;
         }
         if (isAction && !namesEntity(fieldSets, ment, def)) {
-            return fielddefs;
+            return { defs: fielddefs };
         }
-        // A QUERY (RFC 10008) body is a filter, not the entity shape, so a QUERY
-        // op's fields come from its response alone; an action's body is the
-        // verb's arguments, never the record.
+        // A QUERY (RFC 10008) body, and a list's, is a filter, not the entity
+        // shape, so their fields come from the response alone; an action's body
+        // is the verb's arguments, never the record.
         const reqschema = (0, body_1.requestFieldSchema)(def, mpoint, media);
-        if ((requestBody || null != reqschema) && 'query' !== method && !isAction) {
+        if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
             // What the call sends is required where the request says so. The
             // response's `required` describes the answer, so a property the request
             // also declares is marked to leave the op's requiredness alone.
             const sent = composedFields(reqschema);
             const declared = new Set(sent.map((fd) => fd.key$));
-            fielddefs.push(...composedFields(fieldSets).map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent);
+            record.push(...composedFields(fieldSets));
+            fielddefs.push(...record.map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent);
         }
         else {
             if (fieldSets && (Array.isArray(fieldSets.allOf) || fieldSets.properties)) {
                 fieldSets = [fieldSets];
             }
             (0, jostraca_1.each)(fieldSets, (fieldSet) => {
-                fielddefs.push(...composedFields(fieldSet));
+                record.push(...composedFields(fieldSet));
             });
+            fielddefs.push(...record);
         }
     }
     // Fallback: infer fields from example response data when no schema properties found
@@ -727,7 +737,34 @@ function findFieldDefs(ment, mop, mpoint, def, media) {
     if (null != carrier) {
         fielddefs.push(carrierDef(carrier));
     }
-    return fielddefs;
+    return { defs: fielddefs, copy: fromAccepted ? undefined : copyOf(record) };
+}
+function copyOf(record) {
+    return 0 === record.length ? undefined : new Set(record
+        .filter((fd) => true === fd.required)
+        .map((fd) => (0, utility_1.fieldName)(fd.key$)));
+}
+// The record where the response transform reads, in an item envelope under its
+// key; an array there holds records as its items.
+function transformPlace(schema, res) {
+    const keys = bodyKeys(res);
+    let record = schema;
+    for (const key of keys) {
+        record = (0, utility_1.mergedProperties)(record)?.[key];
+    }
+    if (true === (0, utility_1.propIsList)(record) && null != record.items) {
+        record = record.items;
+    }
+    const itemkey = (0, utility_1.itemEnvelopeOf)(res);
+    if (null != itemkey) {
+        record = (0, utility_1.mergedProperties)(record)?.[itemkey] ?? record;
+    }
+    return { record, envelope: 0 < keys.length ? keys.join('.') : null };
+}
+// The keys a `body.<path>` reference reads; none for any other transform.
+function bodyKeys(res) {
+    const m = 'string' === typeof res ? res.match(/^`body((?:\.[^`.]+)*)`$/) : null;
+    return null == m ? [] : m[1].split('.').slice(1);
 }
 // An action's request fields are its own, so it declares no carrier.
 function carrierOf(mpoint, def, media) {
@@ -863,59 +900,21 @@ function findExampleObject(opdef, envelope) {
         return unwrapExample(example, envelope);
     return null;
 }
-// Through the envelope, then to a list's first item. A scalar where the
-// envelope should be means the example disagrees with it, so it is kept whole.
+// Through the envelope, then to a list's first item. An envelope the example
+// lacks, or holds a scalar at, disagrees with it, so it is kept whole.
 function unwrapExample(example, envelope) {
-    if (null != envelope && null != example && 'object' === typeof example &&
-        !Array.isArray(example) && Object.prototype.hasOwnProperty.call(example, envelope)) {
-        const inner = example[envelope];
-        if (null != inner && 'object' === typeof inner) {
-            example = inner;
-        }
+    let inner = example;
+    for (const key of null == envelope || '' === envelope ? [] : envelope.split('.')) {
+        inner = null != inner && 'object' === typeof inner && !Array.isArray(inner) &&
+            Object.prototype.hasOwnProperty.call(inner, key) ? inner[key] : undefined;
+    }
+    if (null != inner && 'object' === typeof inner) {
+        example = inner;
     }
     if (Array.isArray(example)) {
         return example.length > 0 ? example[0] : null;
     }
     return example;
-}
-// The records a list's response transform reads from one property of the body,
-// so its fields follow the list it chose among several.
-function transformRecords(schema, res) {
-    const m = 'string' === typeof res ? res.match(/^`body\.([^`.]+)`$/) : null;
-    const items = null == m ? null : (0, utility_1.mergedProperties)(schema)?.[m[1]]?.items;
-    return null != items && 'object' === typeof items &&
-        (null != items.properties || Array.isArray(items.allOf)) ? items : null;
-}
-function unwrapArrayWrapper(schema) {
-    if (null == schema || 'object' !== typeof schema)
-        return null;
-    // Direct list shape — caller can resolve from items directly.
-    if (schema.type === 'array' && schema.items) {
-        const items = schema.items;
-        if (items && (items.properties || Array.isArray(items.allOf))) {
-            return items;
-        }
-        return null;
-    }
-    if (null == schema.properties || 'object' !== typeof schema.properties)
-        return null;
-    let resolved = null;
-    for (const key of Object.keys(schema.properties)) {
-        const prop = schema.properties[key];
-        if (null == prop || 'object' !== typeof prop)
-            continue;
-        if (prop.type !== 'array' || null == prop.items)
-            continue;
-        const items = prop.items;
-        if (null == items || 'object' !== typeof items)
-            continue;
-        if (!items.properties && !Array.isArray(items.allOf))
-            continue;
-        if (resolved != null)
-            return null; // ambiguous: multiple array-of-object props
-        resolved = items;
-    }
-    return resolved;
 }
 function inferTypeFromValue(value) {
     if (null == value)
@@ -933,17 +932,7 @@ function inferTypeFromValue(value) {
         return 'object';
     return 'string';
 }
-// A carrier keeps its array type for its operation where it meets a field of
-// another type. An answer's declaration of a field the request also declares
-// says nothing of the operation.
-function mergeField(mop, existingField, newField, carrier = false, answer = false) {
-    if (!answer &&
-        (newField.r !== existingField.r || (carrier && !(0, body_1.sameType)(newField.t, existingField.t)))) {
-        existingField.op[mop.name] = {
-            req: newField.r,
-            type: newField.t,
-        };
-    }
+function mergeField(existingField, newField) {
     if (null == existingField.sh && null != newField.sh) {
         existingField.sh = newField.sh;
     }

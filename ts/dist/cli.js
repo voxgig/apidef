@@ -54,6 +54,7 @@ const node_util_1 = require("node:util");
 const shape_1 = require("shape");
 const apidef_1 = require("./apidef");
 const guide_1 = require("./guide/guide");
+const leave_1 = require("./leave");
 const Pkg = require('../package.json');
 const GUIDE_FILE = 'guide.aontu';
 const LEGACY_GUIDE_FILE = 'guide.aon';
@@ -204,8 +205,10 @@ async function makeRunBuild(project, options) {
 function report(result, project, io) {
     if (result.ok) {
         const entities = Object.keys(result.apimodel?.main?.kit?.entity || {});
+        const leave = result.apimodel?.main?.kit?.info?.leave;
         io.log('voxgig-apidef: ok' +
             '  model: ' + project.folder +
+            (null == leave ? '' : '  left out: ' + (0, leave_1.leaveNote)(leave)) +
             '  entities: ' + (0 < entities.length ? entities.join(' ') : 'none'));
     }
     else {
