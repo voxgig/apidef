@@ -758,6 +758,182 @@ as a short literal does. A bare number is never a noun, and an action
 resolves past one, so `/account/2/verify` is `verify` on `account`
 (`verb-noun-def.json`).
 
+### Rulings 49 to 65
+
+These change TypeScript first and the Go port to match, each with a
+definition under `ts/test/def/` or a shared table under `test/`, pinned in
+both rulings suites, and every definition's routes in `test/def-routes.tsv`.
+Rulings 49 to 59 decide what a route names and does, 60 to 63 which body
+holds an entity's fields and what the build says about it, and 64 and 65
+what a build takes in.
+
+49. **A trailing verb names the noun before it, tag or no tag.** A tag names
+    an entity only when the path gives no usable noun:
+    `POST /archive/photos/search` tagged `Archive` is `photo` with the action
+    `search`, and `GET /sso/okta/start` tagged `sso` is `okta` with `start`
+    (`entityPathMatch_tpte`, `verb-tag-def.json`).
+50. **Nine more words are verbs.** `resolve`, `unresolve`, `finalize`,
+    `rotate`, `clear`, `warm`, `snooze`, `compact` and `enroll` join the verb
+    words, and a plural literal still stays a noun: `POST /drones/enroll` is
+    `drone` with `enroll`, and `GET /snoozes` lists `snooze` (`VERB_WORDS`,
+    `trailing-verb-def.json`).
+51. **`depluralize` knows the whole `-se` family.** `leases` is `lease`,
+    `purposes` is `purpose` and `uses` is `use`, while `statuses`,
+    `addresses`, `processes` and `analyses` keep their singulars
+    (`depluralize`, `se-plural-def.json`).
+52. **A `$ref` into another schema's properties names nothing.** The route
+    is named from its path, as for an inline schema:
+    `GET /gardens/{gardenId}/pages/bed_totals` answering
+    `Garden/properties/totals` is `bed_total` (`CMP_REF_RE`,
+    `schema-pointer-def.json`).
+53. **A two-letter literal names as written.** At the last resort `/db` is
+    `db` and `/me` is `me`, and a single letter is still padded, so `/x` is
+    `xnt` (`ensureMinEntityName`, `two-letter-def.json`).
+54. **A schema name keeps only the words its paths show.** A name that holds
+    the path's noun beside words the path never shows drops those words.
+    Parameter names count, and every path answering the schema with the same
+    parameters must show a kept word: `ManagedRobotZetaLifecycle`, answering
+    `/robots/{id}/nova/lifecycle` and `/robots/{id}/zeta/lifecycle`, is
+    `robot_lifecycle`, while `ManagedRobotDocking` on
+    `/robots/{id}/nova/dock` ends in no literal of its path and keeps every
+    word (`shownName`, `codename-def.json`).
+55. **A current route wins over its deprecated twin.** In a selector clash
+    the current route takes the plain selector. A twin the definition marks
+    `deprecated: true`, with the same operation, required arguments and
+    action, takes the literals that set it apart joined to that action, and
+    its old action is written switched off (`deprecated-twin`), so
+    `.../clawder/threads/{thread_id}/archive` is `clawder_archive` beside the
+    `/spark` route's `archive`. Where neither route is deprecated, or both
+    are, the build still warns (`separateDeprecatedTwins`,
+    `separateSharedPoints`, `deprecated-twin-def.json`).
+56. **Same-named collections that share no record are separate entities,
+    named for the literal before them.** A collection is a literal naming
+    the entity that is plural or has an item route, and its record is its
+    item route's, else its own. Collections that share a record, or a
+    collection with none, take the literal right before them joined to the
+    entity's name, so `/networking/spaces` is `networking_space`, while
+    `/catalog/books` and `/store/books` share `Book` and stay `book`, as
+    ruling 17 has it. A version or the entity's own name names nothing, and
+    a key names nothing until the name it leaves is another collection's.
+    Then a collection that answers a named record takes the nearest literal
+    before its key, so `/apps/{appId}/deployments` is `app_deployment`,
+    unless that record, cleaned as a component name, is the entity's own, as
+    `Component` keeps `/pages/{pageId}/components` on `component`. A
+    collection with no named record keeps the literal right before it, and
+    nothing splits unless two names remain. So Composal's hosting app and
+    verification project environments are `app_environment` and
+    `project_environment` (`separateNamespaces`, `cleanCmp`,
+    `namespace-collection-def.json`).
+57. **All methods of a path and its item path land on one entity.** The
+    path's own `GET` decides, then the item path's, then the majority, and a
+    tie goes to the method considered first (`QUERY`, `POST`, `PUT`,
+    `PATCH`, `DELETE`), then to the name first by code point. A route the
+    entity already holds keeps its actions. Actions the joined methods bring
+    arrive switched off (`same-path`), as does an action named for the
+    entity (`own-collection`). So EdgeTier's webhook secret create and
+    delete join `event_webhook_secret`, the entity its `GET` lists
+    (`joinPathMethods`, `path-methods-def.json`).
+58. **Beneath a record's key, a command is decided by its answer.** A `POST`
+    that is its path's only method, to a literal that is no verb word, with
+    only singular literals since the key, acts on the record when it answers
+    nothing or that record: the one the key's item route reads, else a
+    component named for the entity. Nothing is no body, a JSON body with no
+    schema, or an object declaring no properties. The literals after the key,
+    as written, are the action. One that answers another record declaring an
+    id of its own (`id`, `<literal>_id` or the key of an item route beneath
+    it) is a child entity, so EdgeTier's
+    `POST /interactions/{interaction_id}/recordings` creates `recording`,
+    and `.../recordings/urls` is its action `urls` (`commandOfItem`,
+    `childCommand`, `command-answer-def.json`).
+59. **A list reads the array named for its entity, and a `GET` with none is
+    a load.** The array is named for the entity by its name in either
+    number, else by the last words of the name, longest first, else as the
+    one array of the entity's own component. An array of the response's own
+    component never counts, and reading the named array raises no
+    beside-data warning. A `GET` that would read its whole body is a `load`,
+    its `why_op` ending in `one-record`, unless its one array sits beside
+    nothing but status and paging. Other methods keep the list and the
+    whole-body warning (`entityRecordList`, `holdsPage`, `holds-page`,
+    `list-answer-def.json`).
+60. **A `201` answer is the record the create made.** It gives fields as a
+    `200` answer does, for a create and for any method with no `200`:
+    EdgeTier's `POST /event-webhooks/{event_webhook_id}/secrets` gives its
+    entity the fields of `EventWebhookSecretCreated`, and `recording` takes
+    `recordingId` from the `Recording` its create answers (`pointFields`,
+    `created-answer-def.json`).
+61. **Fields come from the record the transform unwraps.** Each operation's
+    `transform.res`, the heuristic's or a project guide's, reads the record,
+    and the keys beside it are envelope. Where the transform reads the whole
+    body, the body is the record, and a list's request body is its filter.
+    So Superlog's `GET /alerts/{alertId}` gives no `activations` field, and
+    its telemetry searches no `since` or `until` (`transformPlace`,
+    `transform-place`, `record-envelope-def.json`).
+62. **A field is required only when every copy of the record requires it.**
+    The copies are the records that the load, list, create, update and patch
+    answers carry, an action's answer naming the entity, and a GraphQL type.
+    A request body omits what the server assigns and an example states
+    nothing required, so neither is a copy, and a `202` answer describes the
+    request rather than the record, so it is none either. Superlog's
+    `firingGroups`, only in the list's copy, is optional, and a create still
+    requires what its body requires, through `op.create.req`
+    (`settleRequired`, `record-copies-def.json`).
+63. **A load warns about what it drops, and the project guide settles read
+    warnings.** A load that unwraps one key warns about the arrays of records
+    beside it, tested as for a list. Read warnings are held through the guide
+    stage. One is settled when the project's own guide, the entry file less
+    its two standard includes, gives that operation a `transform.res` of any
+    value, matched by method; it is logged at `INFO` as `warning-resolved`
+    and not counted, so it no longer makes the build partial
+    (`warnLoadBody`, `settleReadWarnings`, `load-drops-def.json`).
+64. **A definition without paths, or cut off, fails the build.** An OpenAPI
+    or Swagger definition whose `paths` is missing or not an object exits
+    `1` right after parsing, naming the problem and the file, before
+    anything is written or removed. So does a source that opens with `{` or
+    `[` and ends inside a string or with a bracket still open, wherever the
+    cut falls, which the lenient parser would otherwise close. Strict JSON
+    passes at once; a complete source with comments, trailing commas or
+    single quotes still builds, a YAML block document is not checked, and
+    `paths: {}` still builds (`pathsProblem`, `cutOffProblem`,
+    `paths-problem`, `cut-off`).
+65. **Three switches in `guide: leave` leave operations out by what the
+    definition says of them.** Each is off until the project's guide sets
+    it. `deprecated: true` leaves out an operation marked
+    `deprecated: true`; `internal: true` one marked `x-internal: true`, read
+    on the operation object and only while the switch is set, the one
+    exception ADR-002 records; and `credential: except: [...]` one whose
+    resolved security requirement is required and has no alternative whose
+    every scheme the list names, so an operation with no requirement or an
+    empty `{}` alternative stays. A left-out operation is written
+    `active: *false` in the base guide, as is a path whose every operation
+    is left out and an entity whose every path is, so `active: true` in
+    `guide.aontu` switches each back on. The build reports each switch's
+    count in an `INFO` line, in `info.leave` and in the command line's `ok`
+    line (`leftOut`, `leave-out-def.json`).
+
+The passes meet in a fixed order. Ruling 58's command fold runs before the
+path join of 57, which runs before the namespace split of 56, and the leave
+switches of 65 run before 63 settles, so a warning is settled against the
+guide with the left-out operations already off.
+
+The same round settled readings no ruling chose. A collection's `GET`
+decides before its item's, and the item's before the majority when the
+collection has none (57). A twin that cannot be renamed stays as it is and
+the build warns (55). Odd namespaces are named as written, so `/me/emails`
+is `me_email`. A collection with no named record still counts in a clash,
+so `/teams/{teamId}/members`, answering a `MemberRole`, is `team_member`
+beside a schema-less `/orgs/{orgId}/members` that stays `member`, and a
+name taken from before a key can join an entity the literal reading
+already made, as GitHub's `/users/{username}/keys` joins `user_key` (56). An answer counts as nothing when it is missing, a JSON
+body with no schema or an object declaring no properties, but not a
+typeless `{}` schema, and a record answer without an id of its own, such as
+a transcript carrying only `call_id`, stays an action of the record (58).
+Only a `GET` becomes a load, and a route whose answer is its own record,
+like GitLab's billable members, is now one (59). `certificate/rotate`
+beneath a node's key is `node` with `certificate_rotate` (50). Read
+warnings now come after guide unification, so their order in
+`warn.history` changed (63). An operation is counted under each switch that
+leaves it out, and `except: []` reads as unset (65).
+
 ## Known divergences from `heuristic01`
 
 None on the test definitions or `apidef-validate`. Elsewhere the two can
