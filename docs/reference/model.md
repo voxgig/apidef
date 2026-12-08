@@ -380,8 +380,8 @@ A scheme counts as declared when the spec has a `securitySchemes` or
 `securityDefinitions` entry, or a `security` list with an entry anywhere,
 or the guide's `security` declares one. A list counts a name as written,
 so an alternative naming a scheme the spec never defines still makes the
-operation `required`, and a spec whose only `security` is `[{}]` makes its
-operations `optional` with no scheme declared.
+operation `required`, and a spec that defines no scheme and whose only
+`security` is `[{}]` makes its operations `optional`.
 
 `unspecified` is not `none`. A spec that declares an API key and gives no
 operation a list says nothing about whether a call needs the key, so its

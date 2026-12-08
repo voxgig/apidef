@@ -245,9 +245,17 @@ and for a `security` list whose one entry is `{}`.
 
 The requirement is per operation: its resolved `security`
 (`ts/src/resolved.ts`: the method's own, else the definition's, and a guide
-`contract.security` replaces either), where an empty list, or an empty `{}`
-among the alternatives, means none. The model keeps no requirement per
-operation today.
+`contract.security` replaces either), where an empty list means no
+credential and an empty `{}` among the alternatives means a call without one
+is accepted. The model records that requirement per operation: every entity
+operation point carries `cr` (`ts/src/credential.ts`). It is `required`,
+`optional` or `none` as the resolved list reads, also `none` when neither
+the definition nor the guide declares a scheme, and `unspecified` when a
+scheme is declared but no list applies or the definition is a GraphQL
+schema. `main.kit.info.credential` counts every operation of the definition
+by the same four values. `unspecified` is not `none`: it says the definition
+is silent, so a consumer that reads it as either required or open is
+guessing and should say so.
 
 So never name, document or derive a fact as "requires auth" from a declared
 scheme; a new fact about security says which of the two it is; and a
