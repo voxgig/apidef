@@ -6,24 +6,28 @@
     "batch.create POST /batches exist=batches action= req=\"`reqdata.batches`\" bf=[\"batches\"]",
     "beacon.create POST /beacons exist=pings action= req=\"`reqdata.pings`\" bf=[\"pings\"]",
     "bin.create POST /bins exist=bins action= req=\"`reqdata.bins`\" bf=[\"bins\"]",
+    "board.create POST /boards/{board_id}/marks exist=id,marks action=marks req=\"`reqdata.marks`\" bf=[\"marks\"]",
+    "board.create POST /boards/{board_id}/notes exist=id,notes action=notes req=\"`reqdata.notes`\" bf=[\"notes\"]",
+    "board.create POST /boards/{board_id}/drums exist=id action=drums req=\"`reqdata.drums`\" bf=[\"drums\"]",
     "broadcast.create POST /broadcasts exist=sms_messages action= req=\"`reqdata.sms_messages`\" bf=[\"sms_messages\"]",
     "chip.create POST /chips exist=chips action= req=\"`reqdata.chips`\" bf=[\"chips\"]",
+    "class.create POST /classes/{class_id}/grades exist=grades,id action=grades req=\"`reqdata.grades`\" bf=[\"grades\"]",
     "coil.create POST /coils exist= action= req=\"`reqdata`\" bf=false",
     "coin.create POST /coins exist=coins action= req=\"`reqdata.coins`\" bf=[\"coins\"]",
     "crate.create POST /crates exist=crates action= req=\"`reqdata.crates`\" bf=[\"crates\"]",
     "crew.create POST /crews exist=crews action= req=\"`reqdata.crews`\" bf=[\"crews\"]",
     "deck.create POST /decks exist= action= req={\"title\":\"`reqdata.title`\"} bf=[\"title\"]",
+    "desk.create POST /desks/{desk_id}/memos exist=id,memos action=memos req=\"`reqdata.memos`\" bf=[\"memos\"]",
     "doc.update PATCH /docs/{doc_id} exist=doc_change_list,id action= req=\"`reqdata.doc_change_list`\" bf=[\"doc_change_list\"]",
     "doc.update PUT /docs/{doc_id}/archive exist=id action=archive req=\"`reqdata`\" bf=null",
-    "drum.create POST /boards/{board_id}/drums exist=board_id action= req=\"`reqdata.drums`\" bf=[\"drums\"]",
-    "drum.create POST /drums exist=drum_list action= req=\"`reqdata.drum_list`\" bf=[\"drum_list\"]",
+    "drum.create POST /drums exist=drums action= req=\"`reqdata.drums`\" bf=[\"drums\"]",
     "event.create POST /events exist=events action= req=\"`reqdata.events`\" bf=[\"events\"]",
     "flag.create POST /flags exist=flags action= req=\"`reqdata.flags`\" bf=[\"flags\"]",
     "flask.create POST /flasks exist=flasks action= req=\"`reqdata.flasks`\" bf=[\"flasks\"]",
     "flock.create POST /flocks exist=sheep action= req=\"`reqdata.sheep`\" bf=[\"sheep\"]",
     "form.create POST /forms exist= action= req=\"`reqdata`\" bf=null",
-    "grade.create POST /classes/{class_id}/grades exist=class_id,grades action= req=\"`reqdata.grades`\" bf=[\"grades\"]",
-    "grade.create POST /grades exist=grade_list action= req=\"`reqdata.grade_list`\" bf=[\"grade_list\"]",
+    "game.create POST /games/{game_id}/scores exist=id,scores action=scores req=\"`reqdata.scores`\" bf=[\"scores\"]",
+    "grade.create POST /grades exist=grades action= req=\"`reqdata.grades`\" bf=[\"grades\"]",
     "herd.create POST /herds exist=oxen action= req=\"`reqdata.oxen`\" bf=[\"oxen\"]",
     "hero.create POST /heroes exist=heroes action= req=\"`reqdata.heroes`\" bf=[\"heroes\"]",
     "hoop.create POST /hoops exist= action= req=\"`reqdata`\" bf=false",
@@ -32,14 +36,12 @@
     "keg.create POST /kegs exist=kegs action= req=\"`reqdata.kegs`\" bf=[\"kegs\"]",
     "kit.create POST /kits exist=kits action= req=\"`reqdata.kits`\" bf=[\"kits\"]",
     "label.create POST /labels exist= action= req=\"`reqdata`\" bf=false",
+    "list.create POST /lists/{list_id}/todos exist=id,todo_items action=todos req=\"`reqdata.todo_items`\" bf=[\"todo_items\"]",
     "lookup.list QUERY /lookups exist=lookups action= req=\"`reqdata.lookups`\" bf=[\"lookups\"]",
     "loop.create POST /loops exist=loops action= req=\"`reqdata.loops`\" bf=[\"loops\"]",
-    "mark.create POST /boards/{board_id}/marks exist=board_id,marks action= req=\"`reqdata.marks`\" bf=[\"marks\"]",
     "mark.create POST /marks exist=marks action= req=\"`reqdata.marks`\" bf=[\"marks\"]",
-    "memo.create POST /desks/{desk_id}/memos exist=desk_id,memos action= req=\"`reqdata.memos`\" bf=[\"memos\"]",
     "memo.create POST /memos exist=memos action= req=\"`reqdata.memos`\" bf=[\"memos\"]",
     "message.create POST /mms/v1/messages exist=messages action= req=\"`reqdata.messages`\" bf=[\"messages\"]",
-    "note.create POST /boards/{board_id}/notes exist=board_id,note_list action= req=\"`reqdata.note_list`\" bf=[\"note_list\"]",
     "note.create POST /notes exist= action= req=\"`reqdata`\" bf=[\"notes\",\"text\"]",
     "notice.create POST /notices exist=notices action= req=\"`reqdata.notices`\" bf=[\"notices\"]",
     "pallet.create POST /pallets exist= action= req={\"pallet\":\"`reqdata`\"} bf=[\"name\",\"weight\"]",
@@ -49,8 +51,7 @@
     "rim.create POST /rims exist= action= req=\"`reqdata`\" bf=false",
     "ring.create POST /rings exist=rings action= req=\"`reqdata.rings`\" bf=[\"rings\"]",
     "roll.create POST /rolls exist=rolls action= req=\"`reqdata.rolls`\" bf=[\"rolls\"]",
-    "score.create POST /games/{game_id}/scores exist=game_id,scores action= req=\"`reqdata.scores`\" bf=[\"scores\"]",
-    "score.create POST /scores exist=score_list action= req=\"`reqdata.score_list`\" bf=[\"score_list\"]",
+    "score.create POST /scores exist=scores action= req=\"`reqdata.scores`\" bf=[\"scores\"]",
     "series.create POST /series exist=series,series_list action= req=\"`reqdata.series_list`\" bf=[\"series_list\"]",
     "session.load GET /sessions/{session_id} exist=id action= req=\"`reqdata`\" bf=null",
     "session.remove DELETE /sessions exist=sessions action= req=\"`reqdata.sessions`\" bf=[\"sessions\"]",
@@ -60,7 +61,6 @@
     "tag.create POST /tags exist= action= req=\"`reqdata.tags`\" bf=[\"tags\"]",
     "ticket.create POST /tickets exist=ticket_list action= req=\"`reqdata.ticket_list`\" bf=[\"ticket_list\"]",
     "ticket.update PUT /tickets/{ticket_id} exist=id action= req=\"`reqdata`\" bf=[\"tickets\"]",
-    "todo.create POST /lists/{list_id}/todos exist=list_id,todo_item_list action= req=\"`reqdata.todo_item_list`\" bf=[\"todo_item_list\"]",
     "todo.create POST /todos exist= action= req=\"`reqdata`\" bf=[\"title\"]",
     "tote.create POST /totes exist=totes action= req=\"`reqdata.totes`\" bf=[\"totes\"]",
     "tub.create POST /tubs exist=tubs action= req=\"`reqdata.tubs`\" bf=[\"tubs\"]",
@@ -128,6 +128,13 @@
         "syn": true
       }
     },
+    "board": {
+      "id": {
+        "t": "`$STRING`",
+        "r": false,
+        "syn": true
+      }
+    },
     "broadcast": {
       "messages": {
         "t": "`$ARRAY`",
@@ -143,6 +150,13 @@
     "chip": {
       "chips": {
         "t": "`$ARRAY`",
+        "r": false,
+        "syn": true
+      }
+    },
+    "class": {
+      "id": {
+        "t": "`$STRING`",
         "r": false,
         "syn": true
       }
@@ -181,6 +195,13 @@
         "r": false
       }
     },
+    "desk": {
+      "id": {
+        "t": "`$STRING`",
+        "r": false,
+        "syn": true
+      }
+    },
     "doc": {
       "doc_change_list": {
         "t": "`$ARRAY`",
@@ -201,11 +222,6 @@
       }
     },
     "drum": {
-      "drum_list": {
-        "t": "`$ARRAY`",
-        "r": false,
-        "syn": true
-      },
       "drums": {
         "t": "`$ARRAY`",
         "r": false,
@@ -260,8 +276,15 @@
         "r": false
       }
     },
+    "game": {
+      "id": {
+        "t": "`$STRING`",
+        "r": false,
+        "syn": true
+      }
+    },
     "grade": {
-      "grade_list": {
+      "grades": {
         "t": [
           "`$ONE`",
           [
@@ -269,11 +292,6 @@
             "`$NULL`"
           ]
         ],
-        "r": false,
-        "syn": true
-      },
-      "grades": {
-        "t": "`$ARRAY`",
         "r": false,
         "syn": true
       }
@@ -328,6 +346,13 @@
       }
     },
     "label": {},
+    "list": {
+      "id": {
+        "t": "`$STRING`",
+        "r": false,
+        "syn": true
+      }
+    },
     "lookup": {
       "id": {
         "t": "`$STRING`",
@@ -386,11 +411,6 @@
       "id": {
         "t": "`$STRING`",
         "r": false
-      },
-      "note_list": {
-        "t": "`$ARRAY`",
-        "r": false,
-        "syn": true
       },
       "notes": {
         "t": "`$STRING`",
@@ -471,7 +491,7 @@
       }
     },
     "score": {
-      "score_list": {
+      "scores": {
         "t": [
           "`$ONE`",
           [
@@ -479,11 +499,6 @@
             "`$NULL`"
           ]
         ],
-        "r": false,
-        "syn": true
-      },
-      "scores": {
-        "t": "`$ARRAY`",
         "r": false,
         "syn": true
       }
@@ -568,11 +583,6 @@
       "title": {
         "t": "`$STRING`",
         "r": false
-      },
-      "todo_item_list": {
-        "t": "`$ARRAY`",
-        "r": false,
-        "syn": true
       },
       "todo_items": {
         "t": "`$INTEGER`",

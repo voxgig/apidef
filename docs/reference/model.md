@@ -383,6 +383,11 @@ and [`ts/test/def/record-copies-def.json`](../../ts/test/def/record-copies-def.j
 | `name` | `string` | `load`/`list`/`create`/`update`/`remove`/`patch` |
 | `points` | `ModelPoint[]` | every concrete path/method producing this op, the longest `q.exist` first; among points of one length a plain point comes before an action point, actions sort by `q.$action`, and then `q.exist` decides |
 
+An operation's name is the one the guide gives it, which reads the response
+as well as the route: a `GET` whose body is one object in which the guide
+finds no array of records to list is a `load`, even where its path ends in a
+plural, as [Response envelopes](./guide.md#response-envelopes) describes.
+
 ### `ModelPoint`
 
 The shared `%op-points` type defines each item in an operation's `points`

@@ -508,6 +508,55 @@ parameter is the request body these rules read, as an OpenAPI 3
 [`ts/test/swagger-twin.test.ts`](../../ts/test/swagger-twin.test.ts) builds
 one definition written both ways.
 
+A list reads first the array of records its body names for its entity,
+before any of the preceding rules. An array matches when its name is the
+entity's, singular or plural, so a page that holds `waiting_runs`, a
+`schedule`, `dreams` and its `pagination` lists `body.dreams` for `dream`.
+Else it matches when its name is the last words of the entity's name, the
+longest such name first, so `skills` is the array of `agent_skill`. Else it
+is the one array of the entity's own component, so an `items` array of
+`AgentApp` records is the array of `agent_app`. An array of the response's
+own component never matches, because it nests in the record rather than
+listing it. A list that reads such an array is not reported for reading
+beside data of the object it sits in, since the entity's name says which
+array it lists, and it is still reported for each other array of records it
+drops. `entityRecordList` in
+[`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) is the
+rule.
+
+A `GET` that a list would read whole answers one record, so the guide calls
+it a `load`, and the `why_op` it records ends in `one-record`. Its body is
+an object that holds no array named for the entity, is no envelope and
+carries no item envelope. A workspace's settings, or one view of its
+activity, load for that reason although their paths end in no key. The
+operation takes the key `load`, or the method's lower-case name where the
+path holds a `load` already. A page is the exception: an object that holds
+one array beside nothing but the status, paging, and page metadata
+properties a page may hold stays a list, whatever its items are, and is
+reported for reading its whole body. `holdsPage` in
+[`ts/src/utility.ts`](../../ts/src/utility.ts) is that test. A list of
+another method keeps its name, so a `POST` search that answers a whole
+object is still a list, and is reported.
+
+The entity's own record is such a body too, whatever lists it holds, so a
+route that declares one record is a load even where the API answers it with
+an array. A guide entry that switches the load off and declares a `GET` list
+makes it a list again:
+
+```jsonic
+guide: entity: member: path: "/groups/{id}/members": op: {
+  load: active: false
+  list: method: GET
+}
+```
+
+The rows of [`test/list-body.tsv`](../../test/list-body.tsv) and
+[`test/holds-page.tsv`](../../test/holds-page.tsv) pin these in both builds,
+the row `its-own-record-on-a-plural-route` among them, and the rulings
+tests in [`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
+[`go/rulings_test.go`](../../go/rulings_test.go) pin them for the whole spec
+on [`ts/test/def/list-answer-def.json`](../../ts/test/def/list-answer-def.json).
+
 ### Shared schemas
 
 A route is one path and one method. Its resource is the name the path's
@@ -831,6 +880,31 @@ move, the `command-merge` tests in
 [`ts/test/def/command-action-def.json`](../../ts/test/def/command-action-def.json)
 pins it end to end in both builds.
 
+A `POST` to a literal beneath a record's key is named by what it answers
+when `POST` is its path's only method, the literal is no verb word, and
+every literal between the key and it is singular. It acts on the record
+when nothing lies beneath its path and its success response holds no body,
+a JSON body with no schema, or an object that declares no properties, or
+when it answers the record the key addresses: the record the item route at
+that key answers with, else a component named for the record's entity. The
+record's entity then takes the route, with the literals after the key as
+the action, snake-cased as written and joined, as `desk_marked_read` is
+beneath an agent's key, and `why_path` records `command-of-item` with the
+entity. A `POST` that answers another record, one that declares `id`, the
+key its literal names (`recording_id` beneath `recordings`) or the key of
+an item route beneath it, other than the record's own key, is a child
+entity, which the command move leaves where it is. EdgeTier's
+`POST /interactions/{interaction_id}/recordings` answers a recording that
+carries an id of its own, so it is `create` on `recording`, keyed by
+`interaction_id`, and `POST /interactions/{interaction_id}/recordings/urls`,
+which answers no record, is `create` on `recording` with the action `urls`.
+A record that declares no key of its own, such as a transcript that carries
+only its call's id, makes no child, so the command move makes the route the
+record's action. `commandOfItem` and `childCommand` in
+[`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) are the
+rule, and the rulings tests pin it in both builds on
+[`ts/test/def/command-answer-def.json`](../../ts/test/def/command-answer-def.json).
+
 ### Methods of one path
 
 After the command move, the methods of a path `/X`, and of its item path
@@ -1057,6 +1131,41 @@ guide: entity: avatar: path: "/avatars/{avatar_id}": op: load: response: media: 
 # record untyped. A dotted path, such as `owner.login`, is kept as `from`.
 guide: entity: issue: id: from: id: "key"
 ```
+
+### Read warnings
+
+The guide reports an operation whose read it cannot be sure of, naming the
+operation, its method and its route:
+
+| note | when |
+|---|---|
+| `` list <method> <path> reads its whole body, … `` | a `GET` list whose one array holds no records, as a page of names does, or a list of another method whose body holds no array to read |
+| `` list <method> <path> reads `body.<key>` and drops … `` | a list reads one array of records and drops the others beside it |
+| `` list <method> <path> reads `body.<key>`, beside data of the object it is in `` | a list reads an array of records, other than the one named for its entity, from an object with data of its own |
+| `` load <method> <path> reads `body.<key>` and drops … `` | a load unwraps one key and drops the arrays of records beside it |
+
+For a list and a load alike, an array of records is an array whose items
+are objects; `recordLists` in [`ts/src/utility.ts`](../../ts/src/utility.ts)
+is that test. Such a warning is settled when the guide entry file, or a file
+it includes other than the guide model and the base guide, declares the
+operation's `transform.res`, whatever its value. A settled warning is logged
+at `info` as `warning-resolved`, with its note ending
+`resolved in guide.aontu`, and is left out of `warn.history`,
+`apidef-warnings.txt` and the count of a partial build. The base guide's own
+defaults settle nothing, since they are the reading the warning questions.
+Superlog's alert load reads `body.alert` and drops the `activations` beside
+it, and this entry settles it:
+
+```jsonic
+guide: entity: alert: path: "/alerts/{alertId}": op: load: transform: res: "`body.alert`"
+```
+
+An entry that reads `activations` instead settles it too. The operation is
+the one the guide holds under that route with the warning's method, keyed
+as the guide keys it. `settleReadWarnings` in
+[`ts/src/guide/guide.ts`](../../ts/src/guide/guide.ts) is the rule, and the
+rulings tests pin it in both builds on
+[`ts/test/def/load-drops-def.json`](../../ts/test/def/load-drops-def.json).
 
 ### File slots
 

@@ -28,7 +28,8 @@ async function guide(def: string, strategy: string): Promise<any> {
 }
 
 
-async function build(def: string, strategy: string, transformers: boolean): Promise<any> {
+async function build(def: string, strategy: string, transformers: boolean,
+  over: { entry?: string, log?: any } = {}): Promise<any> {
   const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-rulings-'))
   staged.push(dir)
   const folder = Path.join(dir, 'model')
@@ -36,10 +37,10 @@ async function build(def: string, strategy: string, transformers: boolean): Prom
   Fs.mkdirSync(Path.join(dir, 'def'))
   Fs.copyFileSync(Path.join(DEFDIR, def), Path.join(dir, 'def', def))
   Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'),
-    '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n')
+    '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n' + (over.entry ?? ''))
   const build = await ApiDef.makeBuild({ folder, strategy })
   const bres = await build({ name: 'rulings', def }, {
-    log: SILENT,
+    log: over.log ?? SILENT,
     spec: {
       base: folder,
       buildargs: {
@@ -813,6 +814,47 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
       'POST /jobs': 'job create',
     },
   },
+  // Beneath a record's key, a command is decided by its answer: nothing or
+  // that record makes it the record's action, a record with an id of its own
+  // a child entity, and a non-record beneath the child the child's action.
+  {
+    def: 'command-answer-def.json',
+    expect: {
+      'GET /tasks/{task_id}': 'task load',
+      'POST /tasks/{task_id}/handled': 'task create handled',
+      'POST /agents/{agent_id}/desk/marked_read': 'agent create desk_marked_read',
+      'POST /agents/{agent_id}/desk/opened': 'agent create desk_opened',
+      'POST /agents/{agent_id}/lab/marked_read': 'agent create lab_marked_read',
+      'GET /reports/{report_id}': 'report load',
+      'POST /reports/{report_id}/summary': 'report create summary',
+      'GET /calls/{call_id}': 'call load',
+      'POST /calls/{call_id}/recordings': 'recording create',
+      'POST /calls/{call_id}/recordings/urls': 'recording create urls',
+      'POST /calls/{call_id}/transcript': 'call create transcript',
+    },
+  },
+  // A list reads the array its body names for its entity, and a GET that a
+  // list would read whole answers one record, so it is a load.
+  {
+    def: 'list-answer-def.json',
+    expect: {
+      'GET /agent_apps': 'agent_app list',
+      'GET /agent_skills': 'agent_skill list',
+      'GET /dreams': 'dream list',
+      'GET /readings': 'reading list',
+      'POST /reports/search': 'report list search',
+      'GET /settings': 'setting load',
+      'GET /workspace_activity': 'workspace_activity load',
+    },
+  },
+  {
+    def: 'load-drops-def.json',
+    expect: {
+      'GET /alerts': 'alert list',
+      'GET /alerts/{alert_id}': 'alert load',
+      'GET /monitors/{monitor_id}': 'monitor load',
+    },
+  },
 ]
 
 
@@ -873,6 +915,51 @@ describe('rulings', () => {
     const job = entity.job.fields
     assert.deepStrictEqual(Object.keys(job).sort(), ['duplicate', 'id', 'jobId', 'kind', 'status'])
     assert.deepStrictEqual(Object.keys(job).filter((n) => job[n].r).sort(), ['id', 'kind', 'status'])
+  })
+
+  // The list warning stays only where neither the array nor the load applies,
+  // and still names the lists of records a list drops.
+  test('list-answer-def.json transforms', async () => {
+    const bres = await build('list-answer-def.json', 'heuristic01', false)
+    const op = (ent: string, path: string, name: string) =>
+      bres.guide.entity[ent].path[path].op[name]
+    assert.strictEqual(op('dream', '/dreams', 'list').transform.res, '`body.dreams`')
+    assert.strictEqual(op('agent_skill', '/agent_skills', 'list').transform.res, '`body.skills`')
+    assert.strictEqual(op('agent_app', '/agent_apps', 'list').transform.res, '`body.items`')
+    assert.strictEqual(op('setting', '/settings', 'load').transform?.res, undefined)
+    assert.strictEqual(op('workspace_activity', '/workspace_activity', 'load').transform?.res,
+      undefined)
+    assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note), [
+      'list GET /agent_apps reads `body.items` and drops `install_targets`: ' +
+      'declare the one it reads in guide.aontu',
+      'list GET /agent_skills reads `body.skills` and drops `agents`: ' +
+      'declare the one it reads in guide.aontu',
+      'list GET /readings reads its whole body, an object holding no list of records: ' +
+      'declare what it lists in guide.aontu',
+      'list POST /reports/search reads its whole body, an object holding no list of records: ' +
+      'declare what it lists in guide.aontu',
+    ])
+  })
+
+  // A load that unwraps one key warns about the lists of records beside it,
+  // and a project guide that declares what it reads settles the warning.
+  test('load-drops-def.json warnings', async () => {
+    const drops = 'load GET /alerts/{alert_id} reads `body.alert` and drops `activations`'
+
+    const bres = await build('load-drops-def.json', 'heuristic01', false)
+    assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note),
+      [drops + ': declare the one it reads in guide.aontu'])
+
+    const lines: any[] = []
+    const log = Pino({ level: 'info' }, { write: (line: string) => lines.push(JSON.parse(line)) })
+    const settled = await build('load-drops-def.json', 'heuristic01', false, {
+      log,
+      entry: "guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: " +
+        "res: '`body.alert`'\n",
+    })
+    assert.deepStrictEqual(settled.ctx.warn.history, [])
+    assert.deepStrictEqual(lines.filter((line: any) => 'warning-resolved' === line.point)
+      .map((line: any) => [line.level, line.note]), [[30, drops + ': resolved in guide.aontu']])
   })
 
   for (const ruling of RULINGS) {

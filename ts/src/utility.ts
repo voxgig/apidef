@@ -2968,6 +2968,16 @@ function pageRecords(schema: any): any {
 }
 
 
+// Properties holding one list beside nothing but status, paging and the page's
+// own metadata are a page, whatever its items are, such as a page of names.
+function holdsPage(props: any): boolean {
+  const keys = keysof(props ?? {})
+  const lists = keys.filter((k: string) => true === propIsList(props[k]))
+  return 1 === lists.length && keys.every((k: string) =>
+    k === lists[0] || isEnvelopePageProp(k) || isEnvelopeStatusProp(k))
+}
+
+
 // The names that hold each part of a page's metadata, preferred first.
 const PAGE_ROLES: [string, string[]][] = [
   ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'count']],
@@ -3346,6 +3356,7 @@ export {
   envelopeItemRef,
   composedEnvelopeProp,
   pageRecords,
+  holdsPage,
   pageTransform,
   PAGE_ROLES,
   answersPage,

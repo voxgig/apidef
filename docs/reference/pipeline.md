@@ -64,6 +64,10 @@ renames, recording `why_*` traces. This stage:
 2. reads the guide entry file `<folder>/guide/<outprefix>guide.aontu` (which
    you author — it `@`-includes the base-guide plus the guide schema) and
    resolves it with `aontu`.
+3. settles the warnings the heuristic raised about what an operation reads:
+   one whose operation the entry file itself gives a `transform.res` is
+   logged at `info` as `warning-resolved`, and every other one is recorded
+   as a warning (see [Read warnings](./guide.md#read-warnings)).
 
 The heuristic merges entities whose names differ only in case or
 underscores, such as `use_case` from a schema and `usecase` from a path,

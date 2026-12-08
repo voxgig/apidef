@@ -241,19 +241,40 @@ is a list and the other is not. Without that evidence the rule holds: a
 gallery's page of artworks and an auction's single lot stay two resources,
 though both carry the artwork record.
 
-A list always reads records rather than the object they arrive in. An object
-holding one list of records beside data of its own, such as a parent beside
-its children, is read through that list. When it holds several, a list named
-for the entity wins. Lists that share one item schema are categories of one
-record, so the list reads the one the definition's example fills, as an SDK's
-definition test counts it. Otherwise it reads the first by name that is not
-named for errors or messages. The entity's own record is not such an
-object, whatever lists it holds: GitLab declares one `API_Entities_Member`
-for `/groups/{id}/billable_members`, which answers with an array of members,
-so the list reads its whole body rather than a member's `custom_attributes`.
+A list always reads records rather than the object they arrive in, and the
+array its body names for its entity comes first. The name may be the
+entity's own, or the last words of it, as `skills` is for `agent_skill`, or
+the array may be the one that holds the entity's own component, as an
+`items` array of apps does for `agent_app`. A page of dreams that carries a
+schedule and a count of waiting runs lists its `dreams`, with no warning
+about the schedule beside them. An object holding one list
+of records beside data of its own, such as a parent beside its children, is
+read through that list. When it holds several, a list named for the entity
+wins. Lists that share one item schema are categories of one record, so the
+list reads the one the definition's example fills, as an SDK's definition
+test counts it. Otherwise it reads the first by name that is not named for
+errors or messages.
+
+A `GET` that would have to read its whole body answers one record, so it is
+a `load`, whatever its path says. A dashboard of a workspace's settings, or
+one view of its activity, is one object however many lists it holds, and a
+list over it would hand the caller a single item it had to unwrap. The
+entity's own record is read the same way: GitLab declares one
+`API_Entities_Member` for `/groups/{id}/billable_members`, which answers
+with an array of members, so the route reads as a load of one member. That
+is the trade-off: where a definition declares one record and the API sends
+many, the guide gives the wrong operation rather than the wrong read, and a
+guide entry corrects either. A page whose one array holds no records stays a
+list, since the paging beside it says it is one, and so does a list of any
+other method, such as a `POST` search, which is a query rather than a read
+of one record.
+
 Each list that drops other lists of records is reported with a warning that
-names them, and so is a list that reads its whole body. A guide entry that
-sets the operation's transform settles either case.
+names them, and so is a list that reads its whole body. A load that unwraps
+one key is held to the same test, so Superlog's alert load, which reads the
+`alert` and drops the `activations` beside it, is reported too. A guide entry
+that sets the operation's transform settles any of these: the build logs
+the warning as resolved, and it no longer counts towards a partial build.
 
 Each reference to a component schema counts once per use in the resolved
 spec, the spec with every `$ref` replaced by the schema it names. A schema
@@ -661,6 +682,22 @@ after `.../packages/nuget` does. A command with no parent route, such as
 `POST /deactivate`, keeps an entity of its own, named for the command.
 Like the collection move, this shapes the base guide, and `guide.aontu` can
 declare the route on an entity of its own again.
+
+Beneath a record's key, a command is judged by what it answers. A `POST` to
+a literal that is no verb word, the only method its path has, acts on the
+record when it answers nothing or answers that record:
+`POST /agents/{agent_id}/desk/marked_read`, which answers nothing, is the
+action `desk_marked_read` on `agent`, though neither literal is a verb word.
+One that answers another record, with an id of its own, creates a child
+instead. EdgeTier's
+`POST /interactions/{interaction_id}/recordings` answers a recording that
+carries its own id, so it is `create` on `recording`, keyed by the
+interaction, rather than an action on `interaction`, and
+`POST /interactions/{interaction_id}/recordings/urls`, which answers no
+record, is then the action `urls` on `recording`. The path alone cannot tell
+a verb from a collection when the literal is a noun, and the answer can: a
+record with an identity of its own is a resource a caller can address
+again, and an answer without one is the result of the command.
 
 ## Actions: the non-CRUD leftovers
 

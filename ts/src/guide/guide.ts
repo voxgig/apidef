@@ -168,7 +168,21 @@ function findConflict(src: string): { line: number, text: string } | null {
 }
 
 
+// Warnings about what an operation reads wait for the project guide; any the
+// guide step leaves, on failure, stand as warnings.
 async function buildGuide(ctx: ApiDefContext): Promise<any> {
+  ctx.settle = []
+  try {
+    return await unifyGuide(ctx)
+  }
+  finally {
+    settleReadWarnings(ctx, null, null)
+    ctx.settle = undefined
+  }
+}
+
+
+async function unifyGuide(ctx: ApiDefContext): Promise<any> {
   const log = ctx.log
   const errs: any[] = []
 
@@ -286,9 +300,66 @@ async function buildGuide(ctx: ApiDefContext): Promise<any> {
       }
     }
 
+    if (0 < (ctx.settle?.length ?? 0)) {
+      settleReadWarnings(ctx, guideModel.guide, projectGuide(src, opts, guideprefix))
+    }
+
     return guideModel
 
   }
+}
+
+
+// The entry file's own declarations: its source less the includes of the
+// guide model and the base guide that every entry file carries.
+function projectGuide(src: string, opts: any, guideprefix: string): any {
+  const includes = [
+    '@"@voxgig/apidef/model/guide.aontu"',
+    '@"./' + guideprefix + 'base-guide.aontu"',
+  ]
+  const own = String(src).split('\n')
+    .filter((line: string) => !includes.includes(line.replace(/#.*$/, '').trim()))
+    .join('\n')
+  try {
+    return aontu.generate(own, opts)?.guide ?? null
+  }
+  catch (_err: any) {
+    return null
+  }
+}
+
+
+// A warning about an operation's read is settled where the project guide
+// declares that operation's transform: it is logged as resolved and not
+// counted. The rest are warnings.
+function settleReadWarnings(ctx: ApiDefContext, guide: any, project: any) {
+  const held = ctx.settle ?? []
+  ctx.settle = []
+  for (const warning of held) {
+    if (declaresRead(guide, project, warning.method, warning.path)) {
+      ctx.log.info({
+        point: 'warning-resolved',
+        note: warning.subject + ': resolved in guide.aontu',
+      })
+    }
+    else {
+      ctx.warn({ note: warning.subject + ': ' + warning.advice })
+    }
+  }
+}
+
+
+// The guide names the operation by its method under the path; the project
+// declares its transform under that operation's name.
+function declaresRead(guide: any, project: any, method: string, path: string): boolean {
+  if (null == guide || null == project) {
+    return false
+  }
+  const entities = (from: any) => Object.values(from?.entity ?? {}) as any[]
+  return entities(guide).some((entity: any) =>
+    Object.entries(entity?.path?.[path]?.op ?? {}).some(([opname, op]: [string, any]) =>
+      method === op?.method && entities(project).some((own: any) =>
+        undefined !== own?.path?.[path]?.op?.[opname]?.transform?.res)))
 }
 
 

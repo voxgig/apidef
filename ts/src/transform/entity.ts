@@ -297,8 +297,13 @@ const WRITE_OPS = ['create', 'update', 'patch', 'remove']
 // Entities are minimised: an entity whose one route writes to a literal
 // straight beneath another entity's route is a command on that entity. The
 // route joins it with the literal, spelled as written, as its action, and
-// takes the parameter names that entity's route gives. Guide stage only.
-function mergeCommandEntities(guide: any, log?: any): string[] {
+// takes the parameter names that entity's route gives. A route `stays`
+// keeps is an entity of its own. Guide stage only.
+function mergeCommandEntities(
+  guide: any,
+  log?: any,
+  stays?: (pathStr: string) => boolean,
+): string[] {
   const entities = guide.entity as Record<string, any>
   const live = (ename: string) => null != entities[ename] && false !== entities[ename].active
 
@@ -321,7 +326,8 @@ function mergeCommandEntities(guide: any, log?: any): string[] {
 
   // Shallowest first, so a command beneath another joins where that one went.
   const depth = (ename: string) => guidePath(commandPath(ename) as string).split('/').length
-  const order = Object.keys(entities).filter((ename: string) => null != commandPath(ename))
+  const order = Object.keys(entities).filter((ename: string) => null != commandPath(ename) &&
+    true !== stays?.(commandPath(ename) as string))
     .sort((a: string, b: string) => depth(a) - depth(b) || byCodePoint(a, b))
 
   const merged: string[] = []

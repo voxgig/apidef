@@ -1,0 +1,404 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "list-answer",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/workspace_activity": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WorkspaceActivity"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/settings": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Settings"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/dreams": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DreamsPage"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/agent_skills": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentSkillLibrary"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/agent_apps": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AgentApps"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/readings": {
+   "get": {
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReadingsPage"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/reports/search": {
+   "post": {
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "query": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportSearch"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "WorkspaceActivity": {
+    "type": "object",
+    "properties": {
+     "live_activity": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/LiveItem"
+      }
+     },
+     "recent_items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/RecentItem"
+      }
+     },
+     "unresolved_notification_count": {
+      "type": "integer"
+     }
+    }
+   },
+   "LiveItem": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "RecentItem": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    }
+   },
+   "Settings": {
+    "type": "object",
+    "properties": {
+     "default_branch": {
+      "type": "string"
+     },
+     "organization": {
+      "$ref": "#/components/schemas/Organization"
+     },
+     "regions": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Region"
+      }
+     },
+     "addresses": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   },
+   "Organization": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "Region": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "DreamsPage": {
+    "type": "object",
+    "properties": {
+     "waiting_runs": {
+      "type": "integer"
+     },
+     "schedule": {
+      "$ref": "#/components/schemas/Schedule"
+     },
+     "dreams": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/DreamSummary"
+      }
+     },
+     "pagination": {
+      "type": "object",
+      "properties": {
+       "page": {
+        "type": "integer"
+       },
+       "total": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   },
+   "Schedule": {
+    "type": "object",
+    "properties": {
+     "cron": {
+      "type": "string"
+     }
+    }
+   },
+   "DreamSummary": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "state": {
+      "type": "string"
+     }
+    }
+   },
+   "AgentSkillLibrary": {
+    "type": "object",
+    "properties": {
+     "can_manage_library": {
+      "type": "boolean"
+     },
+     "agents": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Agent"
+      }
+     },
+     "skills": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AgentSkill"
+      }
+     }
+    }
+   },
+   "Agent": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "AgentSkill": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "AgentApps": {
+    "type": "object",
+    "properties": {
+     "items": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/AgentApp"
+      }
+     },
+     "next_cursor": {
+      "type": "string"
+     },
+     "install_targets": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/InstallTarget"
+      }
+     }
+    }
+   },
+   "AgentApp": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "InstallTarget": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     }
+    }
+   },
+   "ReadingsPage": {
+    "type": "object",
+    "properties": {
+     "meta": {
+      "type": "object",
+      "properties": {
+       "page": {
+        "type": "integer"
+       }
+      }
+     },
+     "results": {
+      "type": "array",
+      "items": {}
+     }
+    }
+   },
+   "ReportSearch": {
+    "type": "object",
+    "properties": {
+     "summary": {
+      "type": "object",
+      "properties": {
+       "total": {
+        "type": "integer"
+       }
+      }
+     },
+     "names": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -1271,6 +1271,25 @@ func TestAnswersPage(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-holds-page in ts/test/tsv.test.ts.
+func TestHoldsPage(t *testing.T) {
+	rows := loadTsv(t, "holds-page")
+	if len(rows) == 0 {
+		t.Fatal("no holds-page rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var props map[string]any
+			if err := json.Unmarshal([]byte(row["props"]), &props); err != nil {
+				t.Fatalf("bad props %q: %v", row["props"], err)
+			}
+			if got := holdsPage(props); got != ("true" == row["expected"]) {
+				t.Errorf("holdsPage(%s) = %v, want %s", row["props"], got, row["expected"])
+			}
+		})
+	}
+}
+
 // Mirrors tsv-answers-record-map in ts/test/tsv.test.ts.
 func TestAnswersRecordMap(t *testing.T) {
 	rows := loadTsv(t, "answers-record-map")

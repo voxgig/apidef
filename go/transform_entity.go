@@ -434,7 +434,7 @@ var writeOps = []string{"create", "update", "patch", "remove"}
 // mergeCommandEntities mirrors ts/src/transform/entity.ts: an entity whose
 // one route writes to a literal straight beneath another entity's route joins
 // that entity, the literal as written its action.
-func mergeCommandEntities(guide map[string]any) []string {
+func mergeCommandEntities(guide map[string]any, stays func(string) bool) []string {
 	entities, _ := guide["entity"].(map[string]any)
 	pathsOf := func(ename string) map[string]any {
 		entity, _ := entities[ename].(map[string]any)
@@ -502,7 +502,7 @@ func mergeCommandEntities(guide map[string]any) []string {
 	}
 	order := []string{}
 	for _, ename := range sortedKeys(entities) {
-		if commandPath(ename) != "" {
+		if pathStr := commandPath(ename); pathStr != "" && (stays == nil || !stays(pathStr)) {
 			order = append(order, ename)
 		}
 	}

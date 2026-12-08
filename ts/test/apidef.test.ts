@@ -892,7 +892,7 @@ describe('apidef', () => {
         'well_known_repo', 'well_known_rr', 'well_known_rr2', 'widget', 'xy', 'xyn', 'zzz'])
     assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note)
       .filter((note: string) => /same selector/.test(note)), [])
-    assert.deepStrictEqual(paths('agent', 'list'), ['/well-known/agent.json'])
+    assert.deepStrictEqual(paths('agent', 'load'), ['/well-known/agent.json'])
     assert.deepStrictEqual(paths('well_known_agent', 'list'), ['/well-known/agents'])
     assert.deepStrictEqual(paths('well_known_agent', 'load'),
       ['/well-known/agents/{groupId}/{artifactId}'])
@@ -911,7 +911,7 @@ describe('apidef', () => {
     assert.deepStrictEqual(paths('dbase', 'create'), ['/zzz/dbase/{id}/history'])
     assert.deepStrictEqual(paths('well_known_dbase', 'load'),
       ['/well-known/dbase', '/well-known/dbase/{id}'])
-    assert.deepStrictEqual(paths('agent_card', 'list'),
+    assert.deepStrictEqual(paths('agent_card', 'load'),
       ['/well-known/agent-card.json'])
     assert.deepStrictEqual(paths('zzz', 'load'), ['/zzz/{id}/dbset'])
     assert.deepStrictEqual(paths('dbset', 'load'), ['/well-known/dbset/{id}'])

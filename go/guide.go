@@ -229,7 +229,18 @@ var identifierStartRE = regexp.MustCompile(`^[A-Za-z_]`)
 var pathParamRE = regexp.MustCompile(`\{([^}]+)\}`)
 
 // BuildGuide constructs the guide that maps an OpenAPI spec to SDK entities.
+// Warnings about what an operation reads wait for the project guide; any the
+// guide step leaves, on failure, stand as warnings.
 func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
+	ctx.Settle = []ReadWarning{}
+	defer func() {
+		settleReadWarnings(ctx, nil, nil)
+		ctx.Settle = nil
+	}()
+	return unifyGuide(ctx)
+}
+
+func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 	folder := ctx.Opts.Folder
 	if folder == "" {
 		folder = "."
@@ -320,13 +331,96 @@ func BuildGuide(ctx *ApiDefContext) (map[string]any, error) {
 			if err := writeBaseGuide(leave); err != nil {
 				return nil, err
 			}
-			if guideModel, _, err = evaluate(); err != nil {
+			if guideModel, guide, err = evaluate(); err != nil {
 				return nil, err
 			}
 		}
 	}
 
+	if 0 < len(ctx.Settle) {
+		settleReadWarnings(ctx, guide, projectGuide(guideDir, guidePath, string(src), prefix))
+	}
+
 	return guideModel, nil
+}
+
+var lineCommentRE = regexp.MustCompile(`#[^\n\r\x{2028}\x{2029}]*$`)
+
+// projectGuide mirrors ts/src/guide/guide.ts: the entry file's own
+// declarations, its source less the includes every entry file carries.
+func projectGuide(guideDir string, guidePath string, src string, prefix string) map[string]any {
+	includes := []string{
+		`@"@voxgig/apidef/model/guide.aontu"`,
+		`@"./` + prefix + `base-guide.aontu"`,
+	}
+	var own []string
+	for _, line := range strings.Split(src, "\n") {
+		if !slices.Contains(includes, strings.Trim(lineCommentRE.ReplaceAllString(line, ""), jsWhitespace)) {
+			own = append(own, line)
+		}
+	}
+	out, err := evaluateGuide(guideDir, guidePath, strings.Join(own, "\n"))
+	if err != nil {
+		return nil
+	}
+	model, _ := out.(map[string]any)
+	guide, _ := model["guide"].(map[string]any)
+	return guide
+}
+
+// settleReadWarnings mirrors ts/src/guide/guide.ts: a warning about an
+// operation's read is settled where the project guide declares that
+// operation's transform, logged as resolved and not counted.
+func settleReadWarnings(ctx *ApiDefContext, guide map[string]any, project map[string]any) {
+	held := ctx.Settle
+	ctx.Settle = []ReadWarning{}
+	for _, warning := range held {
+		if declaresRead(guide, project, warning.Method, warning.Path) {
+			if ctx.Log != nil {
+				ctx.Log.Info(map[string]any{
+					"point": "warning-resolved",
+					"note":  warning.Subject + ": resolved in guide.aontu",
+				})
+			}
+		} else if ctx.Warn != nil {
+			ctx.Warn.Warn(map[string]any{"note": warning.Subject + ": " + warning.Advice})
+		}
+	}
+}
+
+// declaresRead mirrors ts/src/guide/guide.ts: the guide names the operation
+// by its method under the path; the project declares its transform under
+// that operation's name.
+func declaresRead(guide map[string]any, project map[string]any, method string, path string) bool {
+	if guide == nil || project == nil {
+		return false
+	}
+	pathOps := func(entity any) map[string]any {
+		ent, _ := entity.(map[string]any)
+		paths, _ := ent["path"].(map[string]any)
+		pdef, _ := paths[path].(map[string]any)
+		ops, _ := pdef["op"].(map[string]any)
+		return ops
+	}
+	guideEntities, _ := guide["entity"].(map[string]any)
+	projectEntities, _ := project["entity"].(map[string]any)
+	for _, ename := range sortedKeys(guideEntities) {
+		ops := pathOps(guideEntities[ename])
+		for _, opname := range sortedKeys(ops) {
+			op, _ := ops[opname].(map[string]any)
+			if m, _ := op["method"].(string); m != method {
+				continue
+			}
+			for _, pname := range sortedKeys(projectEntities) {
+				own, _ := pathOps(projectEntities[pname])[opname].(map[string]any)
+				transform, _ := own["transform"].(map[string]any)
+				if _, ok := transform["res"]; ok {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // GuideErrors is a failed guide stage, in the summary form the TS port's
@@ -1068,7 +1162,8 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 		}))
 
 	countMap["entity"] = toInt(countMap["entity"]) - len(mergeFoldedEntities(guide))
-	countMap["entity"] = toInt(countMap["entity"]) - len(mergeCommandEntities(guide))
+	countMap["entity"] = toInt(countMap["entity"]) - len(mergeCommandEntities(guide,
+		func(pathStr string) bool { return childCommand(data, pathStr) }))
 	countMap["entity"] = toInt(countMap["entity"]) - len(joinPathMethods(guide, func(method string) int {
 		if r, ok := METHOD_CONSIDER_ORDER[method]; ok {
 			return r
@@ -2013,6 +2108,9 @@ func pathEntityName(data map[string]any, mdesc map[string]any, parts []string,
 	if parent, action, ok := asyncResultOf(data, mdesc, parts); ok {
 		return joins("async-result", parent, action, false)
 	}
+	if parent, action, ok := commandOfItem(data, mdesc, parts, pathowner); ok {
+		return joins("command-of-item", parent, action, false)
+	}
 	// A short literal names nothing: the component the route answers, else
 	// the route's key, else what a route with no literal is named by, else the
 	// padded literal.
@@ -2583,83 +2681,153 @@ func resolveOperation(data map[string]any, mdesc map[string]any) {
 	DebugPath(pathStr, methodName, "ResolveOperation", standardOpname, opname, whyOp, op)
 }
 
-// resolveTransform analyzes req/res schemas for transforms.
 var bodyKeyRE = regexp.MustCompile("^`body\\.([^.`]+)`$")
+
+// bodyKey is the key a `body.<key>` read names, or "".
+func bodyKey(res any) string {
+	s, _ := res.(string)
+	if m := bodyKeyRE.FindStringSubmatch(s); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// readWarning mirrors ts/src/guide/heuristic01.ts: the guide step holds these
+// until the project guide can settle them.
+func readWarning(ctx *ApiDefContext, method string, path string, subject string, advice string) {
+	if ctx == nil {
+		return
+	}
+	if ctx.Settle != nil {
+		ctx.Settle = append(ctx.Settle, ReadWarning{Method: method, Path: path, Subject: subject, Advice: advice})
+		return
+	}
+	if ctx.Warn != nil {
+		ctx.Warn.Warn(map[string]any{"note": subject + ": " + advice})
+	}
+}
+
+func backtickedKeys(keys []string) string {
+	out := make([]string, len(keys))
+	for i, k := range keys {
+		out[i] = "`" + k + "`"
+	}
+	return strings.Join(out, ", ")
+}
 
 // warnListBody mirrors ts/src/guide/heuristic01.ts: a list that reads a whole
 // object, or drops lists of records beside the one it reads, is named.
-func warnListBody(ctx *ApiDefContext, where string, res any, props map[string]any) {
-	if len(props) == 0 || ctx == nil || ctx.Warn == nil {
+func warnListBody(ctx *ApiDefContext, method string, path string, res any, props map[string]any, listed string) {
+	if len(props) == 0 {
 		return
 	}
+	where := "list " + method + " " + path
 	if res == nil {
 		what := "an object holding no list of records"
 		if len(recordLists(props)) > 0 {
 			what = "the one record its definition declares"
 		}
-		ctx.Warn.Warn(map[string]any{
-			"note": "list " + where + " reads its whole body, " + what + ": declare what it lists in guide.aontu",
-		})
+		readWarning(ctx, method, path, where+" reads its whole body, "+what,
+			"declare what it lists in guide.aontu")
 		return
 	}
-	s, _ := res.(string)
-	m := bodyKeyRE.FindStringSubmatch(s)
-	if m == nil {
-		return
-	}
+	read := bodyKey(res)
 	lists := recordLists(props)
 	var dropped []string
-	for _, k := range lists {
-		if k != m[1] {
-			dropped = append(dropped, "`"+k+"`")
+	if read != "" {
+		for _, k := range lists {
+			if k != read {
+				dropped = append(dropped, k)
+			}
 		}
 	}
 	if 0 < len(dropped) {
-		ctx.Warn.Warn(map[string]any{
-			"note": "list " + where + " reads `body." + m[1] + "` and drops " +
-				strings.Join(dropped, ", ") + ": declare the one it reads in guide.aontu",
-		})
-	} else if slices.Contains(lists, m[1]) && m[1] != singleEnvelope(props, "list") {
-		ctx.Warn.Warn(map[string]any{
-			"note": "list " + where + " reads `body." + m[1] + "`, beside data of the object" +
-				" it is in: declare what it lists in guide.aontu",
-		})
+		readWarning(ctx, method, path, where+" reads `body."+read+"` and drops "+backtickedKeys(dropped),
+			"declare the one it reads in guide.aontu")
+	} else if read != "" && read != listed && slices.Contains(lists, read) &&
+		read != singleEnvelope(props, "list") {
+		readWarning(ctx, method, path, where+" reads `body."+read+"`, beside data of the object it is in",
+			"declare what it lists in guide.aontu")
 	}
 }
 
-func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]any) {
+func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props map[string]any) {
+	read := bodyKey(res)
+	if read == "" || props == nil {
+		return
+	}
+	var dropped []string
+	for _, k := range recordLists(props) {
+		if k != read {
+			dropped = append(dropped, k)
+		}
+	}
+	if 0 < len(dropped) {
+		readWarning(ctx, method, path, "load "+method+" "+path+" reads `body."+read+"` and drops "+
+			backtickedKeys(dropped), "declare the one it reads in guide.aontu")
+	}
+}
+
+func itemXref(prop any) string {
+	p, _ := prop.(map[string]any)
+	items, _ := p["items"].(map[string]any)
+	ref, _ := items["x-ref"].(string)
+	return ref
+}
+
+func jsLength(s string) int {
+	return len(utf16.Encode([]rune(s)))
+}
+
+// entityRecordList mirrors ts/src/guide/heuristic01.ts: named for the entity,
+// else for the last words of its name, else the one list of the entity's
+// component; a list of the response's own component is nested.
+func entityRecordList(data map[string]any, props map[string]any, name string, rescmp string) string {
+	var lists []string
+	for _, k := range recordLists(props) {
+		if rescmp == "" || itemXref(props[k]) != rescmp {
+			lists = append(lists, k)
+		}
+	}
+	for _, k := range lists {
+		if Canonize(k) == name {
+			return k
+		}
+	}
+	var tail []string
+	for _, k := range lists {
+		if strings.HasSuffix(name, "_"+Canonize(k)) {
+			tail = append(tail, k)
+		}
+	}
+	sort.SliceStable(tail, func(i, j int) bool {
+		return jsLength(Canonize(tail[i])) > jsLength(Canonize(tail[j]))
+	})
+	if 0 < len(tail) {
+		return tail[0]
+	}
+	var own []string
+	for _, k := range lists {
+		if ref := itemXref(props[k]); ref != "" && cleanCmp(data, cmpRefName(ref)) == name {
+			own = append(own, k)
+		}
+	}
+	if 1 == len(own) {
+		return own[0]
+	}
+	return ""
+}
+
+// responseRead mirrors ts/src/guide/heuristic01.ts: what an operation reads
+// from its response, its response's properties, and the entity's list it reads.
+func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]any,
+	opname string) (any, map[string]any, string) {
 	ment, _ := mdesc["MethodEntity"].(map[string]any)
-	if ment == nil {
-		return
-	}
-
 	pathStr, _ := mdesc["path"].(string)
-	work := data["work"].(map[string]any)
-
-	entname := safeStr(ment["entname"])
-	entmap := work["entmap"].(map[string]any)
-	entdesc, _ := entmap[entname].(map[string]any)
-	if entdesc == nil {
-		return
-	}
-
-	entPaths, _ := entdesc["path"].(map[string]any)
-	pathdesc, _ := entPaths[pathStr].(map[string]any)
-	if pathdesc == nil {
-		return
-	}
-
 	methodName, _ := mdesc["method"].(string)
-	opname := safeStr(ment["opname"])
-	op, _ := pathdesc["op"].(map[string]any)
 
-	// The request transform is the operation step's, read from the body the
-	// guide names.
-	transform := map[string]any{
-		"res": nil,
-	}
+	var res any
 
-	// Check response schema
 	responses, _ := mdesc["responses"].(map[string]any)
 	resschema := getResponseSchema(successResponse(responses))
 	resprops, _ := resschema["properties"].(map[string]any)
@@ -2681,6 +2849,11 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 	// Mirrors ts/src/guide/heuristic01.ts: a composed response carries the
 	// record as one of its parts, beside any properties of its own.
 	partprops := mergedProperties(resschema)
+
+	listed := ""
+	if opname == "list" {
+		listed = entityRecordList(data, partprops, ename, resref)
+	}
 
 	// Mirrors ts/src/guide/heuristic01.ts: a list reads records, so an object
 	// named for the entity does not win over a list of them beside it, found
@@ -2709,13 +2882,12 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 			(lastPart != "" && !isParam(lastPart) && Canonize(lastPart) == Canonize(key))
 	}
 
-	if named && holdsRecord(partprops[origname], origname) && origname != "" {
-		transform["res"] = "`body." + origname + "`"
+	if listed != "" {
+		res = "`body." + listed + "`"
+	} else if named && holdsRecord(partprops[origname], origname) && origname != "" {
+		res = "`body." + origname + "`"
 	} else if named && holdsRecord(partprops[ename], ename) && ename != "" {
-		transform["res"] = "`body." + ename + "`"
-	} else if opname == "list" && named && ename != "" &&
-		slices.Contains(recordLists(partprops), Pluralize(ename)) {
-		transform["res"] = "`body." + Pluralize(ename) + "`"
+		res = "`body." + ename + "`"
 	} else if resprops != nil {
 		envelope := envelopePropWith(resprops, opname, example)
 		if m := xrefRE.FindStringSubmatch(resref); m != nil &&
@@ -2723,13 +2895,13 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 			envelope = singleEnvelope(resprops, opname)
 		}
 		if envelope != "" {
-			transform["res"] = "`body." + envelope + "`"
+			res = "`body." + envelope + "`"
 		}
 	}
 
-	if transform["res"] == nil {
+	if res == nil {
 		if envelope := composedEnvelopeProp(resschema, opname); envelope != "" {
-			transform["res"] = "`body." + envelope + "`"
+			res = "`body." + envelope + "`"
 		}
 	}
 
@@ -2741,30 +2913,103 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 	if m := xrefRE.FindStringSubmatch(itemref); m != nil && entcmp != "" {
 		itemNamed = CanonizeCmpName(m[2]) != entcmp
 	}
-	if transform["res"] == nil && opname == "list" && itemNamed {
+	if res == nil && opname == "list" && itemNamed {
 		if key := itemEnvelopeKey(resschema, []string{origname, ename}); key != "" {
-			transform["res"] = itemEnvelopeTransform(key)
+			res = itemEnvelopeTransform(key)
 		}
 	}
 
 	// A singleton is read whole.
 	if safeBool(ment["singleton"]) {
-		transform["res"] = nil
+		res = nil
+	}
+
+	if res == nil {
+		listed = ""
+	}
+	return res, partprops, listed
+}
+
+// loadOneRecord mirrors ts/src/guide/heuristic01.ts: keyed as resolveOperation
+// keys a load.
+func loadOneRecord(mdesc map[string]any, op map[string]any) string {
+	ment, _ := mdesc["MethodEntity"].(map[string]any)
+	opkey := safeStr(ment["opkey"])
+	opdef, _ := op[opkey].(map[string]any)
+	delete(op, opkey)
+	whyOp, _ := ment["why_op"].([]string)
+	whyOp = append(whyOp, "one-record")
+	ment["why_op"] = whyOp
+	ment["why_opname"] = whyOp
+	if opdef != nil {
+		opdef["why_op"] = strings.Join(whyOp, ";")
+	}
+	ment["opname"] = "load"
+	key := "load"
+	if existing, ok := op["load"]; ok && existing != nil {
+		key = strings.ToLower(safeStr(mdesc["method"]))
+	}
+	ment["opkey"] = key
+	op[key] = opdef
+	return "load"
+}
+
+func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]any) {
+	ment, _ := mdesc["MethodEntity"].(map[string]any)
+	if ment == nil {
+		return
+	}
+
+	pathStr, _ := mdesc["path"].(string)
+	work := data["work"].(map[string]any)
+
+	entname := safeStr(ment["entname"])
+	entmap := work["entmap"].(map[string]any)
+	entdesc, _ := entmap[entname].(map[string]any)
+	if entdesc == nil {
+		return
+	}
+
+	entPaths, _ := entdesc["path"].(map[string]any)
+	pathdesc, _ := entPaths[pathStr].(map[string]any)
+	if pathdesc == nil {
+		return
+	}
+
+	methodName, _ := mdesc["method"].(string)
+	opname := safeStr(ment["opname"])
+	op, _ := pathdesc["op"].(map[string]any)
+
+	res, props, listed := responseRead(data, mdesc, entdesc, opname)
+
+	// Mirrors ts/src/guide/heuristic01.ts: a GET that a list would read whole
+	// answers one record, so it is a load, unless the body is a page.
+	if opname == "list" && res == nil && methodName == "GET" && 0 < len(props) &&
+		!holdsPage(props) && op != nil {
+		opname = loadOneRecord(mdesc, op)
+		res, props, listed = responseRead(data, mdesc, entdesc, opname)
+	}
+
+	// The request transform is the operation step's, read from the body the
+	// guide names.
+	transform := map[string]any{
+		"res": res,
 	}
 
 	if opname == "list" {
-		warnListBody(ctx, strings.ToUpper(methodName)+" "+pathStr, transform["res"], partprops)
+		warnListBody(ctx, methodName, pathStr, res, props, listed)
 
 		// Mirrors ts/src/guide/heuristic01.ts: the page a list reads its
 		// records from keeps its metadata beside them.
-		res, _ := transform["res"].(string)
-		if m := bodyKeyRE.FindStringSubmatch(res); m != nil {
-			if islist, _ := propIsList(partprops[m[1]]); islist {
-				if page := pageTransform(partprops, m[1]); page != nil {
+		if read := bodyKey(res); read != "" {
+			if islist, _ := propIsList(props[read]); islist {
+				if page := pageTransform(props, read); page != nil {
 					transform["page"] = page
 				}
 			}
 		}
+	} else if opname == "load" {
+		warnLoadBody(ctx, methodName, pathStr, res, props)
 	}
 
 	opkey := opname
@@ -3665,6 +3910,140 @@ func subWriteOfItem(data map[string]any, mdesc map[string]any, parts []string,
 	return parent, LiteralName(last), true
 }
 
+// commandKey mirrors ts/src/guide/heuristic01.ts: beneath a record's key, a
+// POST, the only method of its path, to a literal that is no verb word, with
+// only singular literals since the key: the key's index, or -1.
+func commandKey(data map[string]any, method string, pathStr string, parts []string) int {
+	def, _ := data["def"].(map[string]any)
+	paths, _ := def["paths"].(map[string]any)
+	pathdef, _ := paths[pathStr].(map[string]any)
+	if method != "POST" || len(parts) == 0 {
+		return -1
+	}
+	last := parts[len(parts)-1]
+	key := lastKey(parts)
+	if isParam(last) || numberPartRE.MatchString(last) || key < 0 ||
+		versionParamRE.MatchString(parts[key]) ||
+		verbWords[strings.Split(Canonize(last), "_")[0]] || isVerbWord(last) {
+		return -1
+	}
+	for _, other := range slices.Sorted(maps.Keys(METHOD_IDOP)) {
+		if other != "POST" && pathdef[strings.ToLower(other)] != nil {
+			return -1
+		}
+	}
+	for _, part := range parts[key+1 : len(parts)-1] {
+		if lit := Snakify(part); Depluralize(lit) != lit {
+			return -1
+		}
+	}
+	return key
+}
+
+// commandOfItem mirrors ts/src/guide/heuristic01.ts: a command beneath a
+// record's key, with nothing beneath it, that answers nothing or that record
+// acts on it, with the literals after the key as the action.
+func commandOfItem(data map[string]any, mdesc map[string]any, parts []string,
+	pathowner map[string]any) (string, string, bool) {
+	pathStr := safeStr(mdesc["path"])
+	key := commandKey(data, safeStr(mdesc["method"]), pathStr, parts)
+	if key < 0 || findPathsWithPrefixFromData(data, pathStr, true) > 0 {
+		return "", "", false
+	}
+	parent := itemAbove(data, parts, key, pathowner)
+	responses, _ := mdesc["responses"].(map[string]any)
+	if parent == "" || !(answersNothing(responses) || answersRecord(data, responses, parts, key, parent)) {
+		return "", "", false
+	}
+	literals := []string{}
+	for i, part := range parts[key+1:] {
+		if key+1+i == len(parts)-1 || !versionTagRE.MatchString(strings.ToLower(part)) {
+			literals = append(literals, part)
+		}
+	}
+	return parent, verbActionName(literals), true
+}
+
+// childCommand mirrors ts/src/guide/heuristic01.ts: a command beneath a
+// record's key that answers another record declaring an id, `id` or the key
+// its literal or the item route beneath it names, other than the record's own
+// key, is a child entity, which the command fold leaves in place.
+func childCommand(data map[string]any, pathStr string) bool {
+	def, _ := data["def"].(map[string]any)
+	paths, _ := def["paths"].(map[string]any)
+	pathdef, _ := paths[pathStr].(map[string]any)
+	post, _ := pathdef["post"].(map[string]any)
+	responses, _ := post["responses"].(map[string]any)
+	work, _ := data["work"].(map[string]any)
+	pathowner, _ := work["pathowner"].(map[string]any)
+	parts := guideParts(pathStr)
+	key := commandKey(data, "POST", pathStr, parts)
+	if key < 0 || answersNothing(responses) ||
+		answersRecord(data, responses, parts, key, itemAbove(data, parts, key, pathowner)) {
+		return false
+	}
+	keys := []string{CanonizeParam(LiteralName(parts[len(parts)-1]) + "_id")}
+	if item := pathNamed(data, pathStr+"/{}"); item != "" {
+		itemParts := guideParts(item)
+		last := ""
+		if 0 < len(itemParts) {
+			last = itemParts[len(itemParts)-1]
+		}
+		keys = append(keys, CanonizeParam(ParamOf(last)))
+	}
+	schema := getResponseSchema(successResponse(responses))
+	var node map[string]any
+	for _, keyName := range keys {
+		if found := recordNode(schema, keyName); found != nil {
+			node = found
+			break
+		}
+	}
+	parentKey := CanonizeParam(ParamOf(parts[key]))
+	for _, prop := range sortedKeys(mergedProperties(node)) {
+		field := CanonizeParam(prop)
+		if field != parentKey && (field == "id" || slices.Contains(keys, field)) {
+			return true
+		}
+	}
+	return false
+}
+
+// answersNothing mirrors ts/src/guide/heuristic01.ts: a success response
+// with no body, a JSON body with no schema, or an object that declares no
+// properties, open or closed.
+func answersNothing(responses map[string]any) bool {
+	response := successResponse(responses)
+	content, _ := response["content"].(map[string]any)
+	schema := getResponseSchema(response)
+	if schema == nil {
+		return JSONContent(content) != nil || len(content) == 0
+	}
+	_, isMap := schema["additionalProperties"].(map[string]any)
+	return safeStr(schema["type"]) == "object" && len(mergedProperties(schema)) == 0 &&
+		!isMap && schema["oneOf"] == nil && schema["anyOf"] == nil
+}
+
+// answersRecord mirrors ts/src/guide/heuristic01.ts: the record a key
+// addresses, answered as its item route reads it, or with no such route as a
+// component named for it.
+func answersRecord(data map[string]any, responses map[string]any, parts []string, key int,
+	parent string) bool {
+	answered := schemaRefName(recordNode(getResponseSchema(successResponse(responses)), ParamOf(parts[key])))
+	if answered == "" {
+		return false
+	}
+	own := ""
+	if itemPath := pathNamed(data, "/"+strings.Join(parts[:key+1], "/")); itemPath != "" {
+		own = itemRecordRef(data, itemPath)
+	}
+	if own != "" {
+		return own == answered
+	}
+	return parent != "" &&
+		reVersionSuffix.ReplaceAllString(cleanCmp(data, CanonizeCmpName(answered)), "") == parent
+}
+
 // variantOfCollection mirrors ts/src/guide/heuristic01.ts: a read on a
 // literal right after a collection that answers the collection's own record
 // is a variant of its list.
@@ -3961,6 +4340,11 @@ func itemRecordRef(data map[string]any, itemPath string) string {
 		}
 		node = recordNode(schema, keyName)
 	}
+	return schemaRefName(node)
+}
+
+// The component name a schema node was inlined from, or "".
+func schemaRefName(node map[string]any) string {
 	xref, _ := node["x-ref"].(string)
 	m := xrefRE.FindStringSubmatch(xref)
 	if m == nil {

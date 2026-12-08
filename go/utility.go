@@ -3307,6 +3307,26 @@ func answersPage(schema any) bool {
 	return pageRecords(schema) != nil
 }
 
+// holdsPage mirrors ts/src/utility.ts: one list beside nothing but status,
+// paging and the page's own metadata is a page, whatever its items are.
+func holdsPage(props map[string]any) bool {
+	var lists []string
+	for _, k := range sortedKeys(props) {
+		if islist, known := propIsList(props[k]); known && islist {
+			lists = append(lists, k)
+		}
+	}
+	if 1 != len(lists) {
+		return false
+	}
+	for k := range props {
+		if k != lists[0] && !isEnvelopePageProp(k) && !isEnvelopeStatusProp(k) {
+			return false
+		}
+	}
+	return true
+}
+
 // pageRoles mirrors ts/src/utility.ts PAGE_ROLES: the names that hold each
 // part of a page's metadata, preferred first.
 var pageRoles = []struct {

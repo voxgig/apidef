@@ -36,6 +36,16 @@ warnings is reported as a *partial* build in the logs. The same list is the
 const warnings = result.ctx?.warn?.history ?? []
 ```
 
+A warning about what an operation reads, such as a list that reads its whole
+body or a load that drops the arrays of records beside the key it unwraps,
+is yours to settle. Declare the operation's `transform.res` in the guide
+entry file, and the next build logs the warning at `info` as
+`warning-resolved` instead of counting it: it leaves `warn.history`,
+`apidef-warnings.txt` and the partial-build count. Declaring the read the
+guide already makes is enough, since the declaration is what says you have
+looked. [Read warnings](../reference/guide.md#read-warnings) lists the
+warnings and the entry's shape.
+
 ## Find the routes decided narrowly
 
 A route whose path, response or body names something other than the entity
@@ -100,6 +110,9 @@ the `why_*` traces and the entity/op assignments directly.
 | `declares a client-credentials flow` warning | the `oauth2` scheme's client-credentials flow has no token URL, or one that is neither under the server URL nor an absolute `http` or `https` URL once each server variable takes its `default` | the flow's `tokenUrl`, and the `default` of each variable it uses; [the exchange](../reference/model.md#infosecurityexchange) |
 | `which its client-credentials flow does not declare` warning | a `security` list names a scope for the `oauth2` scheme that its client-credentials flow does not declare, so the token exchange does not request it | the flow's `scopes`, and the scope lists of the operations' `security`; [the exchange](../reference/model.md#infosecurityexchange) |
 | `have the same selector` warning | points of one operation take the same path parameters, required arguments and action, so only the first is ever chosen | give one of the named paths an `action`, or another entity, in the guide entry file |
+| `reads its whole body` warning | a list finds no array of records to read in its body, such as a page of names, or a `POST` search that answers one object | declare what it lists as the operation's `transform.res` in the guide entry file; [Read warnings](../reference/guide.md#read-warnings) |
+| `` reads `body.<key>` and drops `` warning | a list or a load reads one key of its body and drops arrays of records beside it | declare the one it should read as the operation's `transform.res`; [Read warnings](../reference/guide.md#read-warnings) |
+| a `GET` you expected as a `list` is a `load` | its body is one object in which the guide finds no array of records to list, so it reads one record | switch the load off and declare the list, as [Response envelopes](../reference/guide.md#response-envelopes) shows |
 | `` has no `in` `` warning | the definition declares a parameter without its location; apidef takes it as the path parameter its name spells, or else as a query argument | add the `in` to the definition upstream |
 | `source not found: @voxgig/apidef/model/...` | package not resolvable from the guide file | install `@voxgig/apidef` in the project |
 | `SUMMARY (1 errors): [aontu/<code>]: …` | the guide entry, or a file it includes, does not unify | the `-->` file and line in the message |

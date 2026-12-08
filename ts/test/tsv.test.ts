@@ -44,6 +44,7 @@ import {
   composedEnvelopeProp,
   answersPage,
   answersRecordMap,
+  holdsPage,
   pageTransform,
   mergedProperties,
   closedBodyTransform,
@@ -1008,6 +1009,17 @@ describe('tsv-answers-record-map', () => {
   for (const row of rows) {
     test(row.name, () => {
       assert.strictEqual(answersRecordMap(JSON.parse(row.schema)), 'true' === row.expected)
+    })
+  }
+})
+
+
+describe('tsv-holds-page', () => {
+  const rows = loadTsv('holds-page')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(holdsPage(JSON.parse(row.props)), 'true' === row.expected)
     })
   }
 })

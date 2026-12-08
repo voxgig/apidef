@@ -781,6 +781,42 @@ func TestRulings(t *testing.T) {
 				"POST /jobs":              "job create",
 			},
 		},
+		{
+			def: "command-answer-def.json",
+			expect: map[string]string{
+				"GET /tasks/{task_id}":                     "task load",
+				"POST /tasks/{task_id}/handled":            "task create handled",
+				"POST /agents/{agent_id}/desk/marked_read": "agent create desk_marked_read",
+				"POST /agents/{agent_id}/desk/opened":      "agent create desk_opened",
+				"POST /agents/{agent_id}/lab/marked_read":  "agent create lab_marked_read",
+				"GET /reports/{report_id}":                 "report load",
+				"POST /reports/{report_id}/summary":        "report create summary",
+				"GET /calls/{call_id}":                     "call load",
+				"POST /calls/{call_id}/recordings":         "recording create",
+				"POST /calls/{call_id}/recordings/urls":    "recording create urls",
+				"POST /calls/{call_id}/transcript":         "call create transcript",
+			},
+		},
+		{
+			def: "list-answer-def.json",
+			expect: map[string]string{
+				"GET /agent_apps":         "agent_app list",
+				"GET /agent_skills":       "agent_skill list",
+				"GET /dreams":             "dream list",
+				"GET /readings":           "reading list",
+				"POST /reports/search":    "report list search",
+				"GET /settings":           "setting load",
+				"GET /workspace_activity": "workspace_activity load",
+			},
+		},
+		{
+			def: "load-drops-def.json",
+			expect: map[string]string{
+				"GET /alerts":                "alert list",
+				"GET /alerts/{alert_id}":     "alert load",
+				"GET /monitors/{monitor_id}": "monitor load",
+			},
+		},
 	}
 
 	for _, ruling := range rulings {
@@ -942,4 +978,114 @@ func requiredFields(fields map[string]any) []string {
 		}
 	}
 	return required
+}
+
+func rulingGuide(t *testing.T, def string, entry string) *ApiDefResult {
+	t.Helper()
+	folder := t.TempDir()
+	if err := writeGuideEntry(folder, "", entry); err != nil {
+		t.Fatal(err)
+	}
+	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
+		"model": map[string]any{"name": "rulings", "def": def},
+		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
+		"ctrl": map[string]any{"step": map[string]any{
+			"parse": true, "guide": true, "transformers": false,
+			"builders": false, "generate": false,
+		}},
+	})
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v", err)
+	}
+	return res
+}
+
+func warningNotes(res *ApiDefResult) []string {
+	notes := []string{}
+	for _, w := range res.Ctx.Warn.History() {
+		notes = append(notes, safeStr(w["note"]))
+	}
+	return notes
+}
+
+// Mirrors the TS `list-answer-def.json transforms` case.
+func TestRulingListAnswer(t *testing.T) {
+	res := rulingGuide(t, "list-answer-def.json", "")
+	entities, _ := res.Guide["entity"].(map[string]any)
+	read := func(ent, path, name string) any {
+		e, _ := entities[ent].(map[string]any)
+		p, _ := e["path"].(map[string]any)[path].(map[string]any)
+		op, _ := p["op"].(map[string]any)[name].(map[string]any)
+		transform, _ := op["transform"].(map[string]any)
+		return transform["res"]
+	}
+	for _, c := range []struct {
+		ent, path, op string
+		want          any
+	}{
+		{"dream", "/dreams", "list", "`body.dreams`"},
+		{"agent_skill", "/agent_skills", "list", "`body.skills`"},
+		{"agent_app", "/agent_apps", "list", "`body.items`"},
+		{"setting", "/settings", "load", nil},
+		{"workspace_activity", "/workspace_activity", "load", nil},
+	} {
+		if got := read(c.ent, c.path, c.op); got != c.want {
+			t.Errorf("%s %s transform res = %v, want %v", c.op, c.path, got, c.want)
+		}
+	}
+	want := []string{
+		"list GET /agent_apps reads `body.items` and drops `install_targets`: " +
+			"declare the one it reads in guide.aontu",
+		"list GET /agent_skills reads `body.skills` and drops `agents`: " +
+			"declare the one it reads in guide.aontu",
+		"list GET /readings reads its whole body, an object holding no list of records: " +
+			"declare what it lists in guide.aontu",
+		"list POST /reports/search reads its whole body, an object holding no list of records: " +
+			"declare what it lists in guide.aontu",
+	}
+	if got := warningNotes(res); !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
+// Mirrors the TS `load-drops-def.json warnings` case. The Go pipeline runs
+// without a logger, so the resolved note is checked on settleReadWarnings.
+func TestRulingLoadDrops(t *testing.T) {
+	drops := "load GET /alerts/{alert_id} reads `body.alert` and drops `activations`"
+
+	res := rulingGuide(t, "load-drops-def.json", "")
+	if got, want := warningNotes(res), []string{drops + ": declare the one it reads in guide.aontu"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+
+	settled := rulingGuide(t, "load-drops-def.json", "@\"@voxgig/apidef/model/guide.aontu\"\n"+
+		"@\"./base-guide.aontu\"\n"+
+		"guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: res: '`body.alert`'\n")
+	if got := warningNotes(settled); 0 < len(got) {
+		t.Errorf("settled warnings = %q, want none", got)
+	}
+
+	rec := &levelLog{}
+	ctx := &ApiDefContext{Log: rec, Warn: MakeWarner("warning", nil), Settle: []ReadWarning{
+		{Method: "GET", Path: "/alerts/{alert_id}", Subject: drops, Advice: "declare the one it reads in guide.aontu"},
+		{Method: "GET", Path: "/monitors/{monitor_id}", Subject: "load GET /monitors/{monitor_id}", Advice: "declare"},
+	}}
+	ops := func(path string, op map[string]any) map[string]any {
+		return map[string]any{"path": map[string]any{path: map[string]any{"op": op}}}
+	}
+	guide := map[string]any{"entity": map[string]any{
+		"alert":   ops("/alerts/{alert_id}", map[string]any{"load": map[string]any{"method": "GET"}}),
+		"monitor": ops("/monitors/{monitor_id}", map[string]any{"load": map[string]any{"method": "GET"}}),
+	}}
+	project := map[string]any{"entity": map[string]any{
+		"alert": ops("/alerts/{alert_id}", map[string]any{"load": map[string]any{
+			"transform": map[string]any{"res": "`body.alert`"}}}),
+	}}
+	settleReadWarnings(ctx, guide, project)
+	if want := []string{"info map[note:" + drops + ": resolved in guide.aontu point:warning-resolved]"}; !reflect.DeepEqual(rec.calls, want) {
+		t.Errorf("log = %q, want %q", rec.calls, want)
+	}
+	if got := ctx.Warn.History(); 1 != len(got) || "load GET /monitors/{monitor_id}: declare" != got[0]["note"] {
+		t.Errorf("warnings = %v", got)
+	}
 }

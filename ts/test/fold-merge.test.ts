@@ -175,4 +175,20 @@ describe('command-merge', () => {
       ['archive', 'disable', 'part', 'thing', 'view'])
   })
 
+
+  test('a route the caller keeps stays an entity, and a command beneath it joins it', () => {
+    const guide: any = { entity: {
+      call: entity('call', { '/calls/{call_id}': ['load'] }),
+      recording: entity('recording', { '/calls/{call_id}/recordings': ['create'] }),
+      url: entity('url', { '/calls/{call_id}/recordings/urls': ['create'] }),
+    } }
+    const kept = (pathStr: string) => '/calls/{call_id}/recordings' === pathStr
+    assert.deepStrictEqual(mergeCommandEntities(guide, undefined, kept), ['url'])
+    assert.deepStrictEqual(routes(guide.entity), {
+      call: ['load /calls/{call_id}'],
+      recording: ['create /calls/{call_id}/recordings', 'create /calls/{call_id}/recordings/urls'],
+    })
+    assert.deepStrictEqual(actions(guide, 'recording', '/calls/{call_id}/recordings/urls'), ['urls'])
+  })
+
 })

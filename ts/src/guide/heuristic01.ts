@@ -11,8 +11,9 @@ import {
   isEntityWrapperProp, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
   propIsList, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
-  itemEnvelopeTransform, answersPage, pageRecords, answersRecordMap, pageTransform, listingProps,
-  responseSchema, rangeResponse, cmpNamespace, wordBreaks,
+  itemEnvelopeTransform, answersPage, pageRecords, holdsPage, answersRecordMap, pageTransform,
+  listingProps,
+  responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
 
@@ -261,7 +262,8 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
       distinctShare(ctx.def, sharePath, shareMethods, itemPath, itemMethods)).length
 
   guide.metrics.count.entity -= mergeFoldedEntities(guide, ctx.log).length
-  guide.metrics.count.entity -= mergeCommandEntities(guide, ctx.log).length
+  guide.metrics.count.entity -= mergeCommandEntities(guide, ctx.log,
+    (pathStr: string) => childCommand(result.data, pathStr)).length
   guide.metrics.count.entity -= joinPathMethods(guide, ctx.log,
     (method: string) => METHOD_CONSIDER_ORDER[method] ?? Number.MAX_SAFE_INTEGER).length
 
@@ -1162,6 +1164,14 @@ function pathEntityName(
     why.push('async-result=' + queued.parent)
     return queued.parent
   }
+  const command = commandOfItem(data, mdesc, parts, pathowner)
+  if (null != command) {
+    const ment = mdesc.MethodEntity
+    ment.verb_on_parent = parts[parts.length - 1]
+    ment.view_action = command.action
+    why.push('command-of-item=' + command.parent)
+    return command.parent
+  }
   // A short literal names nothing: the component the route answers, else
   // the route's key, else what a route with no literal is named by, else the
   // padded literal.
@@ -1714,60 +1724,93 @@ function ResolveOperation(spec: TaskSpec) {
 }
 
 
-// A list that reads a whole object, or drops lists of records beside the one
-// it reads, is named so its definition's author can declare it in guide.aontu.
-function warnListBody(ctx: any, where: string, res: any, props: any) {
-  if (null == props || 0 === keysof(props).length) return
-  if (null == res) {
-    const what = 0 < recordLists(props).length ? 'the one record its definition declares' :
-      'an object holding no list of records'
-    ctx?.warn?.({
-      note: 'list ' + where + ' reads its whole body, ' + what + ': declare what it lists in guide.aontu',
-    })
-    return
+// The guide step holds these until the project guide can settle them.
+function readWarning(ctx: any, method: string, path: string, subject: string, advice: string) {
+  if (Array.isArray(ctx?.settle)) {
+    ctx.settle.push({ method, path, subject, advice })
   }
-  const read = 'string' === typeof res ? res.match(/^`body\.([^.`]+)`$/)?.[1] : undefined
-  const lists = recordLists(props)
-  const dropped = null == read ? [] : lists.filter((k: string) => k !== read)
-  if (0 < dropped.length) {
-    ctx?.warn?.({
-      note: 'list ' + where + ' reads `body.' + read + '` and drops ' +
-        dropped.map((k: string) => '`' + k + '`').join(', ') +
-        ': declare the one it reads in guide.aontu',
-    })
-  }
-  else if (null != read && lists.includes(read) && read !== singleEnvelope(props, 'list')) {
-    ctx?.warn?.({
-      note: 'list ' + where + ' reads `body.' + read + '`, beside data of the object' +
-        ' it is in: declare what it lists in guide.aontu',
-    })
+  else {
+    ctx?.warn?.({ note: subject + ': ' + advice })
   }
 }
 
 
-function ResolveTransform(spec: TaskSpec) {
-  const mdesc = spec.node.val
+// A list that reads a whole object, or drops lists of records beside the one
+// it reads, is named so its definition's author can declare it in guide.aontu.
+function warnListBody(
+  ctx: any, method: string, path: string, res: any, props: any, listed?: string | null
+) {
+  if (null == props || 0 === keysof(props).length) return
+  const where = 'list ' + method + ' ' + path
+  if (null == res) {
+    const what = 0 < recordLists(props).length ? 'the one record its definition declares' :
+      'an object holding no list of records'
+    readWarning(ctx, method, path, where + ' reads its whole body, ' + what,
+      'declare what it lists in guide.aontu')
+    return
+  }
+  const read = bodyKey(res)
+  const lists = recordLists(props)
+  const dropped = null == read ? [] : lists.filter((k: string) => k !== read)
+  if (0 < dropped.length) {
+    readWarning(ctx, method, path, where + ' reads `body.' + read + '` and drops ' +
+      dropped.map((k: string) => '`' + k + '`').join(', '),
+      'declare the one it reads in guide.aontu')
+  }
+  else if (null != read && read !== listed && lists.includes(read) &&
+    read !== singleEnvelope(props, 'list')) {
+    readWarning(ctx, method, path, where + ' reads `body.' + read + '`, beside data of the object' +
+      ' it is in', 'declare what it lists in guide.aontu')
+  }
+}
+
+
+function warnLoadBody(ctx: any, method: string, path: string, res: any, props: any) {
+  const read = bodyKey(res)
+  if (null == read || null == props) return
+  const dropped = recordLists(props).filter((k: string) => k !== read)
+  if (0 < dropped.length) {
+    readWarning(ctx, method, path, 'load ' + method + ' ' + path + ' reads `body.' + read +
+      '` and drops ' + dropped.map((k: string) => '`' + k + '`').join(', '),
+      'declare the one it reads in guide.aontu')
+  }
+}
+
+
+function bodyKey(res: any): string | undefined {
+  return 'string' === typeof res ? res.match(/^`body\.([^.`]+)`$/)?.[1] : undefined
+}
+
+
+// Named for the entity, else for the last words of its name, else the one list
+// of the entity's component; a list of the response's own component is nested.
+function entityRecordList(data: any, props: any, name: string, rescmp?: string): string | null {
+  const lists = recordLists(props ?? {}).filter((k: string) =>
+    null == rescmp || props[k]?.items?.['x-ref'] !== rescmp)
+  const exact = lists.find((k: string) => canonize(k) === name)
+  if (null != exact) {
+    return exact
+  }
+  const tail = lists.filter((k: string) => name.endsWith('_' + canonize(k)))
+    .sort((a: string, b: string) => canonize(b).length - canonize(a).length)
+  if (0 < tail.length) {
+    return tail[0]
+  }
+  const own = lists.filter((k: string) => {
+    const ref = props[k]?.items?.['x-ref']
+    return 'string' === typeof ref && cleanCmp(data, cmpRefName(ref)) === name
+  })
+  return 1 === own.length ? own[0] : null
+}
+
+
+function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
+  { res: any, props: any, listed: string | null } {
   const ment = mdesc.MethodEntity
-
   const pathStr = mdesc.path
-  const work = spec.data.work
-
-  const entname = mdesc.MethodEntity.entname
-  const entdesc = work.entmap[entname]
-
-  const pathdesc = entdesc.path[pathStr]
-
   const methodName = mdesc.method
 
-  const opname = ment.opname
-
-  const op = pathdesc.op
-
-  // Only specify transforms if they are not defaults. The request transform
-  // is the operation step's, read from the body the guide names.
-  const transform: Record<string, any> = {
-    res: undefined,
-  }
+  let res: any = undefined
 
   const resschema = getResponseSchema(successResponse(mdesc.responses))
   const resprops = resschema?.properties
@@ -1786,6 +1829,8 @@ function ResolveTransform(spec: TaskSpec) {
   // declare properties of its own beside them.
   const partprops = mergedProperties(resschema)
 
+  const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null
+
   // A list reads records, so an object named for the entity does not win over
   // a list of them beside it, such as the matches beside the competition a
   // page of them repeats, unless the route ends in the object's name, as
@@ -1798,15 +1843,14 @@ function ResolveTransform(spec: TaskSpec) {
     (null == records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
 
-  if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
-    transform.res = '`body.' + entdesc.origname + '`'
+  if (null != listed) {
+    res = '`body.' + listed + '`'
+  }
+  else if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
+    res = '`body.' + entdesc.origname + '`'
   }
   else if (named && holdsRecord(partprops?.[entdesc.name], entdesc.name)) {
-    transform.res = '`body.' + entdesc.name + '`'
-  }
-  else if ('list' === opname && named &&
-    recordLists(partprops ?? {}).includes(pluralize(entdesc.name))) {
-    transform.res = '`body.' + pluralize(entdesc.name) + '`'
+    res = '`body.' + entdesc.name + '`'
   }
   else if (resprops) {
     // The wrapper is often named for the CARDINALITY rather than the entity,
@@ -1816,42 +1860,96 @@ function ResolveTransform(spec: TaskSpec) {
     const own = null != rescmp && [entdesc.cmp, entdesc.name].includes(cmpRefName(rescmp))
     const envelope = own ? singleEnvelope(resprops, opname) : envelopeProp(resprops, opname, example)
     if (null != envelope) {
-      transform.res = '`body.' + envelope + '`'
+      res = '`body.' + envelope + '`'
     }
   }
 
-  if (null == transform.res) {
+  if (null == res) {
     const envelope = composedEnvelopeProp(resschema, opname)
     if (null != envelope) {
-      transform.res = '`body.' + envelope + '`'
+      res = '`body.' + envelope + '`'
     }
   }
 
   // An item that is the entity's own component is the record, as above.
   const itemref = resschema?.items?.['x-ref']
-  if (null == transform.res && 'list' === opname &&
+  if (null == res && 'list' === opname &&
     (null == itemref || null == entdesc.cmp || cmpRefName(itemref) !== entdesc.cmp)) {
     const key = itemEnvelopeKey(resschema, [entdesc.origname, entdesc.name])
     if (null != key) {
-      transform.res = itemEnvelopeTransform(key)
+      res = itemEnvelopeTransform(key)
     }
   }
 
   // A singleton is read whole.
   if (true === ment.singleton) {
-    transform.res = undefined
+    res = undefined
+  }
+
+  return { res, props: partprops, listed: null == res ? null : listed }
+}
+
+
+// Keyed as ResolveOperation keys a load.
+function loadOneRecord(mdesc: any, op: any): string {
+  const ment = mdesc.MethodEntity
+  const opdef = op[ment.opkey]
+  delete op[ment.opkey]
+  ment.why_op.push('one-record')
+  opdef.why_op = ment.why_op.join(';')
+  ment.opname = 'load'
+  ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase()
+  op[ment.opkey] = opdef
+  return 'load'
+}
+
+
+function ResolveTransform(spec: TaskSpec) {
+  const mdesc = spec.node.val
+  const ment = mdesc.MethodEntity
+
+  const pathStr = mdesc.path
+  const work = spec.data.work
+
+  const entname = mdesc.MethodEntity.entname
+  const entdesc = work.entmap[entname]
+
+  const pathdesc = entdesc.path[pathStr]
+
+  const methodName = mdesc.method
+
+  const op = pathdesc.op
+
+  let opname = ment.opname
+  let read = responseRead(spec.data, mdesc, entdesc, opname)
+
+  // A GET that a list would read whole answers one record, so it is a load,
+  // unless the body is a page whose items are not records.
+  if ('list' === opname && null == read.res && 'GET' === methodName &&
+    0 < keysof(read.props ?? {}).length && !holdsPage(read.props)) {
+    opname = loadOneRecord(mdesc, op)
+    read = responseRead(spec.data, mdesc, entdesc, opname)
+  }
+
+  // Only specify transforms if they are not defaults. The request transform
+  // is the operation step's, read from the body the guide names.
+  const transform: Record<string, any> = {
+    res: read.res,
   }
 
   if ('list' === opname) {
-    warnListBody(spec.ctx, methodName + ' ' + pathStr, transform.res, partprops)
+    warnListBody(spec.ctx, methodName, pathStr, transform.res, read.props, read.listed)
 
     // The page a list reads its records from keeps its metadata beside them.
-    const reads = String(transform.res ?? '').match(/^`body\.([^`.]+)`$/)?.[1]
-    const page = null != reads && true === propIsList(partprops?.[reads]) ?
-      pageTransform(partprops, reads) : undefined
+    const reads = bodyKey(transform.res)
+    const page = null != reads && true === propIsList(read.props?.[reads]) ?
+      pageTransform(read.props, reads) : undefined
     if (null != page) {
       transform.page = page
     }
+  }
+  else if ('load' === opname) {
+    warnLoadBody(spec.ctx, methodName, pathStr, transform.res, read.props)
   }
 
   const opkey = ment.opkey ?? opname
@@ -2565,6 +2663,110 @@ function subWriteOfItem(
 }
 
 
+// Beneath a record's key, a POST, the only method of its path, to a literal
+// that is no verb word, with only singular literals since the key: the
+// key's index, or -1.
+function commandKey(data: { def: any }, mdesc: any, parts: string[]): number {
+  const pathdef = data.def?.paths?.[mdesc.path]
+  const last = parts[parts.length - 1]
+  const key = lastKey(parts)
+  if ('POST' !== mdesc.method || null == last || isParam(last) || NUMBER_PART_RE.test(last) ||
+    key < 0 || /version/i.test(parts[key]) ||
+    VERB_WORDS.has(canonize(last).split('_')[0]) || isVerbWord(last) ||
+    Object.keys(METHOD_IDOP).some((method) => 'POST' !== method &&
+      null != pathdef?.[method.toLowerCase()]) ||
+    parts.slice(key + 1, -1).some((part) => depluralize(snakify(part)) !== snakify(part))) {
+    return -1
+  }
+  return key
+}
+
+
+// A command beneath a record's key, with nothing beneath it, that answers
+// nothing or that record acts on it: the record named as a view's parent
+// is, with the literals after the key as the action, or null.
+function commandOfItem(
+  data: { def: any, guide: any, work: any },
+  mdesc: any,
+  parts: string[],
+  pathowner: Record<string, Record<string, string>>,
+): { parent: string, action: string } | null {
+  const key = commandKey(data, mdesc, parts)
+  if (key < 0 || 0 < findPathsWithPrefix(data, mdesc.path, { strict: true })) {
+    return null
+  }
+  const parent = itemAbove(data, parts, key, pathowner)
+  if (null == parent || '' === parent || !(answersNothing(mdesc.responses) ||
+    answersRecord(data, mdesc.responses, parts, key, parent))) {
+    return null
+  }
+  const last = parts.length - 1
+  return {
+    parent,
+    action: verbActionName(parts.slice(key + 1).filter((part, i) =>
+      key + 1 + i === last || !VERSION_TAG_RE.test(part.toLowerCase()))),
+  }
+}
+
+
+// A command answering a record that declares `id`, or the key its literal or
+// item route names, other than the record's own key, is a child entity.
+function childCommand(data: { def: any, guide: any, work: any }, pathStr: string): boolean {
+  const responses = data.def?.paths?.[pathStr]?.post?.responses
+  const parts = guideParts(pathStr)
+  const key = commandKey(data, { method: 'POST', path: pathStr }, parts)
+  if (key < 0 || answersNothing(responses) || answersRecord(data, responses, parts, key,
+    itemAbove(data, parts, key, data.work.pathowner))) {
+    return false
+  }
+  const item = pathNamed(data, pathStr + '/{}')
+  const keys = [literalName(parts[parts.length - 1]) + '_id',
+    ...(null == item ? [] : [paramOf(guideParts(item).slice(-1)[0] ?? '')])]
+    .map(canonizeParam)
+  const schema = getResponseSchema(successResponse(responses))
+  const node = keys.map((keyName: string) => recordNode(schema, keyName))
+    .find((found: any) => null != found)
+  const parentKey = canonizeParam(paramOf(parts[key]))
+  return Object.keys(mergedProperties(node) ?? {}).map(canonizeParam)
+    .some((field: string) => field !== parentKey && ('id' === field || keys.includes(field)))
+}
+
+
+// A success response with no body, a JSON body with no schema, or an object
+// that declares no properties, open or closed.
+function answersNothing(responses: any): boolean {
+  const response = successResponse(responses)
+  const schema = getResponseSchema(response)
+  if (null == schema) {
+    return null != jsonContent(response?.content) || 0 === Object.keys(response?.content ?? {}).length
+  }
+  const map = null != schema.additionalProperties && 'object' === typeof schema.additionalProperties
+  return 'object' === schema.type && 0 === Object.keys(mergedProperties(schema) ?? {}).length &&
+    !map && null == schema.oneOf && null == schema.anyOf
+}
+
+
+// The record a key addresses, answered as its item route reads it, or with
+// no such route as a component named for it.
+function answersRecord(
+  data: { def: any, guide: any, work: any },
+  responses: any,
+  parts: string[],
+  key: number,
+  parent: string | null,
+): boolean {
+  const answered = schemaRefName(recordNode(getResponseSchema(successResponse(responses)),
+    paramOf(parts[key])))
+  if (null == answered) {
+    return false
+  }
+  const itemPath = pathNamed(data, '/' + parts.slice(0, key + 1).join('/'))
+  const own = null == itemPath ? null : itemRecordRef(data, itemPath)
+  return null != own ? own === answered : null != parent && '' !== parent &&
+    cleanCmp(data, canonizeCmpName(answered)).replace(/_v\d+$/, '') === parent
+}
+
+
 // The entity of the item route a view hangs off, the entity a read of it
 // returns, else the noun before the key.
 function itemAbove(
@@ -2774,8 +2976,14 @@ function itemRecordRef(data: { def: any }, itemPath: string): string | null {
   const read = data.def?.paths?.[itemPath]?.get
   const schema = getResponseSchema(successResponse(read?.responses))
   const payload = responsePayload(schema)
-  const xref = (payload.record ? payload.node :
-    recordNode(schema, paramOf(guideParts(itemPath).slice(-1)[0] ?? '')))?.['x-ref']
+  return schemaRefName(payload.record ? payload.node :
+    recordNode(schema, paramOf(guideParts(itemPath).slice(-1)[0] ?? '')))
+}
+
+
+// The component name a schema node was inlined from, or null.
+function schemaRefName(node: any): string | null {
+  const xref = node?.['x-ref']
   const m = 'string' === typeof xref ? xref.match(CMP_REF_RE) : null
   return null == m ? null : m[2]
 }
@@ -4762,6 +4970,11 @@ export {
   relationshipOf,
   singletonOf,
   subWriteOfItem,
+  commandKey,
+  commandOfItem,
+  childCommand,
+  answersNothing,
+  answersRecord,
   variantOfCollection,
   keyNounOf,
   asyncResultOf,

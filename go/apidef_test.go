@@ -741,7 +741,7 @@ func TestGuideWellKnown(t *testing.T) {
 		ent, op string
 		want    []string
 	}{
-		{"agent", "list", []string{"/well-known/agent.json"}},
+		{"agent", "load", []string{"/well-known/agent.json"}},
 		{"well_known_agent", "list", []string{"/well-known/agents"}},
 		{"well_known_agent", "load", []string{"/well-known/agents/{groupId}/{artifactId}"}},
 		{"mcp_tool", "list", []string{"/well-known/mcp-tools"}},
@@ -754,7 +754,7 @@ func TestGuideWellKnown(t *testing.T) {
 		{"well_known_ledger", "load", []string{"/well-known/ledger/{id}"}},
 		{"dbase", "create", []string{"/zzz/dbase/{id}/history"}},
 		{"well_known_dbase", "load", []string{"/well-known/dbase", "/well-known/dbase/{id}"}},
-		{"agent_card", "list", []string{"/well-known/agent-card.json"}},
+		{"agent_card", "load", []string{"/well-known/agent-card.json"}},
 		{"zzz", "load", []string{"/zzz/{id}/dbset"}},
 		{"dbset", "load", []string{"/well-known/dbset/{id}"}},
 		{"ds", "load", []string{"/aaa/ds/{id}"}},

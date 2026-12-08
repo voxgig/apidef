@@ -213,6 +213,17 @@ type ApiDefContext = {
 
   resolved?: ResolvedSpec
   nearmiss?: NearMissEntry[]
+
+  // Warnings about what an operation reads, held until the project guide is read.
+  settle?: ReadWarning[]
+}
+
+
+type ReadWarning = {
+  method: string
+  path: string
+  subject: string
+  advice: string
 }
 
 
@@ -416,6 +427,7 @@ export type {
   GuideRenameParam,
   GuidePathOp,
   NearMissEntry,
+  ReadWarning,
 
   KitModel,
 
