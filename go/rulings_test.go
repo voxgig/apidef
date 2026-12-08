@@ -249,8 +249,8 @@ func TestRulings(t *testing.T) {
 				"GET /fr/{sheetName}{fileExtension}":         "sheet load",
 				"GET /search/{versionNumber}/q/{term}.{ext}": "term load",
 				"GET /x/db":         "database load",
-				"GET /misc/qq":      "qqn load",
-				"GET /misc/qq/{id}": "qqn load",
+				"GET /misc/qq":      "qq load",
+				"GET /misc/qq/{id}": "qq load",
 			},
 		},
 		{
@@ -635,6 +635,71 @@ func TestRulings(t *testing.T) {
 				"GET /groups/playlists/{id}":                 "playlist load",
 				"GET /groups/playlists/{id}/ids":             "playlist load ids",
 				"POST /groups/playlists/{id}/ids":            "playlist create ids",
+			},
+		},
+		{
+			def: "verb-tag-def.json",
+			expect: map[string]string{
+				"GET /archive/photos/{photoId}": "photo load",
+				"GET /sso/okta/start":           "okta load start",
+				"POST /archive/notes/search":    "note list search",
+				"POST /archive/photos/search":   "photo list search",
+				"POST /library/books/search":    "book list search",
+			},
+		},
+		{
+			def: "trailing-verb-def.json",
+			expect: map[string]string{
+				"GET /snoozes":                            "snooze list",
+				"POST /alerts/snooze":                     "alert create snooze",
+				"POST /caches/clear":                      "cache create clear",
+				"POST /drones/enroll":                     "drone create enroll",
+				"POST /journals/compact":                  "journal create compact",
+				"POST /nodes/{nodeId}/certificate/rotate": "node create certificate_rotate",
+				"POST /pools/warm":                        "pool create warm",
+				"POST /secrets/rotate":                    "secret create rotate",
+				"POST /tickets/resolve":                   "ticket create resolve",
+				"POST /tickets/unresolve":                 "ticket create unresolve",
+				"POST /uploads/finalize":                  "upload create finalize",
+			},
+		},
+		{
+			def: "se-plural-def.json",
+			expect: map[string]string{
+				"GET /addresses":          "address list",
+				"GET /clauses/{clauseId}": "clause load",
+				"GET /leases":             "lease list",
+				"GET /leases/{leaseId}":   "lease load",
+				"GET /purposes":           "purpose list",
+				"GET /statuses":           "status list",
+				"GET /tool_uses":          "tool_use list",
+			},
+		},
+		{
+			def: "schema-pointer-def.json",
+			expect: map[string]string{
+				"GET /gardens/{gardenId}":                  "garden load",
+				"GET /gardens/{gardenId}/pages/bed_totals": "bed_total load",
+			},
+		},
+		{
+			def: "two-letter-def.json",
+			expect: map[string]string{
+				"GET /db": "db load",
+				"GET /me": "me load",
+				"GET /x":  "xnt load",
+			},
+		},
+		{
+			def: "codename-def.json",
+			expect: map[string]string{
+				"GET /robots/{id}/nova/lifecycle":               "robot_lifecycle load",
+				"GET /robots/{id}/zeta/lifecycle":               "robot_lifecycle load zeta",
+				"POST /robots/{id}/nova/dock":                   "managed_robot_docking create",
+				"POST /robots/{id}/nova/lifecycle":              "robot_lifecycle create",
+				"POST /robots/{id}/nova/tasks/{taskId}/replies": "robot_task create",
+				"POST /robots/{id}/zeta/lifecycle":              "robot_lifecycle create zeta",
+				"POST /robots/{id}/zeta/tasks/{taskId}/replies": "robot_task create zeta",
 			},
 		},
 	}

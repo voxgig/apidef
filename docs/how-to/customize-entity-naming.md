@@ -53,6 +53,11 @@ Casing is reapplied from the input, so `Axes → Axe` and `AXES → AXE`.
   example `shoes`/`canoes`/`oboes` are handled in the built-in table (they
   would otherwise hit the `-oes → -o` rule). If you hit a similar word the
   built-ins miss, add it to `custom.plurals` rather than renaming your API.
+- A noun that ends in `-se`, such as `lease`, `purpose` or `clause`, takes
+  only an `-s` in the plural, while `statuses` and `addresses` take `-es`,
+  and no suffix rule can tell the two apart. The built-in table lists the
+  `-se` nouns, so `leases → lease` and `tool_uses → tool_use`; a noun it
+  misses goes in `custom.plurals`.
 - A path with no collection segment, such as `/` or `/{id}`, is named for
   the component it answers with, else for its parameter's noun, else from
   its `operationId`, so renaming that `operationId` can rename the entity.

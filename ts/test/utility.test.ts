@@ -531,9 +531,9 @@ describe('utility', () => {
     assert.deepStrictEqual(ensureMinEntityName('abcd', {}),'abcd')
     assert.deepStrictEqual(ensureMinEntityName('abc', {}),'abc')
 
-    // 2-char names get padded with "n"
-    assert.deepStrictEqual(ensureMinEntityName('ab', {}),'abn')
-    assert.deepStrictEqual(ensureMinEntityName('dc', {}),'dcn')
+    // 2-char names stand as written
+    assert.deepStrictEqual(ensureMinEntityName('ab', {}),'ab')
+    assert.deepStrictEqual(ensureMinEntityName('dc', {}),'dc')
 
     // 1-char names get padded with "nt"
     assert.deepStrictEqual(ensureMinEntityName('d', {}),'dnt')
@@ -541,12 +541,9 @@ describe('utility', () => {
 
     assert.deepStrictEqual(ensureMinEntityName('', {}),'nt')
 
-    // No collision: padded name is free
-    assert.deepStrictEqual(ensureMinEntityName('ab', { other: {} }),'abn')
-
-    // Collision: padded name already taken by a different entity
-    assert.deepStrictEqual(ensureMinEntityName('ab', { abn: {} }),'abn2')
-    assert.deepStrictEqual(ensureMinEntityName('ab', { abn: {}, abn2: {} }),'abn3')
+    // A 2-char name is not padded, so a padded form taken elsewhere is no collision
+    assert.deepStrictEqual(ensureMinEntityName('ab', { other: {} }),'ab')
+    assert.deepStrictEqual(ensureMinEntityName('ab', { abn: {} }),'ab')
 
     // No collision when original name is already in entmap (same entity, re-entry)
     assert.deepStrictEqual(ensureMinEntityName('foo', { foo: {} }),'foo')
@@ -582,7 +579,7 @@ describe('utility', () => {
     assert.deepStrictEqual(ensureMinEntityName('hello.world', {}),'helloworld')
     assert.deepStrictEqual(ensureMinEntityName('a!b@c#d', {}),'abcd')
     assert.deepStrictEqual(ensureMinEntityName('foo_bar', {}),'foo_bar')
-    assert.deepStrictEqual(ensureMinEntityName('a[b]', {}),'abn')
+    assert.deepStrictEqual(ensureMinEntityName('a[b]', {}),'ab')
 
     assert.deepStrictEqual(ensureMinEntityName(
       'this_endpoint_is_tailored_for_searches_based_on_product_name', {}

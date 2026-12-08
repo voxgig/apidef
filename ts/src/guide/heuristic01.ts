@@ -142,6 +142,7 @@ const VERB_WORDS = new Set([
   'calculate', 'compute', 'convert', 'process', 'trigger', 'dispatch', 'apply', 'revoke',
   'grant', 'save', 'lock', 'test', 'inject', 'analyze', 'autocomplete', 'bypass', 'contains',
   'finish', 'reorder', 'shuffle', 'show', 'award', 'authorize', 'reload', 'pick',
+  'resolve', 'unresolve', 'finalize', 'rotate', 'clear', 'warm', 'snooze', 'compact', 'enroll',
 ])
 
 // A bare number is a release or an index, never a noun.
@@ -456,7 +457,7 @@ function MeasureRef(spec: TaskSpec) {
   const metrics = guide.metrics
 
   const xref = spec.node.val
-  let m = xref.val.match(/\/(components\/schemas|definitions)\/(.+)$/)
+  let m = xref.val.match(CMP_REF_RE)
   if (m) {
     const name = canonizeCmpName(m[2])
     if (null == metrics.count.origcmprefs[name]) {
@@ -560,7 +561,7 @@ function MeasureSharing(spec: TaskSpec) {
   const xrefs = findPotentialSchemaRefs(
     mdesc.path, mdesc.method, mdesc.responses, work.envelope, work.answered, [])
   for (const xref of xrefs) {
-    const m = xref.match(/\/(components\/schemas|definitions)\/(.+)$/)
+    const m = xref.match(CMP_REF_RE)
     if (null != m) {
       const cmp = canonizeCmpName(m[2])
       const record = declaresId(refSchema(spec.data.def, xref))
@@ -722,15 +723,12 @@ function ResolveEntityComponent(spec: TaskSpec) {
   let cmpxrefs = origxrefs
     .filter(xref => xref.val.includes('schema') || xref.val.includes('definitions'))
     .map(xref => {
-      let m = xref.val.match(/\/components\/schemas\/(.+)$/)
-      if (!m) {
-        m = xref.val.match(/\/definitions\/(.+)$/)
-      }
+      const m = xref.val.match(CMP_REF_RE)
       if (m) {
-        const cmp = canonizeCmpName(m[1])
+        const cmp = canonizeCmpName(m[2])
 
         xref.cmp = cmp
-        xref.origcmp = m[1]
+        xref.origcmp = m[2]
         xref.origcmpref = cmp
       }
       return xref
@@ -1099,7 +1097,7 @@ function pathEntityName(
   }
   const single = singletonOf(data, mdesc.path)
   if (null != single) {
-    const name = cleanCmp(data, canonizeCmpName(cmpRefName(single)))
+    const name = shownName(data, cleanCmp(data, canonizeCmpName(cmpRefName(single))), mdesc.path)
     mdesc.MethodEntity.singleton = true
     why.push('singleton=' + name)
     return name
@@ -1160,7 +1158,7 @@ function pathEntityName(
   // padded literal.
   if (null != pm && shortLiteral(pm, parts)) {
     why.push('short-literal')
-    const answered = answeredCmp(mdesc)
+    const answered = answeredCmp(data, mdesc)
     if (null != answered) {
       why.push('answers=' + answered)
       return answered
@@ -1171,13 +1169,13 @@ function pathEntityName(
       why.push('infer-key=' + key)
       return noun
     }
-    return inferEntityName(mdesc, parts.filter(isParam), why) ??
+    return inferEntityName(data, mdesc, parts.filter(isParam), why) ??
       shapeEntityName(data, mdesc, parts, pm, pathowner, why)
   }
   // A read whose literal is a lone verb or a generic word is named for what
   // it answers; a write stays a command.
   if (null != pm && READ_METHODS.includes(mdesc.method) && nounless(pm, parts)) {
-    const answered = answeredCmp(mdesc)
+    const answered = answeredCmp(data, mdesc)
     if (null != answered) {
       why.push('nounless;answers=' + answered)
       return answered
@@ -1219,7 +1217,7 @@ function shapeEntityName(
   else if ('t/p/p' === pm?.expr) {
     return entityPathMatch_tpp(data, pm, mdesc, why)
   }
-  return inferEntityName(mdesc, parts, why)
+  return inferEntityName(data, mdesc, parts, why)
 }
 
 
@@ -2088,7 +2086,7 @@ function entityPathMatch_tpte(
   let ecm = undefined
 
   // A verb's response is its result: the resource before the verb names.
-  if (verbish && 'tag' !== ment.ref) {
+  if (verbish) {
     entname = itemAbove(data, parts, lastKey(parts), pathowner) ?? entname
     ment.verb_on_parent = getelem(pm, -1)
     why.push('verb-noun=' + entname)
@@ -2356,7 +2354,7 @@ function asyncResultOf(
     }
     const read = getResponseSchema(successResponse(data.def.paths[p]?.get?.responses))
     const xref = read?.['x-ref']
-    if ('string' === typeof xref) {
+    if ('string' === typeof xref && CMP_REF_RE.test(xref)) {
       const before = parts[parts.length - 2]
       const noun = null == before ? verb : isParam(before) ?
         literalName(parts[parts.length - 3] ?? '') : literalName(before)
@@ -2518,7 +2516,7 @@ function singletonOf(data: { def: any, work: any }, pathStr: string): string | n
     0 === findPathsWithPrefix(data, pathStr, { strict: true })) {
     const read = getResponseSchema(successResponse((pathdef.get ?? pathdef.query)?.responses))
     const ref = 'array' === read?.type ? null : read?.['x-ref']
-    if ('string' === typeof ref && ['put', 'patch', 'post'].some((m) =>
+    if ('string' === typeof ref && CMP_REF_RE.test(ref) && ['put', 'patch', 'post'].some((m) =>
       null != pathdef[m] && (
         ref === getResponseSchema(successResponse(pathdef[m].responses))?.['x-ref'] ||
         ref === selectedRequestSchema(data.def, m.toUpperCase(), pathStr)?.['x-ref']))) {
@@ -2667,10 +2665,11 @@ function nounless(pm: PathMatch, parts: string[]): boolean {
 
 
 // The component a route answers with, cleaned, when no tag stands for it.
-function answeredCmp(mdesc: any): string | null {
+function answeredCmp(data: { work: any }, mdesc: any): string | null {
   const ment = mdesc.MethodEntity
   const cmp = 'tag' === ment?.ref ? null : ment?.cmp
-  return 'string' === typeof cmp && 3 <= cmp.replace(/_/g, '').length ? cmp : null
+  return 'string' === typeof cmp && 3 <= cmp.replace(/_/g, '').length ?
+    shownName(data, cmp, mdesc.path) : null
 }
 
 
@@ -2743,9 +2742,7 @@ function recordOf(
   if (pathStr in work.itemRecords) {
     return work.itemRecords[pathStr]
   }
-  const parts = guideParts(pathStr)
-  const itemPath = isParam(parts[parts.length - 1]) ? pathStr :
-    pathNamed(data, pathStr + '/{}')
+  const itemPath = itemPathOf(data, pathStr)
   let found: { cmp: string, orig: string, shared: boolean } | null = null
   const orig = null == itemPath ? null : itemRecordRef(data, itemPath)
   if (null != orig) {
@@ -2757,6 +2754,12 @@ function recordOf(
 }
 
 
+function itemPathOf(data: { def: any, work: any }, pathStr: string): string | null {
+  const parts = guideParts(pathStr)
+  return isParam(parts[parts.length - 1]) ? pathStr : pathNamed(data, pathStr + '/{}')
+}
+
+
 // The component an item route's read answers with when it declares an id.
 function itemRecordRef(data: { def: any }, itemPath: string): string | null {
   const read = data.def?.paths?.[itemPath]?.get
@@ -2764,7 +2767,7 @@ function itemRecordRef(data: { def: any }, itemPath: string): string | null {
   const payload = responsePayload(schema)
   const xref = (payload.record ? payload.node :
     recordNode(schema, paramOf(guideParts(itemPath).slice(-1)[0] ?? '')))?.['x-ref']
-  const m = 'string' === typeof xref ? xref.match(/\/(components\/schemas|definitions)\/(.+)$/) : null
+  const m = 'string' === typeof xref ? xref.match(CMP_REF_RE) : null
   return null == m ? null : m[2]
 }
 
@@ -2853,6 +2856,64 @@ function pathQualified(parts: string[], cmp: string, lit: string): boolean {
   }
   const prefix = cmp.slice(0, -(lit.length + 1))
   return parts.some((part) => !isParam(part) && literalName(part) === prefix)
+}
+
+
+// A component name ending in one of its route's literals keeps only the words
+// shown by that path and by every path answering it with the same parameters.
+function shownName(data: { work: any }, name: string, pathStr: string): string {
+  const work = data.work
+  const words = name.split('_').map((word) => depluralize(word))
+  const partsOf = (path: string): string[] => work.pathmap[path]?.parts ?? []
+  const own = endingWords(words, partsOf(pathStr), work.wordBreaks)
+  if (null == own) {
+    return name
+  }
+  const params = paramNames(partsOf(pathStr))
+  const all = [own, ...(cmpPaths(work)[name] ?? [])
+    .filter((path) => paramNames(partsOf(path)) === params)
+    .map((path) => endingWords(words, partsOf(path), work.wordBreaks))
+    .filter((set): set is Set<string> => null != set)]
+  return name.split('_').filter((_word, i) => all.every((set) => set.has(words[i]))).join('_')
+}
+
+
+// The words a path shows, singular, when a name ends in one of its literals.
+function endingWords(
+  words: string[],
+  parts: string[],
+  breaks: Record<string, string>,
+): Set<string> | null {
+  const shown = new Set<string>()
+  let ends = false
+  for (const part of parts) {
+    const lit = isParam(part) ? canonizeParam(paramOf(part)) : literalName(part)
+    const split = (lit.includes('_') ? lit : breaks?.[lit] ?? lit).split('_')
+      .map((word) => depluralize(word))
+    split.forEach((word) => shown.add(word))
+    ends = ends || (!isParam(part) && split.length <= words.length &&
+      split.every((word, i) => word === words[words.length - split.length + i]))
+  }
+  return ends ? shown : null
+}
+
+
+// The paths whose routes answer each component, a tag aside.
+function cmpPaths(work: any): Record<string, string[]> {
+  if (null == work.cmpPaths) {
+    const found: Record<string, string[]> = Object.create(null)
+    for (const mdesc of work.methods ?? []) {
+      const ment = mdesc.MethodEntity
+      if ('string' === typeof ment?.cmp && 'tag' !== ment.ref) {
+        const paths = found[ment.cmp] = found[ment.cmp] ?? []
+        if (!paths.includes(mdesc.path)) {
+          paths.push(mdesc.path)
+        }
+      }
+    }
+    work.cmpPaths = found
+  }
+  return work.cmpPaths
 }
 
 
@@ -2985,7 +3046,7 @@ function commandBodyName(data: { def: any, guide: any, work: any }, mdesc: any):
   const member = Array.isArray(body?.oneOf) ? body.oneOf[0] :
     Array.isArray(body?.anyOf) ? body.anyOf[0] : body
   const xref = member?.['x-ref']
-  if ('string' !== typeof xref || null == mergedProperties(member)) {
+  if ('string' !== typeof xref || !CMP_REF_RE.test(xref) || null == mergedProperties(member)) {
     return null
   }
   let name = cleanCmp(data, canonizeCmpName(cmpRefName(xref)))
@@ -3252,7 +3313,7 @@ function entityPathMatch_tpe(
   why.push('path=t/p/')
   let entname = pathNoun(pm, data.work.pathmap[mdesc.path].parts, why)
 
-  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]]) && 'tag' !== ment.ref) {
+  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]])) {
     why.push('verb-noun=' + entname)
   }
   else if (null != ment.cmp || probableEntityMethod(data, mdesc, pm, why)) {
@@ -3278,7 +3339,7 @@ function entityPathMatch_pte(
   const parts: string[] = data.work.pathmap[mdesc.path].parts
   let entname = pathNoun(pm, parts, why)
 
-  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]]) && 'tag' !== ment.ref) {
+  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]])) {
     // A verb after a run of keys acts on the item they address.
     const owner = keyOwner(data, parts, lastKey(parts), pathowner)
     if (null != owner) {
@@ -3307,7 +3368,7 @@ function entityPathMatch_te(
   why.push('path=t/')
   let entname = pathNoun(pm, data.work.pathmap[mdesc.path].parts, why)
 
-  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]]) && 'tag' !== ment.ref) {
+  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]])) {
     why.push('verb-noun=' + entname)
   }
   else if (null != ment.cmp || probableEntityMethod(data, mdesc, pm, why)) {
@@ -3330,7 +3391,7 @@ function entityPathMatch_tpp(
   why.push('path=t/p/p')
   let entname = pathNoun(pm, data.work.pathmap[mdesc.path].parts, why)
 
-  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]]) && 'tag' !== ment.ref) {
+  if (entname !== literalName(pm[PATH_NAME_INDEX[pm.expr]])) {
     why.push('verb-noun=' + entname)
   }
   else if (null != ment.cmp || probableEntityMethod(data, mdesc, pm, why)) {
@@ -3504,6 +3565,7 @@ function routeRecordRef(
 
 
 function inferEntityName(
+  data: { work: any },
   mdesc: any,
   parts: string[],
   why: string[],
@@ -3511,7 +3573,7 @@ function inferEntityName(
 
   // A route with no literal is named for the component it answers, else
   // for its first parameter's noun, a version aside.
-  const answered = answeredCmp(mdesc)
+  const answered = answeredCmp(data, mdesc)
   if (null != answered) {
     why.push('infer-answers=' + answered)
     return answered
@@ -3667,6 +3729,7 @@ function entityCmpMatch(
   const qualifies = unversioned !== ment.cmp && unversioned.endsWith('_' + entname)
 
   const record = recordOf(data, mdesc.path)
+  let recordNamed = false
   const parts: string[] = data.work.pathmap[mdesc.path].parts
   const recordWraps = null != record && record.cmp !== entname &&
     wrapsLiteral(record.cmp, entname) && !pathQualified(parts, record.cmp, entname)
@@ -3696,6 +3759,7 @@ function entityCmpMatch(
     && !recordWraps
   ) {
     why.push('cmp-record=' + record.orig)
+    recordNamed = true
     out.name = record.cmp
     out.orig = record.orig
     out.cmpish = true
@@ -3778,6 +3842,16 @@ function entityCmpMatch(
 
   else {
     why.push('path-primary')
+  }
+
+  if (out.cmpish) {
+    // A record names its collection as it names its item.
+    const shown = shownName(data, out.name, recordNamed ?
+      itemPathOf(data, mdesc.path) ?? mdesc.path : mdesc.path)
+    if (shown !== out.name) {
+      why.push('shown=' + shown)
+      out.name = shown
+    }
   }
 
   debugpath(mdesc.path, mdesc.method, 'ENTITY-CMP-NAME', mdesc.path,
@@ -4516,7 +4590,7 @@ function findcmps(
 
 
         found.map((xref: { val: string }) => {
-          let m = xref.val.match(/\/(components\/schemas|definitions)\/(.+)$/)
+          let m = xref.val.match(CMP_REF_RE)
           if (m) {
             cmplist.push(m[2])
             cmpset.add(m[2])
@@ -4588,7 +4662,7 @@ function findPotentialSchemaRefs(
 function arrayBodyField(schema: any, entname: string, taken: string[] = []): string {
   const refs = [...new Set(itemRefs(schema?.items, new Set()))]
   const cmp = String(1 === refs.length ? refs[0] : '').match(CMP_REF_RE)?.[2]
-  const cleaned = null == cmp || cmp.includes('/') ? '' :
+  const cleaned = null == cmp ? '' :
     prefixLeadingDigit(cleanComponentName(canonizeCmpName(cmp)))
   const record = '' === cleaned ? entname : cleaned
   let name = pluralize(record)

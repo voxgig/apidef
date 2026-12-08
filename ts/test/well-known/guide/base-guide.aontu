@@ -4,12 +4,12 @@
 #   guide.aontu
 
 guide: {
-  metrics: count: entity: 74
-  metrics: count: path: 86
-  metrics: count: method: 87
+  metrics: count: entity: 78
+  metrics: count: path: 90
+  metrics: count: method: 91
 
-  entity: aaa_ijn: {
-    path: "/zzz/ijn/{id}": {
+  entity: aaa_gnt: {
+    path: "/zzz/gnt/{id}": {
       op: load: method: *GET
     }
   }
@@ -96,16 +96,16 @@ guide: {
     }
   }
 
+  entity: db: {
+    path: "/other/db": {
+      op: load: method: *GET
+    }
+  }
+
   entity: dbase: {
     path: "/zzz/dbase/{id}/history": {
       action: "history": {}
       op: create: method: *POST
-    }
-  }
-
-  entity: dbn: {
-    path: "/other/db": {
-      op: load: method: *GET
     }
   }
 
@@ -115,7 +115,7 @@ guide: {
     }
   }
 
-  entity: dsn: {
+  entity: ds: {
     path: "/aaa/ds/{id}": {
       op: load: method: *GET
     }
@@ -127,14 +127,32 @@ guide: {
     }
   }
 
+  entity: dt: {
+    path: "/well-known/dt/{id}": {
+      op: load: method: *GET
+    }
+  }
+
   entity: dtn: {
     path: "/zzz/dtn": {
       op: load: method: *GET
     }
   }
 
+  entity: du: {
+    path: "/well-known/du/{id}": {
+      op: load: method: *GET
+    }
+  }
+
   entity: dun: {
     path: "/aaa/dun": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: ef: {
+    path: "/well-known/ef/{id}": {
       op: load: method: *GET
     }
   }
@@ -151,8 +169,26 @@ guide: {
     }
   }
 
+  entity: ent: {
+    path: "/aaa/ent/{id}": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: gh: {
+    path: "/well-known/gh/{id}": {
+      op: load: method: *GET
+    }
+  }
+
   entity: ghn: {
     path: "/aaa/ghn/{id}": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: gnt: {
+    path: "/well-known/g/{id}": {
       op: load: method: *GET
     }
   }
@@ -163,8 +199,14 @@ guide: {
     }
   }
 
-  entity: ijn: {
+  entity: ij: {
     path: "/well-known/ij/{id}": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: ijn: {
+    path: "/zzz/ijn/{id}": {
       op: load: method: *GET
     }
   }
@@ -252,7 +294,7 @@ guide: {
     }
   }
 
-  entity: qqn: {
+  entity: qq: {
     path: "/aaa/qq": {
       op: load: method: *GET
     }
@@ -294,7 +336,7 @@ guide: {
     }
   }
 
-  entity: rrn: {
+  entity: rr: {
     path: "/aaa/rr": {
       op: load: method: *GET
     }
@@ -316,8 +358,14 @@ guide: {
     }
   }
 
-  entity: uvn: {
+  entity: uv: {
     path: "/aaa/uv": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: uvn: {
+    path: "/well-known/uvn/{id}": {
       op: load: method: *GET
     }
   }
@@ -396,26 +444,8 @@ guide: {
     }
   }
 
-  entity: well_known_dt: {
-    path: "/well-known/dt/{id}": {
-      op: load: method: *GET
-    }
-  }
-
-  entity: well_known_du: {
-    path: "/well-known/du/{id}": {
-      op: load: method: *GET
-    }
-  }
-
-  entity: well_known_ef: {
-    path: "/well-known/ef/{id}": {
-      op: load: method: *GET
-    }
-  }
-
-  entity: well_known_gh: {
-    path: "/well-known/gh/{id}": {
+  entity: well_known_e: {
+    path: "/well-known/e/{id}": {
       op: load: method: *GET
     }
   }
@@ -474,18 +504,6 @@ guide: {
     }
   }
 
-  entity: well_known_uvn: {
-    path: "/well-known/uvn/{id}": {
-      op: load: method: *GET
-    }
-  }
-
-  entity: well_known_xyn: {
-    path: "/well-known/xyn/{id}": {
-      op: load: method: *GET
-    }
-  }
-
   entity: widget: {
     path: "/zzz/vault/{id}": {
       op: load: method: *GET
@@ -497,8 +515,14 @@ guide: {
     }
   }
 
-  entity: xyn: {
+  entity: xy: {
     path: "/zzz/xy": {
+      op: load: method: *GET
+    }
+  }
+
+  entity: xyn: {
+    path: "/well-known/xyn/{id}": {
       op: load: method: *GET
     }
   }

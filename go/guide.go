@@ -70,7 +70,8 @@ var verbWords = map[string]bool{
 	"apply": true, "revoke": true, "grant": true, "save": true, "test": true, "inject": true,
 	"analyze": true, "autocomplete": true, "bypass": true, "contains": true, "finish": true,
 	"reorder": true, "shuffle": true, "show": true, "award": true, "authorize": true,
-	"reload": true, "pick": true,
+	"reload": true, "pick": true, "resolve": true, "unresolve": true, "finalize": true,
+	"rotate": true, "clear": true, "warm": true, "snooze": true, "compact": true, "enroll": true,
 }
 
 var versionParamRE = regexp.MustCompile(`(?i)version`)
@@ -217,8 +218,9 @@ var METHOD_CONSIDER_ORDER = map[string]int{
 	"TRACE":   800,
 }
 
-// xrefRE matches component schema references.
-var xrefRE = regexp.MustCompile(`/(components/schemas|definitions)/(.+)$`)
+// xrefRE matches a reference to a whole component: a pointer into one
+// (Garden/properties/totals) is not.
+var xrefRE = regexp.MustCompile(`/(components/schemas|definitions)/([^/]+)$`)
 
 var cmpXrefRE = regexp.MustCompile(`/(components/schemas|definitions)/`)
 
@@ -1422,14 +1424,11 @@ func resolveEntityComponent(data map[string]any, mdesc map[string]any) {
 		if !strings.Contains(val, "schema") && !strings.Contains(val, "definitions") {
 			continue
 		}
-		m := regexp.MustCompile(`/components/schemas/(.+)$`).FindStringSubmatch(val)
-		if m == nil {
-			m = regexp.MustCompile(`/definitions/(.+)$`).FindStringSubmatch(val)
-		}
+		m := xrefRE.FindStringSubmatch(val)
 		if m != nil {
-			cmp := CanonizeCmpName(m[1])
+			cmp := CanonizeCmpName(m[2])
 			xref["cmp"] = cmp
-			xref["origcmp"] = m[1]
+			xref["origcmp"] = m[2]
 			xref["origcmpref"] = cmp
 
 			// Filter non-ent schemas
@@ -1978,7 +1977,8 @@ func pathEntityName(data map[string]any, mdesc map[string]any, parts []string,
 		return joins("relationship", parent, action, READ_METHODS[method])
 	}
 	if single := singletonOf(data, safeStr(mdesc["path"])); single != "" {
-		name := cleanCmp(data, CanonizeCmpName(cmpRefName(single)))
+		name := shownName(data, cleanCmp(data, CanonizeCmpName(cmpRefName(single))),
+			safeStr(mdesc["path"]))
 		ment["singleton"] = true
 		*why = append(*why, "singleton="+name)
 		return name, true
@@ -2006,7 +2006,7 @@ func pathEntityName(data map[string]any, mdesc map[string]any, parts []string,
 	// padded literal.
 	if pm != nil && shortLiteral(pm, parts) {
 		*why = append(*why, "short-literal")
-		if answered := answeredCmp(mdesc); answered != "" {
+		if answered := answeredCmp(data, mdesc); answered != "" {
 			*why = append(*why, "answers="+answered)
 			return answered, true
 		}
@@ -2027,7 +2027,7 @@ func pathEntityName(data map[string]any, mdesc map[string]any, parts []string,
 				params = append(params, part)
 			}
 		}
-		if name := inferEntityName(mdesc, params, why); name != "" {
+		if name := inferEntityName(data, mdesc, params, why); name != "" {
 			return name, true
 		}
 		return shapeEntityName(data, mdesc, parts, pm, pathowner, why)
@@ -2035,7 +2035,7 @@ func pathEntityName(data map[string]any, mdesc map[string]any, parts []string,
 	// A read whose literal is a lone verb or a generic word is named for what
 	// it answers; a write stays a command.
 	if pm != nil && READ_METHODS[method] && nounless(pm, parts) {
-		if answered := answeredCmp(mdesc); answered != "" {
+		if answered := answeredCmp(data, mdesc); answered != "" {
 			*why = append(*why, "nounless;answers="+answered)
 			return answered, true
 		}
@@ -2078,7 +2078,7 @@ func shapeEntityName(data map[string]any, mdesc map[string]any, parts []string,
 	case "t/p/p":
 		return entityPathMatch_tpp(data, pm, mdesc, why), true
 	}
-	name := inferEntityName(mdesc, parts, why)
+	name := inferEntityName(data, mdesc, parts, why)
 	return name, name != ""
 }
 
@@ -2989,7 +2989,7 @@ func entityPathMatch_tpte(data map[string]any, pm *PathMatchResult, mdesc map[st
 	verbish := entname != LiteralName(origPathName)
 
 	// A verb's response is its result: the resource before the verb names.
-	if verbish && safeStr(ment["ref"]) != "tag" {
+	if verbish {
 		if parent := itemAbove(data, parts, lastKey(parts), pathowner); parent != "" {
 			entname = parent
 		}
@@ -3592,7 +3592,7 @@ func singletonOf(data map[string]any, pathStr string) string {
 		if schema != nil && schema["type"] != "array" {
 			ref, _ = schema["x-ref"].(string)
 		}
-		if ref != "" {
+		if ref != "" && xrefRE.MatchString(ref) {
 			for _, m := range []string{"put", "patch", "post"} {
 				write, _ := pathdef[m].(map[string]any)
 				if write == nil {
@@ -3684,7 +3684,7 @@ func variantOfCollection(data map[string]any, mdesc map[string]any, parts []stri
 		items, _ := node["items"].(map[string]any)
 		xref, _ = items["x-ref"].(string)
 	}
-	m := cmpRefNameRE.FindStringSubmatch(xref)
+	m := xrefRE.FindStringSubmatch(xref)
 	if m == nil || m[2] != recOrig {
 		return "", "", false
 	}
@@ -3778,7 +3778,7 @@ func asyncResultOf(data map[string]any, mdesc map[string]any, parts []string) (s
 		read, _ := pathdef["get"].(map[string]any)
 		readResponses, _ := read["responses"].(map[string]any)
 		xref, _ := getResponseSchema(successResponse(readResponses))["x-ref"].(string)
-		if xref == "" {
+		if !xrefRE.MatchString(xref) {
 			continue
 		}
 		noun := verb
@@ -3892,8 +3892,6 @@ func responsePayload(schema map[string]any) (bool, bool, map[string]any) {
 	return array && scalar, false, node
 }
 
-var cmpRefNameRE = regexp.MustCompile(`/(components/schemas|definitions)/(.+)$`)
-
 // The record component the item route of a path answers with, the path's own
 // when it ends with a parameter, else the item route beneath it: "" for none.
 func recordOf(data map[string]any, pathStr string) (string, string, bool) {
@@ -3908,13 +3906,7 @@ func recordOf(data map[string]any, pathStr string) (string, string, bool) {
 	if found, has := records[pathStr]; has {
 		return found[0], found[1], found[2] != ""
 	}
-	parts := guideParts(pathStr)
-	itemPath := ""
-	if 0 < len(parts) && isParam(parts[len(parts)-1]) {
-		itemPath = pathStr
-	} else {
-		itemPath = pathNamed(data, pathStr+"/{}")
-	}
+	itemPath := itemPathOf(data, pathStr)
 	found := []string{"", "", ""}
 	orig := ""
 	if itemPath != "" {
@@ -3930,6 +3922,14 @@ func recordOf(data map[string]any, pathStr string) (string, string, bool) {
 	}
 	records[pathStr] = found
 	return found[0], found[1], found[2] != ""
+}
+
+func itemPathOf(data map[string]any, pathStr string) string {
+	parts := guideParts(pathStr)
+	if 0 < len(parts) && isParam(parts[len(parts)-1]) {
+		return pathStr
+	}
+	return pathNamed(data, pathStr+"/{}")
 }
 
 // The component an item route's read answers with when it declares an id.
@@ -3950,7 +3950,7 @@ func itemRecordRef(data map[string]any, itemPath string) string {
 		node = recordNode(schema, keyName)
 	}
 	xref, _ := node["x-ref"].(string)
-	m := cmpRefNameRE.FindStringSubmatch(xref)
+	m := xrefRE.FindStringSubmatch(xref)
 	if m == nil {
 		return ""
 	}
@@ -3998,6 +3998,100 @@ func pathQualified(parts []string, cmp string, lit string) bool {
 		}
 	}
 	return false
+}
+
+// shownName mirrors ts/src/guide/heuristic01.ts: a component name ending in one
+// of its route's literals keeps only the words shown by that path and by every
+// path answering it with the same parameters.
+func shownName(data map[string]any, name string, pathStr string) string {
+	work, _ := data["work"].(map[string]any)
+	raw := strings.Split(name, "_")
+	words := make([]string, len(raw))
+	for i, word := range raw {
+		words[i] = Depluralize(word)
+	}
+	own := endingWords(words, pathParts(data, pathStr), wordBreaksOf(work))
+	if own == nil {
+		return name
+	}
+	params := paramNames(pathParts(data, pathStr))
+	all := []map[string]bool{own}
+	for _, path := range cmpPaths(work)[name] {
+		if paramNames(pathParts(data, path)) != params {
+			continue
+		}
+		if set := endingWords(words, pathParts(data, path), wordBreaksOf(work)); set != nil {
+			all = append(all, set)
+		}
+	}
+	kept := []string{}
+	for i, word := range raw {
+		every := true
+		for _, set := range all {
+			every = every && set[words[i]]
+		}
+		if every {
+			kept = append(kept, word)
+		}
+	}
+	return strings.Join(kept, "_")
+}
+
+// endingWords mirrors ts/src/guide/heuristic01.ts: the words a path shows,
+// singular, when a name ends in one of its literals.
+func endingWords(words []string, parts []string, breaks map[string]string) map[string]bool {
+	shown := map[string]bool{}
+	ends := false
+	for _, part := range parts {
+		lit := LiteralName(part)
+		if isParam(part) {
+			lit = CanonizeParam(ParamOf(part))
+		}
+		if broken, ok := breaks[lit]; ok && !strings.Contains(lit, "_") {
+			lit = broken
+		}
+		split := strings.Split(lit, "_")
+		for i, word := range split {
+			split[i] = Depluralize(word)
+			shown[split[i]] = true
+		}
+		if !ends && !isParam(part) && len(split) <= len(words) {
+			ends = true
+			for i, word := range split {
+				if word != words[len(words)-len(split)+i] {
+					ends = false
+					break
+				}
+			}
+		}
+	}
+	if !ends {
+		return nil
+	}
+	return shown
+}
+
+// cmpPaths mirrors ts/src/guide/heuristic01.ts: the paths whose routes answer
+// each component, a tag aside.
+func cmpPaths(work map[string]any) map[string][]string {
+	if found, ok := work["cmpPaths"].(map[string][]string); ok {
+		return found
+	}
+	found := map[string][]string{}
+	methods, _ := work["methods"].([]map[string]any)
+	for _, mdesc := range methods {
+		ment, _ := mdesc["MethodEntity"].(map[string]any)
+		cmp, ok := ment["cmp"].(string)
+		if !ok || safeStr(ment["ref"]) == "tag" {
+			continue
+		}
+		path := safeStr(mdesc["path"])
+		if !slices.Contains(found[cmp], path) {
+			found[cmp] = append(found[cmp], path)
+		}
+	}
+	work["cmpPaths"] = found
+	return found
 }
 
 // Whether a component's name holds the literal's words in a row, compared
@@ -4107,7 +4201,7 @@ func opidObject(opid any) string {
 
 // answeredCmp mirrors ts/src/guide/heuristic01.ts: the component a route
 // answers with, cleaned, when no tag stands for it.
-func answeredCmp(mdesc map[string]any) string {
+func answeredCmp(data map[string]any, mdesc map[string]any) string {
 	ment, _ := mdesc["MethodEntity"].(map[string]any)
 	if safeStr(ment["ref"]) == "tag" {
 		return ""
@@ -4116,7 +4210,7 @@ func answeredCmp(mdesc map[string]any) string {
 	if len(strings.ReplaceAll(cmp, "_", "")) < 3 {
 		return ""
 	}
-	return cmp
+	return shownName(data, cmp, safeStr(mdesc["path"]))
 }
 
 // nounless mirrors ts/src/guide/heuristic01.ts: the naming literal is a
@@ -4178,7 +4272,7 @@ func commandBodyName(data map[string]any, mdesc map[string]any) string {
 		}
 	}
 	xref, ok := member["x-ref"].(string)
-	if !ok || mergedProperties(member) == nil {
+	if !ok || !xrefRE.MatchString(xref) || mergedProperties(member) == nil {
 		return ""
 	}
 	name := cleanCmp(data, CanonizeCmpName(cmpRefName(xref)))
@@ -4276,7 +4370,7 @@ func entityPathMatch_tpe(data map[string]any, pm *PathMatchResult, mdesc map[str
 	*why = append(*why, "path=t/p/")
 	entname := pathNoun(pm, pathParts(data, safeStr(mdesc["path"])), why)
 
-	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) && safeStr(ment["ref"]) != "tag" {
+	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) {
 		*why = append(*why, "verb-noun="+entname)
 	} else if safeStr(ment["cmp"]) != "" || probableEntityMethod(data, mdesc, ment, pm, why) {
 		ecm := entityCmpMatch(data, entname, mdesc, why)
@@ -4300,7 +4394,7 @@ func entityPathMatch_pte(data map[string]any, pm *PathMatchResult, mdesc map[str
 	parts := pathParts(data, safeStr(mdesc["path"]))
 	entname := pathNoun(pm, parts, why)
 
-	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) && safeStr(ment["ref"]) != "tag" {
+	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) {
 		// A verb after a run of keys acts on the item they address.
 		if owner := keyOwner(data, parts, lastKey(parts), pathowner); owner != "" {
 			entname = owner
@@ -4327,7 +4421,7 @@ func entityPathMatch_te(data map[string]any, pm *PathMatchResult, mdesc map[stri
 	*why = append(*why, "path=t/")
 	entname := pathNoun(pm, pathParts(data, safeStr(mdesc["path"])), why)
 
-	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) && safeStr(ment["ref"]) != "tag" {
+	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) {
 		*why = append(*why, "verb-noun="+entname)
 	} else if safeStr(ment["cmp"]) != "" || probableEntityMethod(data, mdesc, ment, pm, why) {
 		ecm := entityCmpMatch(data, entname, mdesc, why)
@@ -4349,7 +4443,7 @@ func entityPathMatch_tpp(data map[string]any, pm *PathMatchResult, mdesc map[str
 	*why = append(*why, "path=t/p/p")
 	entname := pathNoun(pm, pathParts(data, safeStr(mdesc["path"])), why)
 
-	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) && safeStr(ment["ref"]) != "tag" {
+	if entname != LiteralName(pm.Matches[PATH_NAME_INDEX[pm.Expr]]) {
 		*why = append(*why, "verb-noun="+entname)
 	} else if safeStr(ment["cmp"]) != "" || probableEntityMethod(data, mdesc, ment, pm, why) {
 		ecm := entityCmpMatch(data, entname, mdesc, why)
@@ -4410,6 +4504,7 @@ func entityCmpMatch(data map[string]any, entname string, mdesc map[string]any, w
 	mentRef := safeStr(ment["ref"])
 
 	recCmp, recOrig, recShared := recordOf(data, pathStr)
+	recordNamed := false
 	parts := pathParts(data, pathStr)
 	recordWraps := recCmp != "" && recCmp != entname && wrapsLiteral(recCmp, entname) &&
 		!pathQualified(parts, recCmp, entname)
@@ -4431,6 +4526,7 @@ func entityCmpMatch(data map[string]any, entname string, mdesc map[string]any, w
 		// The record an item route answers names the item and its collection,
 		// whatever its frequency, unless the record's name wraps the literal's.
 		*why = append(*why, "cmp-record="+recOrig)
+		recordNamed = true
 		out["name"] = recCmp
 		out["orig"] = recOrig
 		out["cmpish"] = true
@@ -4505,6 +4601,18 @@ func entityCmpMatch(data map[string]any, entname string, mdesc map[string]any, w
 		}
 	} else {
 		*why = append(*why, "path-primary")
+	}
+
+	if out["cmpish"] == true {
+		// A record names its collection as it names its item.
+		named := pathStr
+		if recordNamed && itemPathOf(data, pathStr) != "" {
+			named = itemPathOf(data, pathStr)
+		}
+		if shown := shownName(data, safeStr(out["name"]), named); shown != out["name"] {
+			*why = append(*why, "shown="+shown)
+			out["name"] = shown
+		}
 	}
 
 	DebugPath(pathStr, methodName, "ENTITY-CMP-NAME",
@@ -4723,10 +4831,11 @@ func cmpOccursInPath(data map[string]any, cmpname string) bool {
 }
 
 // inferEntityName tries to infer entity name from operationId, response title, or path.
-func inferEntityName(mdesc map[string]any, parts []string, why *[]string) string {
+func inferEntityName(data map[string]any, mdesc map[string]any, parts []string,
+	why *[]string) string {
 	// A route with no literal is named for the component it answers, else
 	// for its first parameter's noun, a version aside.
-	if answered := answeredCmp(mdesc); answered != "" {
+	if answered := answeredCmp(data, mdesc); answered != "" {
 		*why = append(*why, "infer-answers="+answered)
 		return answered
 	}
@@ -5889,7 +5998,7 @@ func arrayBodyField(schema map[string]any, entname string, taken []string) strin
 		xref = refs[0]
 	}
 	record := ""
-	if m := xrefRE.FindStringSubmatch(xref); m != nil && !strings.Contains(m[2], "/") {
+	if m := xrefRE.FindStringSubmatch(xref); m != nil {
 		record = PrefixLeadingDigit(CleanComponentName(CanonizeCmpName(m[2]), nil))
 	}
 	if record == "" {

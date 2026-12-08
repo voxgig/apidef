@@ -604,11 +604,12 @@ or a view beneath that literal's own key, or the path has no usable literal; a
 tag foreign to the path yields to the path's noun, a literal naming an
 identifier (`ids`, `contentIds`) keys rather than names, a trailing module
 word (`GadgetsApi`) is dropped, and a trailing verb, or the verb after a
-custom method's colon, names the noun before it whatever it answers with,
-and becomes an action, unless the path's first version segment comes first,
-as in `/api/v3/search`, where the verb names the route; a later version
-segment, as in `/api/v4/packages/conan/v1/ping`, is skipped. Nor does it
-become one where the path is the collection of an item route keyed beneath
+custom method's colon, names the noun before it whatever it answers with
+and whatever tag the route carries, and becomes an action, unless the
+path's first version segment comes first, as in `/api/v3/search`, where the
+verb names the route; a later version segment, as in
+`/api/v4/packages/conan/v1/ping`, is skipped. Nor does it become one where
+the path is the collection of an item route keyed beneath
 it, as `/api/upload` is beside `/api/upload/{upload_id}`: there the verb
 names the entity and no action. A literal opening with a verb word is a verb on the
 nearest resource up the path, a plural collection of its own between the
@@ -616,12 +617,18 @@ key and the verb or else the key's resource, and the action is named for
 the literals after that resource, the verb in its own spelling. A literal
 of fewer than three letters names nothing: the route is named for the
 component it answers with, else by the noun of its key, else as a route
-with no literal is, else by the padded literal. A route with no literal,
-and a read whose literal is a lone verb word or a generic word (`history`,
-`list`, `results`), is named for the component it answers with first. A
-literal written as one word takes the word breaks a tag, an operation id or
+with no literal is, else by the literal as written, which only a single
+letter pads to three. A route with no literal, and a read whose literal is
+a lone verb word or a generic word (`history`, `list`, `results`), is
+named for the component it answers with first. A literal written as one
+word takes the word breaks a tag, an operation id or
 a component name spells for the same letters. A leading word run that more
 than half of the components share is a namespace and names nothing. A
+component name that ends in a literal of its path keeps only the words the
+path's literals and parameter names show, and that every other route with
+the same parameters answering with it shows too. A `$ref` into a
+component, such as `#/components/schemas/Garden/properties/totals`, names
+nothing, and the route is named from its path as for an inline schema. A
 response is read under any JSON media type, then `*/*` unless it declares
 binary content, and a `2XX` code answers for the codes a definition does
 not name. A command neither its body nor its response names is named for
@@ -692,11 +699,12 @@ so the message reads join `message` beside the send, and a second
 collection whose segment gives `message` takes `message2`. When a route outside
 `/X` takes the tag's name as well, the item route takes the stored form of
 the tag's name followed by the lowest number from 2 that no such route
-takes. Names compare in the form they are stored in. A name shorter than
-three characters is padded, one that starts with a digit takes an `n`
+takes. Names compare in the form they are stored in. A name of one
+character is padded to three, one that starts with a digit takes an `n`
 first, and one longer than 67 characters is cut back to its leading words,
-each numbered when another entity already has that form: `dtn` counts for
-`dt`, `xy` counts for `xyn`, and an entity named `efn` counts for `ef`.
+each numbered when another entity already has that form: `dnt` counts for
+`d`, `g` counts for `gnt`, and an entity named `ent` counts for `e`. A name
+of two characters is stored as written, so `ef` and `efn` are two names.
 The number follows the cut, so a long tag's item routes keep theirs: the
 `WellKnownDiscoveryEndpointsForAgentsAndModelContextProtocolToolsRegistry`
 tag's name is cut to

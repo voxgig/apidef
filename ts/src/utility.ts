@@ -242,73 +242,126 @@ const IRREGULARS: Record<string, string> = Object.assign(Object.create(null), {
   'analytics': 'analytics',
   'analyses': 'analysis',
   'appendices': 'appendix',
+  'apses': 'apse',
   'avalanches': 'avalanche',
   'axes': 'axis',
   'bases': 'base',
+  'blouses': 'blouse',
   'brownies': 'brownie',
+  'bruises': 'bruise',
+  'cabooses': 'caboose',
   'caches': 'cache',
   'calories': 'calorie',
   'canoes': 'canoe',
   'cases': 'case',
+  'causes': 'cause',
+  'chaises': 'chaise',
+  'chases': 'chase',
+  'cheeses': 'cheese',
+  'chemises': 'chemise',
   'children': 'child',
+  'clauses': 'clause',
   'cliches': 'cliche',
   'climaxes': 'climax',
+  'closes': 'close',
+  'collapses': 'collapse',
   'cookies': 'cookie',
+  'corpses': 'corpse',
   'courses': 'course',
   'creches': 'creche',
+  'crevasses': 'crevasse',
   'crises': 'crisis',
   'criteria': 'criterion',
   // 'data': 'datum',
+  'cruises': 'cruise',
+  'curses': 'curse',
+  'decreases': 'decrease',
   'deer': 'deer',
+  'demises': 'demise',
   'diagnoses': 'diagnosis',
+  'diseases': 'disease',
   'doses': 'dose',
   'douches': 'douche',
+  'eclipses': 'eclipse',
+  'ellipses': 'ellipse',
   'enterprises': 'enterprise',
+  'erases': 'erase',
+  'excuses': 'excuse',
   'exercises': 'exercise',
+  'expertises': 'expertise',
   'faxes': 'fax',
   'feet': 'foot',
+  'finesses': 'finesse',
   'fish': 'fish',
   'franchises': 'franchise',
   'freebies': 'freebie',
   'furnaces': 'furnace',
+  'fuses': 'fuse',
   'geese': 'goose',
+  'glimpses': 'glimpse',
   'goalies': 'goalie',
+  'greases': 'grease',
+  'guises': 'guise',
   'headaches': 'headache',
+  'hearses': 'hearse',
   'hoodies': 'hoodie',
   'horses': 'horse',
   'hoses': 'hose',
   'houses': 'house',
+  'hypotenuses': 'hypotenuse',
+  'impasses': 'impasse',
+  'increases': 'increase',
   'indices': 'index',
+  'lapses': 'lapse',
+  'leases': 'lease',
   'lenses': 'lens',
   'licenses': 'license',
+  'malaises': 'malaise',
   'matrices': 'matrix',
   'men': 'man',
+  'merchandises': 'merchandise',
   'mice': 'mouse',
+  'misuses': 'misuse',
+  'mongooses': 'mongoose',
   'moose': 'moose',
+  'mousses': 'mousse',
   'moustaches': 'moustache',
   'movies': 'movie',
   'mustaches': 'mustache',
   'newbies': 'newbie',
   'niches': 'niche',
+  'noises': 'noise',
+  'nooses': 'noose',
   'noses': 'nose',
   'notices': 'notice',
   'nurses': 'nurse',
   'oases': 'oasis',
   'oboes': 'oboe',
   'oxen': 'ox',
+  'papooses': 'papoose',
+  'paradises': 'paradise',
   'pastiches': 'pastiche',
   'pauses': 'pause',
   'phases': 'phase',
   'phrases': 'phrase',
   'pickaxes': 'pickaxe',
+  'porpoises': 'porpoise',
+  'poses': 'pose',
+  'posses': 'posse',
   'practices': 'practice',
   'premises': 'premise',
   'promises': 'promise',
   'psyches': 'psyche',
+  'pulses': 'pulse',
   'purchases': 'purchase',
+  'purposes': 'purpose',
   'purses': 'purse',
   'quizzes': 'quiz',
+  'raises': 'raise',
+  'recluses': 'recluse',
   'releases': 'release',
+  'reprises': 'reprise',
+  'reuses': 'reuse',
   'rookies': 'rookie',
   'roses': 'rose',
   'people': 'person',
@@ -320,11 +373,19 @@ const IRREGULARS: Record<string, string> = Object.assign(Object.create(null), {
   'smoothies': 'smoothie',
   'sources': 'source',
   'species': 'species',
+  'spouses': 'spouse',
+  'sunrises': 'sunrise',
+  'surprises': 'surprise',
+  'synapses': 'synapse',
   'syntaxes': 'syntax',
   'taxes': 'tax',
   'taxis': 'taxi',
   'teeth': 'tooth',
   'theses': 'thesis',
+  'tortoises': 'tortoise',
+  'treatises': 'treatise',
+  'turquoises': 'turquoise',
+  'valises': 'valise',
   'verses': 'verse',
   'vertices': 'vertex',
   'women': 'woman',
@@ -350,6 +411,17 @@ const IRREGULAR_KEYS = Object.keys(IRREGULARS).sort((a, b) => b.length - a.lengt
 
 // Singular nouns that end in s, kept whole, as every -sis noun is (analysis).
 const S_SINGULARS = ['alias', 'atlas', 'axis', 'bias', 'canvas', 'lens', 'news']
+
+// -se plurals that also end the plural of an -s noun (uses, statuses), so
+// they match only as the last word of a name.
+const WORD_PLURALS: Record<string, string> = Object.assign(Object.create(null), {
+  'abuses': 'abuse',
+  'creases': 'crease',
+  'muses': 'muse',
+  'ruses': 'ruse',
+  'uses': 'use',
+  'vases': 'vase',
+})
 
 // Nouns in -o whose plural takes -es; the rest take -s (photos).
 const OES_NOUNS = ['echo', 'embargo', 'hero', 'potato', 'tomato', 'torpedo', 'veto']
@@ -425,6 +497,13 @@ function depluralize(word: string): string {
   const exact = IRREGULARS[lower]
   if (exact) {
     return matchCase(word, exact)
+  }
+
+  const last = lower.slice(lower.search(/[a-z]*$/))
+  const whole = WORD_PLURALS[last]
+  if (whole) {
+    const cut = word.length - last.length
+    return word.slice(0, cut) + matchCase(word.slice(cut), whole)
   }
 
   for (const ending of IRREGULAR_KEYS) {
@@ -1442,7 +1521,8 @@ function nearMissText(entries: ({ route: string, entity: string } & NearMiss)[])
 const READ_METHODS = ['GET', 'QUERY', 'HEAD', 'OPTIONS']
 
 
-const CMP_REF_RE = /\/(components\/schemas|definitions)\/(.+)$/
+// A whole component: a pointer into one (Garden/properties/totals) is not.
+const CMP_REF_RE = /\/(components\/schemas|definitions)\/([^/]+)$/
 
 // The canonical name of the component a reference points to.
 function cmpRefName(xref: string): string {
@@ -1677,8 +1757,10 @@ function ensureMinEntityName(
     padded = truncated || parts[0].substring(0, MAX_ENTITY_NAME_LEN)
   }
 
+  // Only a single character is padded, judged before the digit guard.
+  const single = padded.length < 2
   padded = guardPrototypeName(prefixLeadingDigit(padded))
-  if (padded.length < MIN_ENTITY_NAME_LEN) {
+  if (single && padded.length < MIN_ENTITY_NAME_LEN) {
     const padding = 'nt'.substring(0, MIN_ENTITY_NAME_LEN - padded.length)
     padded = padded + padding
   }

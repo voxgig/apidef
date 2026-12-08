@@ -124,8 +124,9 @@ records, is `book`. With no component, it is named as one with no literal
 would be: by the noun of the key its shape gives, `sheet` for
 `/fr/{sheetName}{fileExtension}` and `term` for
 `/search/{versionNumber}/q/{term}.{ext}`; else by its parameters,
-operation id, response title or tag; else by the literal padded to three
-letters, `dbn` for a bare `/db`. A trailing verb whose noun is that short is read
+operation id, response title or tag; else by the literal as written, `db`
+for a bare `/db` and `me` for `/me`. Only a single letter is padded to
+three, so a bare `/x` is `xnt`. A trailing verb whose noun is that short is read
 the same way, so `/c/{id}/show`, answering a `Category`, is `category`.
 
 A read whose naming literal is a verb word with no literal before it,
@@ -164,6 +165,23 @@ most components start with `AcmeApi`, `AcmeApiEncodeRequest` names
 `encode`. A run is no namespace when a path literal holds it, when it
 names a component exactly, or when it holds a wrapper word as
 `ResponseOk` does. Such a run names a resource or a wrapper instead.
+
+A component name that ends in a literal of its path keeps only the words
+the path shows. `/robots/{id}/nova/lifecycle`, answering a
+`ManagedRobotZetaLifecycle`, is `robot_lifecycle`: `robots` and
+`lifecycle` are segments of the path, and `managed` and `zeta` are in
+none. A parameter name shows its words as well. Where other routes with
+the same parameters answer with the component, a word stays only when each
+of them shows it, so `/robots/{id}/zeta/lifecycle` joins `robot_lifecycle`
+as the action `zeta`. A name that ends in no literal of its path keeps
+every word: `/robots/{id}/nova/dock`, answering a `ManagedRobotDocking`, is
+`managed_robot_docking`.
+
+A `$ref` names a schema only when it points at a whole component. One that
+points inside a component, as `#/components/schemas/Garden/properties/totals`
+does, names nothing, and the route is named from its path as it would be
+for an inline schema: `/gardens/{gardenId}/pages/bed_totals`, whose page
+holds that pointer, is `bed_total`.
 
 A response schema that is an envelope is judged by what it carries, never
 by its own name. An envelope wraps the record in its one structured
@@ -406,7 +424,11 @@ resource rather than naming one, so there the tag still names, and the
 reads stay on `artifact`. A trailing literal that is a verb, `send` in
 `/message/send`, names the noun before it, and the verb becomes an action
 of `message`; so does the verb after a colon in a custom method, as
-`count` in `/schedules:count` acts on `schedule`. A version segment names no
+`count` in `/schedules:count` acts on `schedule`. The verb names the noun
+before it whatever tag the route carries, a tag that names an earlier
+literal included: `POST /archive/photos/search`, tagged `Archive`, is
+`photo` with the action `search`, and `GET /sso/okta/start`, tagged `sso`,
+is `okta` with the action `start`. A version segment names no
 resource, so in Shortcut's `GET /api/v3/search`, where only `api` and `v3`
 come before the verb, `search` names the route itself. Only the path's first
 version segment ends its base path: a later one versions a sub-API and is
@@ -560,7 +582,7 @@ gives the tag's own name is not taken by the routes the tag names, since
 they already sit on the entity the item route would join: the SMS Works'
 message reads join `message` beside its send, rather than becoming
 `message_message`. Names compare
-as they are stored, so `ef`, padded to `efn`, meets an `efn` taken
+as they are stored, so `e`, padded to `ent`, meets an `ent` taken
 elsewhere. A collection nested inside this one, as `/well-known/nest/v2/nest`
 is inside `/well-known/nest`, is another resource, so its item routes and
 the routes under them count as outside it. A route that sorts after the
@@ -635,7 +657,10 @@ is its result, not an entity. GitHub's
 answers an `ItemCount` and is the action `count` on `croptype`. A trailing
 verb word, or the verb after a custom method's colon, names the noun before
 it whatever it answers with, and joins the entity a read of the item
-returns, however the two paths spell the key.
+returns, however the two paths spell the key. The verb words take in
+lifecycle verbs such as `resolve`, `finalize`, `rotate`, `snooze` and
+`enroll`, so `POST /tickets/resolve` is the action `resolve` on `ticket`,
+while a plural literal stays a noun: `GET /snoozes` lists `snooze`.
 
 A singular literal that is no verb word is a verb on the parent too when
 six things hold: the method writes, the response component occurs nowhere

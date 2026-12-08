@@ -86,6 +86,24 @@ var irregularPlurals = map[string]string{
 	"lenses": "lens", "newbies": "newbie", "pickaxes": "pickaxe", "rookies": "rookie",
 	"selfies": "selfie", "smoothies": "smoothie", "syntaxes": "syntax", "taxes": "tax",
 	"taxis": "taxi", "zombies": "zombie",
+	"blouses": "blouse", "bruises": "bruise", "causes": "cause", "chases": "chase",
+	"cheeses": "cheese", "clauses": "clause", "closes": "close", "collapses": "collapse",
+	"corpses": "corpse", "cruises": "cruise", "curses": "curse", "decreases": "decrease",
+	"diseases": "disease", "eclipses": "eclipse", "ellipses": "ellipse", "erases": "erase",
+	"excuses": "excuse", "fuses": "fuse", "glimpses": "glimpse", "hearses": "hearse",
+	"impasses": "impasse", "increases": "increase", "lapses": "lapse", "leases": "lease",
+	"misuses": "misuse", "mongooses": "mongoose", "noises": "noise", "nooses": "noose",
+	"paradises": "paradise", "porpoises": "porpoise", "poses": "pose", "posses": "posse",
+	"pulses": "pulse", "purposes": "purpose", "raises": "raise", "reuses": "reuse",
+	"spouses": "spouse", "surprises": "surprise", "synapses": "synapse",
+	"tortoises": "tortoise", "treatises": "treatise",
+	"apses": "apse", "cabooses": "caboose", "chaises": "chaise", "chemises": "chemise",
+	"crevasses": "crevasse", "demises": "demise", "expertises": "expertise",
+	"finesses": "finesse", "greases": "grease", "guises": "guise",
+	"hypotenuses": "hypotenuse", "malaises": "malaise", "merchandises": "merchandise",
+	"mousses": "mousse", "papooses": "papoose", "recluses": "recluse",
+	"reprises": "reprise", "sunrises": "sunrise", "turquoises": "turquoise",
+	"valises": "valise",
 }
 
 var irregularKeys = sortedByLenDesc(irregularPlurals)
@@ -93,6 +111,13 @@ var irregularKeys = sortedByLenDesc(irregularPlurals)
 // sSingulars mirrors ts/src/utility.ts: singular nouns that end in s, kept
 // whole, as every -sis noun is.
 var sSingulars = []string{"alias", "atlas", "axis", "bias", "canvas", "lens", "news"}
+
+// wordPlurals mirrors ts/src/utility.ts: -se plurals that also end the plural
+// of an -s noun (uses, statuses), so they match only as the last word of a name.
+var wordPlurals = map[string]string{
+	"abuses": "abuse", "creases": "crease", "muses": "muse", "ruses": "ruse",
+	"uses": "use", "vases": "vase",
+}
 
 // The stems whose -ves plural comes from -fe (knives) or -f (wolves). The
 // -fe stems match the whole word, since olives is not the plural of olife.
@@ -161,6 +186,14 @@ func Depluralize(word string) string {
 
 	if v, ok := irregularPlurals[lower]; ok {
 		return matchCase(word, v)
+	}
+	at := len(lower)
+	for at > 0 && 'a' <= lower[at-1] && lower[at-1] <= 'z' {
+		at--
+	}
+	if v, ok := wordPlurals[lower[at:]]; ok {
+		cut := len(word) - (len(lower) - at)
+		return word[:cut] + matchCase(word[cut:], v)
 	}
 	for _, ending := range irregularKeys {
 		if strings.HasSuffix(lower, ending) {
@@ -1732,8 +1765,10 @@ func EnsureMinEntityName(name string, existing map[string]any) string {
 		}
 	}
 
+	// Only a single character is padded, judged before the digit guard.
+	single := len(padded) < 2
 	padded = GuardPrototypeName(PrefixLeadingDigit(padded))
-	if len(padded) < minEntityNameLen {
+	if single && len(padded) < minEntityNameLen {
 		padding := "nt"
 		if minEntityNameLen-len(padded) < len(padding) {
 			padding = padding[:minEntityNameLen-len(padded)]

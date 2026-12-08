@@ -879,17 +879,16 @@ describe('apidef', () => {
     const search = 'artifact_search_endpoints_from_groups_and_versions_and_branches_and'
     const admin = 'registry_administration_endpoints_for_role_mappings_and_config'
     assert.deepStrictEqual(Object.keys(entities).sort(),
-      ['aaa_ijn', 'aaa_kit', 'abc', 'agent', 'agent_card', 'artifact', search, search + '2',
-        search + '3', 'bcd', 'cask', 'cde', 'crate', 'dbase', 'dbn', 'dbset', 'dsn', 'dsx',
-        'dtn', 'dun', 'efn', 'efn2', 'ghn', 'hive', 'ijn', 'kiln', 'kit', 'ledger', 'mcp_tool',
-        'nest', 'note', 'note2', 'oven', 'parcel', 'pot', 'qqn', 'qrs', 'qrs_admin_qrs', 'qrt',
-        admin, admin + '2', 'repo', 'rrn', 'sched', 'schema', 'uvn', 'vault', 'well_known_agent',
-        'well_known_cask', 'well_known_crate', 'well_known_db', 'well_known_dbase', disco,
-        disco + '2', disco + '3', 'well_known_ds', 'well_known_dt', 'well_known_du',
-        'well_known_ef', 'well_known_gh', 'well_known_hive', 'well_known_ledger',
+      ['aaa_gnt', 'aaa_kit', 'abc', 'agent', 'agent_card', 'artifact', search, search + '2',
+        search + '3', 'bcd', 'cask', 'cde', 'crate', 'db', 'dbase', 'dbset', 'ds', 'dsx', 'dt',
+        'dtn', 'du', 'dun', 'ef', 'efn', 'efn2', 'ent', 'gh', 'ghn', 'gnt', 'hive', 'ij', 'ijn',
+        'kiln', 'kit', 'ledger', 'mcp_tool', 'nest', 'note', 'note2', 'oven', 'parcel', 'pot',
+        'qq', 'qrs', 'qrs_admin_qrs', 'qrt', admin, admin + '2', 'repo', 'rr', 'sched',
+        'schema', 'uv', 'uvn', 'vault', 'well_known_agent', 'well_known_cask',
+        'well_known_crate', 'well_known_db', 'well_known_dbase', disco, disco + '2',
+        disco + '3', 'well_known_ds', 'well_known_e', 'well_known_hive', 'well_known_ledger',
         'well_known_nest', 'well_known_nest2', 'well_known_qq', 'well_known_qq2',
-        'well_known_repo', 'well_known_rr', 'well_known_rr2', 'well_known_uvn',
-        'well_known_xyn', 'widget', 'xyn', 'zzz'])
+        'well_known_repo', 'well_known_rr', 'well_known_rr2', 'widget', 'xy', 'xyn', 'zzz'])
     assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note)
       .filter((note: string) => /same selector/.test(note)), [])
     assert.deepStrictEqual(paths('agent', 'list'), ['/well-known/agent.json'])
@@ -903,7 +902,7 @@ describe('apidef', () => {
       ['/well-known/schemas/{schemaType}/{version}'])
     assert.deepStrictEqual(paths('artifact', 'load'),
       ['/ids/contentIds/{contentId}', '/ids/globalIds/{globalId}'])
-    assert.deepStrictEqual(paths('dbn', 'load'), ['/other/db'])
+    assert.deepStrictEqual(paths('db', 'load'), ['/other/db'])
     assert.deepStrictEqual(paths('well_known_db', 'load'),
       ['/well-known/db', '/well-known/db/{id}'])
     assert.deepStrictEqual(paths('ledger', 'create'), ['/aaa/ledger/{id}/history'])
@@ -915,12 +914,12 @@ describe('apidef', () => {
       ['/well-known/agent-card.json'])
     assert.deepStrictEqual(paths('zzz', 'load'), ['/zzz/{id}/dbset'])
     assert.deepStrictEqual(paths('dbset', 'load'), ['/well-known/dbset/{id}'])
-    assert.deepStrictEqual(paths('dsn', 'load'), ['/aaa/ds/{id}'])
+    assert.deepStrictEqual(paths('ds', 'load'), ['/aaa/ds/{id}'])
     assert.deepStrictEqual(paths('well_known_ds', 'load'), ['/well-known/ds/{id}'])
     assert.deepStrictEqual(paths('dtn', 'load'), ['/zzz/dtn'])
-    assert.deepStrictEqual(paths('well_known_dt', 'load'), ['/well-known/dt/{id}'])
+    assert.deepStrictEqual(paths('dt', 'load'), ['/well-known/dt/{id}'])
     assert.deepStrictEqual(paths('dun', 'load'), ['/aaa/dun'])
-    assert.deepStrictEqual(paths('well_known_du', 'load'), ['/well-known/du/{id}'])
+    assert.deepStrictEqual(paths('du', 'load'), ['/well-known/du/{id}'])
     assert.deepStrictEqual(paths('widget', 'load'), ['/zzz/vault/{id}'])
     assert.deepStrictEqual(paths('widget', 'create'), ['/zzz/vault/{id}/merge'])
     assert.deepStrictEqual(paths('vault', 'load'), ['/well-known/vault/{id}'])
@@ -931,27 +930,32 @@ describe('apidef', () => {
     assert.deepStrictEqual(paths('parcel', 'load'), ['/crates/{id}'])
     assert.deepStrictEqual(paths('crate', 'load'), ['/zzz/crate/{id}'])
     assert.deepStrictEqual(paths('well_known_crate', 'load'), ['/well-known/crate/{id}'])
-    assert.deepStrictEqual(paths('xyn', 'load'), ['/zzz/xy'])
-    assert.deepStrictEqual(paths('well_known_xyn', 'load'), ['/well-known/xyn/{id}'])
-    assert.deepStrictEqual(paths('uvn', 'load'), ['/aaa/uv'])
-    assert.deepStrictEqual(paths('well_known_uvn', 'load'), ['/well-known/uvn/{id}'])
-    assert.deepStrictEqual(paths('qqn', 'load'), ['/aaa/qq'])
+    assert.deepStrictEqual(paths('xy', 'load'), ['/zzz/xy'])
+    assert.deepStrictEqual(paths('xyn', 'load'), ['/well-known/xyn/{id}'])
+    assert.deepStrictEqual(paths('uv', 'load'), ['/aaa/uv'])
+    assert.deepStrictEqual(paths('uvn', 'load'), ['/well-known/uvn/{id}'])
+    assert.deepStrictEqual(paths('qq', 'load'), ['/aaa/qq'])
     assert.deepStrictEqual(paths('well_known_qq', 'load'), ['/well-known/qq/{id}'])
     assert.deepStrictEqual(paths('well_known_qq2', 'load'), ['/well-known/v2/qq/{id}'])
-    assert.deepStrictEqual(paths('rrn', 'load'), ['/aaa/rr'])
+    assert.deepStrictEqual(paths('rr', 'load'), ['/aaa/rr'])
     assert.deepStrictEqual(paths('well_known_rr', 'load'), ['/zzz/well_known_rr/{id}'])
     assert.deepStrictEqual(paths('well_known_rr2', 'load'), ['/well-known/rr/{id}'])
 
-    // Names compare in their stored form: Aaa's item routes take efn and ghn
-    // first, which ef and gh are stored as, so WellKnown's take its name, and
-    // in the other order WellKnown's ij takes ijn first.
+    // Names compare in their stored form: Aaa's item route takes ent first,
+    // which e is stored as, so WellKnown's takes its name, and in the other
+    // order WellKnown's g takes gnt first. Only one letter is padded, so ef
+    // and efn stay apart.
+    assert.deepStrictEqual(paths('ent', 'load'), ['/aaa/ent/{id}'])
+    assert.deepStrictEqual(paths('well_known_e', 'load'), ['/well-known/e/{id}'])
+    assert.deepStrictEqual(paths('gnt', 'load'), ['/well-known/g/{id}'])
+    assert.deepStrictEqual(paths('aaa_gnt', 'load'), ['/zzz/gnt/{id}'])
     assert.deepStrictEqual(paths('efn', 'load'), ['/aaa/efn/{id}'])
-    assert.deepStrictEqual(paths('well_known_ef', 'load'), ['/well-known/ef/{id}'])
+    assert.deepStrictEqual(paths('ef', 'load'), ['/well-known/ef/{id}'])
     assert.deepStrictEqual(paths('efn2', 'load'), ['/zzz/efn2/{id}'])
     assert.deepStrictEqual(paths('ghn', 'load'), ['/aaa/ghn/{id}'])
-    assert.deepStrictEqual(paths('well_known_gh', 'load'), ['/well-known/gh/{id}'])
-    assert.deepStrictEqual(paths('ijn', 'load'), ['/well-known/ij/{id}'])
-    assert.deepStrictEqual(paths('aaa_ijn', 'load'), ['/zzz/ijn/{id}'])
+    assert.deepStrictEqual(paths('gh', 'load'), ['/well-known/gh/{id}'])
+    assert.deepStrictEqual(paths('ij', 'load'), ['/well-known/ij/{id}'])
+    assert.deepStrictEqual(paths('ijn', 'load'), ['/zzz/ijn/{id}'])
 
     // Past the stored length the number follows the stored form, where a cut
     // cannot drop it, and a verb on the item route joins it; a cut name stays
