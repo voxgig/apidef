@@ -129,13 +129,14 @@ func OperationIndex(def map[string]any) map[string]ResolvedOperation {
 	return out
 }
 
-func operationGuide(guide map[string]any, method, path string, graphql bool, selector *OperationSelector) (map[string]any, error) {
+func guideOps(guide map[string]any, method, path string, graphql bool,
+	holds func(map[string]any) bool, selector *OperationSelector) []map[string]any {
 	kind := "path"
 	if graphql {
 		kind = "field"
 	}
 	entities, _ := guide["entity"].(map[string]any)
-	var match map[string]any
+	matches := []map[string]any{}
 	for _, entityName := range sortedKeys(entities) {
 		if selector != nil && selector.Entity != entityName {
 			continue
@@ -153,18 +154,27 @@ func operationGuide(guide map[string]any, method, path string, graphql bool, sel
 			if verb != "" && !strings.EqualFold(verb, method) {
 				continue
 			}
-			_, hasContract := op["contract"]
-			_, hasLive := op["live"]
-			if !hasContract && !hasLive {
-				continue
+			if holds(op) {
+				matches = append(matches, op)
 			}
-			if match != nil {
-				return nil, fmt.Errorf("Ambiguous operation guide for %s %s; select entity and op", method, path)
-			}
-			match = op
 		}
 	}
-	return match, nil
+	return matches
+}
+
+func operationGuide(guide map[string]any, method, path string, graphql bool, selector *OperationSelector) (map[string]any, error) {
+	matches := guideOps(guide, method, path, graphql, func(op map[string]any) bool {
+		_, hasContract := op["contract"]
+		_, hasLive := op["live"]
+		return hasContract || hasLive
+	}, selector)
+	if len(matches) > 1 {
+		return nil, fmt.Errorf("Ambiguous operation guide for %s %s; select entity and op", method, path)
+	}
+	if len(matches) == 0 {
+		return nil, nil
+	}
+	return matches[0], nil
 }
 
 func MakeResolved(kind string, def map[string]any, guide ...func() map[string]any) *ResolvedSpec {

@@ -4,6 +4,12 @@
 main: {
   kit: {
     info: {
+      credential: {
+        none: 0
+        optional: 0
+        required: 0
+        unspecified: 11
+      }
       description: "The graphql API."
       security: {
         in: "header"

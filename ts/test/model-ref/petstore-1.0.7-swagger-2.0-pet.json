@@ -60,6 +60,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "params": [
               {
@@ -114,6 +115,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "params": [
               {
@@ -185,6 +187,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "m": "POST",
           "o": "/pet",
           "rb": {
@@ -218,6 +221,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "query": [
               {
@@ -268,6 +272,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "query": [
               {
@@ -323,6 +328,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "params": [
               {
@@ -380,6 +386,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "g": {
             "header": [
               {
@@ -446,6 +453,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "m": "PUT",
           "o": "/pet",
           "rb": {

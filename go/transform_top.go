@@ -101,6 +101,8 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		infoMap["auth"] = false
 	}
 
+	infoMap["credential"] = credentialCounts(def, ctx.Guide, declaresScheme(def, ctx.Guide), infoMap["auth"])
+
 	warnIgnoredHeaders(ctx, def)
 	warnDuplicateParams(ctx, def)
 
@@ -696,6 +698,20 @@ func specDeclaresAuth(def map[string]any) bool {
 		}
 	}
 
+	return false
+}
+
+// declaresScheme mirrors ts/src/transform/top.ts.
+func declaresScheme(def map[string]any, guide map[string]any) bool {
+	if specDeclaresAuth(def) {
+		return true
+	}
+	declared, _ := guide["security"].(map[string]any)
+	for _, entry := range declared {
+		if _, ok := entry.(map[string]any); ok {
+			return true
+		}
+	}
 	return false
 }
 

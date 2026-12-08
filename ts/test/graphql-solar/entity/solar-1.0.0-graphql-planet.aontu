@@ -47,6 +47,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           gq: {
             doc: "mutation PlanetCreate($input: PlanetCreateInput!) { planetCreate(input: $input) { planet { ...PlanetFields } success } } fragment PlanetFields on Planet { diameter id kind name }"
             field: "planetCreate"
@@ -78,6 +79,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -143,6 +145,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -190,6 +193,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -237,6 +241,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -305,6 +310,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -352,6 +358,7 @@ main: kit: entity: planet: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {

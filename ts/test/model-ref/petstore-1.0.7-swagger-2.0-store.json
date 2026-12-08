@@ -11,6 +11,7 @@
             "source": "swagger2",
             "version": 2
           },
+          "cr": "required",
           "m": "GET",
           "o": "/store/inventory",
           "q": {

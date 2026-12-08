@@ -47,6 +47,7 @@ main: kit: entity: comment: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           gq: {
             doc: "mutation CommentCreate($input: CommentCreateInput!) { commentCreate(input: $input) { comment { ...CommentFields } success } } fragment CommentFields on Comment { body createdAt id issue { id } }"
             field: "commentCreate"
@@ -78,6 +79,7 @@ main: kit: entity: comment: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {

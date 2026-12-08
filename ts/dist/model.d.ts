@@ -1,4 +1,5 @@
 import type { MethodName } from './types';
+import type { Credential } from './credential';
 type OpName = 'load' | 'list' | 'create' | 'update' | 'remove' | 'patch' | 'head' | 'options';
 type ArgKind = 'param' | 'query' | 'header' | 'cookie';
 type NamesCluster = {
@@ -111,6 +112,7 @@ type ModelPoint = {
         id: string;
         source: string;
     };
+    cr?: Credential;
     li?: boolean | Record<string, any>;
     o: string;
     k?: PointKind;

@@ -1,8 +1,13 @@
 // Point contracts. See docs/design/resolved-spec-capability.md
 import type { Transform } from '../transform'
+import { operationFacts } from '../resolved'
+import { correctsSecurity, credential, graphqlCredential } from '../credential'
+import { declaresScheme } from './top'
 
 export const contractTransform: Transform = async (ctx: any) => {
   const def = ctx.def || {}
+  const auth = ctx.apimodel.main.kit.info?.auth
+  const declared = declaresScheme(def, ctx.guide)
   for (const entity of Object.values(ctx.apimodel.main.kit.entity || {}) as any[]) {
     for (const op of Object.values(entity.op || {}) as any[]) {
       for (const point of op?.points || []) {
@@ -20,6 +25,9 @@ export const contractTransform: Transform = async (ctx: any) => {
         // docs/design/resolved-spec-capability.md
         point.co = { version: 2, id: point.m + ' ' + point.o,
           source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' }
+        point.cr = graphql ? graphqlCredential(auth) :
+          credential(correctsSecurity(guideOp) ? guideOp.contract.security :
+            operationFacts(def, point)?.security, declared)
       }
     }
   }

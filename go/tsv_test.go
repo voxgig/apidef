@@ -2551,6 +2551,103 @@ func TestTsvGuideSecurity(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-credential in ts/test/tsv.test.ts: one point per route, on
+// entity `item`, under an op named for the method.
+func TestTsvCredential(t *testing.T) {
+	rows := loadTsv(t, "credential")
+	if len(rows) == 0 {
+		t.Fatal("no credential rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			unmarshalCol(t, row, "spec", &def)
+			if def["graphql"] != true {
+				var err error
+				if def, err = Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var guide map[string]any
+			unmarshalCol(t, row, "guide", &guide)
+			opts := ApiDefOptions{}
+			if row["option"] != "" {
+				opts.Auth = &ApiDefAuthOption{}
+				unmarshalCol(t, row, "option", opts.Auth)
+			}
+			kit := map[string]any{}
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    guide,
+				Opts:     opts,
+				Warn:     MakeWarner("warning", nil),
+				ApiModel: map[string]any{"main": map[string]any{KIT: kit}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			index := OperationIndex(def)
+			routes := make([]string, 0, len(index))
+			for route := range index {
+				routes = append(routes, route)
+			}
+			sort.Strings(routes)
+			ops := map[string]any{}
+			var points []map[string]any
+			for _, route := range routes {
+				m, o, _ := strings.Cut(route, " ")
+				name := strings.ToLower(m)
+				op, _ := ops[name].(map[string]any)
+				if op == nil {
+					op = map[string]any{"name": name, "points": []any{}}
+					ops[name] = op
+				}
+				point := map[string]any{"m": m, "o": o}
+				op["points"] = append(op["points"].([]any), point)
+				points = append(points, point)
+			}
+			kit["entity"] = map[string]any{"item": map[string]any{"name": "item", "op": ops}}
+			if _, err := ContractTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			got := map[string]any{}
+			for _, point := range points {
+				got[point["m"].(string)+" "+point["o"].(string)] = point["cr"]
+			}
+			info, _ := kit["info"].(map[string]any)
+			var wantPoints, wantCounts, wantAuth any
+			unmarshalCol(t, row, "points", &wantPoints)
+			unmarshalCol(t, row, "counts", &wantCounts)
+			if row["auth"] != "" {
+				unmarshalCol(t, row, "auth", &wantAuth)
+			}
+			if !jsonEqual(got, wantPoints) {
+				b, _ := json.Marshal(got)
+				t.Errorf("points\ngot  %s\nwant %s", b, row["points"])
+			}
+			if !jsonEqual(info["credential"], wantCounts) {
+				b, _ := json.Marshal(info["credential"])
+				t.Errorf("counts\ngot  %s\nwant %s", b, row["counts"])
+			}
+			if !jsonEqual(info["auth"], wantAuth) {
+				t.Errorf("auth: got %v, want %v", info["auth"], wantAuth)
+			}
+			if info["auth"] == false {
+				for route, cr := range got {
+					if cr != "none" {
+						t.Errorf("auth is false but %s is %v", route, cr)
+					}
+				}
+				if counts, _ := info["credential"].(map[string]any); counts["none"] != len(routes) {
+					t.Errorf("auth is false but counts are %v", counts)
+				}
+			}
+		})
+	}
+}
+
 func TestTsvGuideServers(t *testing.T) {
 	rows := loadTsv(t, "guide-servers")
 	if len(rows) == 0 {

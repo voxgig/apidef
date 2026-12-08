@@ -2,6 +2,7 @@
 /* Copyright (c) 2024-2026 Voxgig Ltd, MIT License */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.METHODS = void 0;
+exports.guideOps = guideOps;
 exports.operationFacts = operationFacts;
 exports.operationIndex = operationIndex;
 exports.makeResolved = makeResolved;
@@ -82,7 +83,7 @@ function operationIndex(def) {
     }
     return out;
 }
-function operationGuide(guide, method, path, graphql, selector) {
+function guideOps(guide, method, path, graphql, holds, selector) {
     const matches = [];
     for (const [entityName, entity] of Object.entries(guide?.entity || {})) {
         if (selector && selector.entity !== entityName)
@@ -93,10 +94,14 @@ function operationGuide(guide, method, path, graphql, selector) {
                 continue;
             if (op.method && op.method.toUpperCase() !== method.toUpperCase())
                 continue;
-            if (op.contract !== undefined || op.live !== undefined)
+            if (holds(op))
                 matches.push(op);
         }
     }
+    return matches;
+}
+function operationGuide(guide, method, path, graphql, selector) {
+    const matches = guideOps(guide, method, path, graphql, (op) => op.contract !== undefined || op.live !== undefined, selector);
     if (matches.length > 1) {
         throw new Error('Ambiguous operation guide for ' + method + ' ' + path + '; select entity and op');
     }
