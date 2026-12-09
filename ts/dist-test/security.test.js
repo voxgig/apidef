@@ -4,13 +4,16 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-// Spec-derived security description (info.security): the top transform
-// resolves the primary security scheme so generators emit the API's actual
-// credential format (e.g. Statuspage's `Authorization: OAuth <key>`)
-// instead of assuming `Bearer`.
+// Spec-derived security description (info.scheme): the top transform
+// describes each scheme so generators emit the API's actual credential
+// format (e.g. Statuspage's `Authorization: OAuth <key>`) instead of
+// assuming `Bearer`.
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const top_1 = require("../dist/transform/top");
+function described(def, name) {
+    return (0, top_1.resolveSecurity)(def)?.scheme[name];
+}
 (0, node_test_1.describe)('security', () => {
     (0, node_test_1.test)('apiKey in Authorization header takes its prefix from the prose (statuspage)', () => {
         const def = {
@@ -27,8 +30,10 @@ const top_1 = require("../dist/transform/top");
             },
         };
         node_assert_1.default.deepStrictEqual((0, top_1.resolveSecurity)(def), {
-            scheme: 'api_key', type: 'apiKey', in: 'header',
-            name: 'Authorization', prefix: 'OAuth',
+            scheme: {
+                api_key: { type: 'apiKey', in: 'header', name: 'Authorization', prefix: 'OAuth' },
+            },
+            requirement: [['api_key']],
         });
     });
     (0, node_test_1.test)('apiKey in Authorization header is raw (no prefix) without prose evidence', () => {
@@ -42,7 +47,7 @@ const top_1 = require("../dist/transform/top");
                 },
             },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(def)?.prefix, '');
+        node_assert_1.default.strictEqual(described(def, 'JWT')?.prefix, '');
     });
     (0, node_test_1.test)('apiKey in a custom header is a raw credential (no prefix)', () => {
         const def = {
@@ -53,8 +58,8 @@ const top_1 = require("../dist/transform/top");
             },
         };
         node_assert_1.default.deepStrictEqual((0, top_1.resolveSecurity)(def), {
-            scheme: 'key', type: 'apiKey', in: 'header',
-            name: 'X-API-Key', prefix: '',
+            scheme: { key: { type: 'apiKey', in: 'header', name: 'X-API-Key', prefix: '' } },
+            requirement: [['key']],
         });
     });
     (0, node_test_1.test)('apiKey in query is a raw credential', () => {
@@ -65,7 +70,7 @@ const top_1 = require("../dist/transform/top");
                 },
             },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(def)?.prefix, '');
+        node_assert_1.default.strictEqual(described(def, 'key')?.prefix, '');
     });
     (0, node_test_1.test)('http bearer and basic map to their standard prefixes', () => {
         const bearer = {
@@ -74,14 +79,24 @@ const top_1 = require("../dist/transform/top");
         const basic = {
             components: { securitySchemes: { a: { type: 'http', scheme: 'basic' } } },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(bearer)?.prefix, 'Bearer');
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(basic)?.prefix, 'Basic');
+        node_assert_1.default.strictEqual(described(bearer, 'a')?.prefix, 'Bearer');
+        node_assert_1.default.strictEqual(described(basic, 'a')?.prefix, 'Basic');
+        node_assert_1.default.strictEqual(described(bearer, 'a')?.http, 'bearer');
+        node_assert_1.default.strictEqual(described(basic, 'a')?.http, 'basic');
+    });
+    (0, node_test_1.test)('an http scheme word other than basic keeps the Bearer prefix, and says which', () => {
+        const digest = {
+            components: { securitySchemes: { a: { type: 'http', scheme: 'Digest' } } },
+        };
+        node_assert_1.default.strictEqual(described(digest, 'a')?.prefix, 'Bearer');
+        node_assert_1.default.strictEqual(described(digest, 'a')?.http, 'digest');
     });
     (0, node_test_1.test)('swagger 2 basic type and securityDefinitions are understood', () => {
         const def = {
             securityDefinitions: { auth: { type: 'basic' } },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(def)?.prefix, 'Basic');
+        node_assert_1.default.strictEqual(described(def, 'auth')?.prefix, 'Basic');
+        node_assert_1.default.strictEqual(described(def, 'auth')?.http, undefined);
     });
     (0, node_test_1.test)('oauth2 and openIdConnect use a Bearer access token', () => {
         const oauth = {
@@ -90,11 +105,11 @@ const top_1 = require("../dist/transform/top");
         const oidc = {
             components: { securitySchemes: { o: { type: 'openIdConnect' } } },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(oauth)?.prefix, 'Bearer');
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(oidc)?.prefix, 'Bearer');
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(oauth)?.name, 'Authorization');
+        node_assert_1.default.strictEqual(described(oauth, 'o')?.prefix, 'Bearer');
+        node_assert_1.default.strictEqual(described(oidc, 'o')?.prefix, 'Bearer');
+        node_assert_1.default.strictEqual(described(oauth, 'o')?.name, 'Authorization');
     });
-    (0, node_test_1.test)('the top-level security requirement picks the primary scheme', () => {
+    (0, node_test_1.test)('the definition\'s security list gives the sets and the primary scheme', () => {
         const def = {
             security: [{ second: [] }],
             components: {
@@ -104,7 +119,9 @@ const top_1 = require("../dist/transform/top");
                 },
             },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(def)?.scheme, 'second');
+        node_assert_1.default.deepStrictEqual((0, top_1.resolveSecurity)(def)?.requirement, [['second']]);
+        node_assert_1.default.deepStrictEqual(Object.keys((0, top_1.resolveSecurity)(def)?.scheme ?? {}), ['second']);
+        node_assert_1.default.strictEqual((0, top_1.primaryScheme)(def), 'second');
     });
     (0, node_test_1.test)('no declared schemes yields null', () => {
         node_assert_1.default.strictEqual((0, top_1.resolveSecurity)({}), null);
@@ -152,7 +169,7 @@ const top_1 = require("../dist/transform/top");
                 },
             },
         };
-        node_assert_1.default.strictEqual((0, top_1.resolveSecurity)(def)?.prefix, 'Bearer');
+        node_assert_1.default.strictEqual(described(def, 'Bearer')?.prefix, 'Bearer');
     });
 });
 //# sourceMappingURL=security.test.js.map

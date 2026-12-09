@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.topTransform = void 0;
 exports.stringifyInfoScalars = stringifyInfoScalars;
 exports.resolveSecurity = resolveSecurity;
+exports.primaryScheme = primaryScheme;
 exports.declaresScheme = declaresScheme;
 exports.withGuideSecurity = withGuideSecurity;
 exports.withGuideServers = withGuideServers;
@@ -80,7 +81,6 @@ const topTransform = async function (ctx) {
         }
     }
     let security = null;
-    let exchange = null;
     let unsecured = false;
     if (true === def.graphql) {
         // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
@@ -94,12 +94,17 @@ const topTransform = async function (ctx) {
                 unsecured = true;
             }
             else {
+                const name = authopt.scheme ?? 'apikey';
                 security = {
-                    scheme: authopt.scheme ?? 'apikey',
-                    type: authopt.type ?? 'apiKey',
-                    in: authopt.in ?? 'header',
-                    name: authopt.name ?? 'Authorization',
-                    prefix: authopt.prefix ?? '',
+                    scheme: {
+                        [name]: {
+                            type: authopt.type ?? 'apiKey',
+                            in: authopt.in ?? 'header',
+                            name: authopt.name ?? 'Authorization',
+                            prefix: authopt.prefix ?? '',
+                        },
+                    },
+                    requirement: [[name]],
                 };
             }
         }
@@ -108,20 +113,14 @@ const topTransform = async function (ctx) {
         unsecured = true;
     }
     else {
-        // Describe the primary security scheme so generators can emit the
-        // API's actual credential format instead of assuming `Bearer` —
-        // e.g. Statuspage documents `Authorization: OAuth <key>`.
         security = resolveSecurity(def);
-        exchange = null == security ? null :
-            declaredExchange(ctx, def, security.scheme, kit.info.servers[0]) ?? findAuthExchange(def);
     }
     // A scheme the guide declares secures even an API the definition leaves open.
     security = withGuideSecurity(security, guide, def);
     if (null != security) {
-        kit.info.security = security;
-        if (null != exchange) {
-            kit.info.security.exchange = exchange;
-        }
+        withExchanges(ctx, def, security, kit.info.servers[0]);
+        kit.info.scheme = security.scheme;
+        kit.info.requirement = security.requirement;
     }
     else if (unsecured) {
         kit.info.auth = false;
@@ -330,33 +329,49 @@ function homepageFromServer(url) {
 function isHttpUrl(v) {
     return 'string' === typeof v && /^https?:\/\//i.test(v.trim());
 }
-// A client sends one credential, so the primary scheme comes from an entry
-// naming a single scheme: the one every secured operation lists first, else
-// the definition's first, else the first declared scheme. Every other entry
-// the operations accept is an alternative, its schemes sent together.
+// Each set of schemes the operations accept, read from each operation's list,
+// else the definition's, a set's first appearance deciding its place. A
+// definition that applies no scheme falls back to its primary one, alone.
 function resolveSecurity(def) {
     const schemes = securitySchemes(def);
-    const declared = (name) => Object.prototype.hasOwnProperty.call(schemes, name) && isObject(schemes[name]);
     const opsecurity = operationSecurity(def);
-    const firsts = new Set(opsecurity.map((reqs) => firstSingleScheme(reqs, declared)));
+    let requirement = schemeSets(0 < opsecurity.length ? opsecurity : [def.security], declaredIn(schemes));
+    if (0 === requirement.length) {
+        const primary = primaryScheme(def);
+        if (null == primary) {
+            return null;
+        }
+        requirement = [[primary]];
+    }
+    const scheme = {};
+    for (const name of requirement.flat()) {
+        if (!hasOwn(scheme, name)) {
+            scheme[name] = describeScheme(def, schemes[name]);
+        }
+    }
+    return { scheme, requirement };
+}
+// The scheme a client would send alone: the one every secured operation lists
+// first, else the definition's first, else the first declared scheme.
+function primaryScheme(def) {
+    const schemes = securitySchemes(def);
+    const declared = declaredIn(schemes);
+    const firsts = new Set(operationSecurity(def).map((reqs) => firstSingleScheme(reqs, declared)));
     firsts.delete(undefined);
-    const schemeName = (1 === firsts.size ? [...firsts][0] : undefined) ??
+    const name = (1 === firsts.size ? [...firsts][0] : undefined) ??
         firstSingleScheme(def.security, declared) ??
         Object.keys(schemes)[0];
-    const scheme = null == schemeName ? null : schemes[schemeName];
-    if (!isObject(scheme)) {
-        return null;
-    }
-    const out = describeScheme(def, schemeName, scheme);
-    const alternatives = otherSchemeSets(0 < opsecurity.length ? opsecurity : [def.security], schemeName, declared);
-    if (0 < alternatives.length) {
-        out.alternatives = alternatives.map((names) => names.map((name) => describeScheme(def, name, schemes[name])));
-    }
-    return out;
+    return null != name && declared(name) ? name : undefined;
 }
 function securitySchemes(def) {
     const defined = def.components?.securitySchemes ?? def.securityDefinitions;
     return isObject(defined) ? defined : {};
+}
+function declaredIn(schemes) {
+    return (name) => hasOwn(schemes, name) && isObject(schemes[name]);
+}
+function hasOwn(obj, key) {
+    return Object.prototype.hasOwnProperty.call(obj, key);
 }
 function isObject(v) {
     return null != v && 'object' === typeof v && !Array.isArray(v);
@@ -393,8 +408,10 @@ function firstSingleScheme(reqs, declared) {
     }
     return undefined;
 }
-function otherSchemeSets(lists, primary, declared) {
-    const seen = new Set([JSON.stringify([primary])]);
+// An empty set makes the credential optional, which each operation's `cr`
+// records, so it names no schemes to send.
+function schemeSets(lists, declared) {
+    const seen = new Set();
     const out = [];
     for (const reqs of lists) {
         if (!Array.isArray(reqs))
@@ -412,18 +429,19 @@ function otherSchemeSets(lists, primary, declared) {
     }
     return out;
 }
-function describeScheme(def, schemeName, scheme) {
+function describeScheme(def, scheme) {
     const type = String(scheme.type ?? '').toLowerCase();
+    const word = 'http' === type && 'string' === typeof scheme.scheme ?
+        asciiLower(scheme.scheme) : '';
     const out = {
-        scheme: schemeName,
         type: scheme.type ?? '',
+        ...('' === word ? {} : { http: word }),
         in: scheme.in ?? 'header',
         name: scheme.name ?? 'Authorization',
         prefix: '',
     };
     if ('http' === type) {
-        out.prefix = 'basic' === String(scheme.scheme ?? '').toLowerCase() ?
-            'Basic' : 'Bearer';
+        out.prefix = 'basic' === word ? 'Basic' : 'Bearer';
     }
     else if ('basic' === type) {
         out.prefix = 'Basic';
@@ -448,58 +466,54 @@ function describeScheme(def, schemeName, scheme) {
 }
 function definedScheme(def, name) {
     const defined = def?.components?.securitySchemes ?? def?.securityDefinitions;
-    const scheme = isObject(defined) && Object.prototype.hasOwnProperty.call(defined, name) ?
-        defined[name] : undefined;
+    const scheme = isObject(defined) && hasOwn(defined, name) ? defined[name] : undefined;
     return isObject(scheme) ? scheme : undefined;
 }
-// With no primary on either side, the guide's first scheme is the primary. A
-// definition scheme only a guide server names joins the alternatives, so the
-// model describes every scheme a server names.
+// A guide scheme marked primary comes first, then the definition's sets, then
+// every other guide scheme in key order. A definition scheme only a guide
+// server names follows, so the model describes every scheme a server names.
 function withGuideSecurity(security, guide, def) {
     const declared = isObject(guide?.security) ? guide.security : {};
     const names = (0, utility_1.sortedKeys)(declared).filter((name) => isObject(declared[name]));
-    const primary = names.find((name) => true === declared[name].primary) ??
-        (null == security ? names[0] : undefined);
-    let out = security;
-    const alternatives = [...(security?.alternatives ?? [])];
-    if (null != primary) {
-        out = guideScheme(def, primary, declared[primary]);
-        if (null != security) {
-            alternatives.unshift([withoutAlternatives(security)]);
+    const primary = names.filter((name) => true === declared[name].primary).slice(0, 1);
+    const out = { scheme: {}, requirement: [] };
+    const seen = new Set();
+    const add = (set, describe) => {
+        const key = JSON.stringify(set);
+        if (seen.has(key)) {
+            return;
         }
+        seen.add(key);
+        out.requirement.push(set);
+        for (const name of set) {
+            if (!hasOwn(out.scheme, name)) {
+                out.scheme[name] = describe(name);
+            }
+        }
+    };
+    const fromGuide = (name) => guideScheme(def, declared[name]);
+    for (const name of primary) {
+        add([name], fromGuide);
+    }
+    for (const set of security?.requirement ?? []) {
+        add(set, (name) => security.scheme[name]);
     }
     for (const name of names) {
-        if (name !== primary) {
-            alternatives.push([guideScheme(def, name, declared[name])]);
-        }
+        add([name], fromGuide);
     }
     for (const name of serverSchemes(guide)) {
         const scheme = definedScheme(def, name);
-        if (null == scheme || describes(out, alternatives, name)) {
-            continue;
-        }
-        if (null == out) {
-            out = describeScheme(def, name, scheme);
-        }
-        else {
-            alternatives.push([describeScheme(def, name, scheme)]);
+        if (null != scheme && !hasOwn(out.scheme, name)) {
+            add([name], () => describeScheme(def, scheme));
         }
     }
-    if (null == out) {
-        return null;
-    }
-    const scheme = withoutAlternatives(out);
-    return 0 < alternatives.length ? { ...scheme, alternatives } : scheme;
+    return 0 < out.requirement.length ? out : null;
 }
-function withoutAlternatives(security) {
-    const { alternatives: _, ...scheme } = security;
-    return scheme;
-}
-function guideScheme(def, name, entry) {
+function guideScheme(def, entry) {
     if ('hmac' !== entry.type) {
-        return describeScheme(def, name, entry);
+        return describeScheme(def, entry);
     }
-    const out = { scheme: name, type: 'hmac' };
+    const out = { type: 'hmac' };
     if (isObject(entry.hmac)) {
         out.hmac = (0, struct_1.clone)(entry.hmac);
     }
@@ -511,9 +525,32 @@ function serverSchemes(guide) {
             .map((name) => servers[name]?.scheme)
             .filter((scheme) => 'string' === typeof scheme))];
 }
-function describes(primary, alternatives, name) {
-    return name === primary?.scheme ||
-        alternatives.some((set) => set.some((scheme) => name === scheme?.scheme));
+// The scheme a declared client-credentials flow names gets that exchange; the
+// token operation the heuristic finds goes to the primary scheme.
+function withExchanges(ctx, def, security, server) {
+    for (const name of new Set(security.requirement.flat())) {
+        const exchange = declaredExchange(ctx, def, name, server);
+        if (null != exchange) {
+            security.scheme[name].exchange = exchange;
+        }
+    }
+    const primary = primaryScheme(def);
+    if (null == primary || null != security.scheme[primary]?.exchange) {
+        return;
+    }
+    const found = findAuthExchange(def);
+    if (null == found) {
+        return;
+    }
+    if (hasOwn(security.scheme, primary)) {
+        security.scheme[primary].exchange = found;
+    }
+    else {
+        ctx.warn?.({
+            note: 'the token exchange `' + found.method + ' /' + found.path + '` goes to scheme `' +
+                primary + '`, which no operation accepts: no exchange is taken from it',
+        });
+    }
 }
 // A guide url is read as a definition server's url is, and matches one
 // whatever trailing slash either has.

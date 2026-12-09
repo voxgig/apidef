@@ -6,7 +6,8 @@ import assert from 'node:assert'
 
 
 import {
-  topTransform
+  topTransform,
+  primaryScheme,
 } from '../../dist/transform/top'
 
 
@@ -108,7 +109,7 @@ describe('transform-top security', () => {
     api_token: { type: 'http', scheme: 'bearer' },
   }
 
-  test('a first entry needing a scheme set gives way to a single scheme', async () => {
+  test('a first entry needing a scheme set keeps its place', async () => {
     const ctx = makeCtx({
       info: {},
       security: [{ api_email: [], api_key: [] }, { api_token: [] }],
@@ -116,13 +117,16 @@ describe('transform-top security', () => {
       components: { securitySchemes: CF_SCHEMES },
     })
     await topTransform(ctx)
-    const security = ctx.apimodel.main[KIT].info.security
+    const info = ctx.apimodel.main[KIT].info
+    assert.deepStrictEqual(info.requirement, [['api_email', 'api_key'], ['api_token']])
     assert.deepStrictEqual(
-      [security.scheme, security.in, security.name, security.prefix],
-      ['api_token', 'header', 'Authorization', 'Bearer'])
+      info.requirement[0].map((name: string) => info.scheme[name].name),
+      ['X-Auth-Email', 'X-Auth-Key'])
+    const token = info.scheme.api_token
     assert.deepStrictEqual(
-      security.alternatives.map((set: any[]) => set.map((s) => s.name)),
-      [['X-Auth-Email', 'X-Auth-Key']])
+      [token.http, token.in, token.name, token.prefix],
+      ['bearer', 'header', 'Authorization', 'Bearer'])
+    assert.strictEqual(primaryScheme(ctx.def), 'api_token')
   })
 
   test('the scheme every operation names first outranks the definition', async () => {
@@ -134,11 +138,10 @@ describe('transform-top security', () => {
       components: { securitySchemes: CF_SCHEMES },
     })
     await topTransform(ctx)
-    const security = ctx.apimodel.main[KIT].info.security
-    assert.strictEqual(security.scheme, 'api_token')
-    assert.deepStrictEqual(
-      security.alternatives.map((set: any[]) => set.map((s) => s.scheme)),
-      [['api_email', 'api_key']])
+    const info = ctx.apimodel.main[KIT].info
+    assert.deepStrictEqual(info.requirement, [['api_token'], ['api_email', 'api_key']])
+    assert.deepStrictEqual(Object.keys(info.scheme).sort(), ['api_email', 'api_key', 'api_token'])
+    assert.strictEqual(primaryScheme(ctx.def), 'api_token')
   })
 
   test('a declared scheme no operation applies is still the credential', async () => {
@@ -155,9 +158,10 @@ describe('transform-top security', () => {
     await topTransform(ctx)
     const info = ctx.apimodel.main[KIT].info
     assert.strictEqual(info.auth, undefined)
-    assert.deepStrictEqual(info.security, {
-      scheme: 'ApiKeyAuth', type: 'apiKey', in: 'query', name: 'apikey', prefix: '',
+    assert.deepStrictEqual(info.scheme, {
+      ApiKeyAuth: { type: 'apiKey', in: 'query', name: 'apikey', prefix: '' },
     })
+    assert.deepStrictEqual(info.requirement, [['ApiKeyAuth']])
   })
 
   test('a definition declaring no auth is public', async () => {
@@ -165,10 +169,11 @@ describe('transform-top security', () => {
     await topTransform(ctx)
     const info = ctx.apimodel.main[KIT].info
     assert.strictEqual(info.auth, false)
-    assert.strictEqual(info.security, undefined)
+    assert.strictEqual(info.scheme, undefined)
+    assert.strictEqual(info.requirement, undefined)
   })
 
-  test('the token exchange sits beside the chosen scheme', async () => {
+  test('the token exchange sits on the scheme it is for', async () => {
     const def = {
       info: { title: 'T' },
       security: [{ bearerAuth: [] }],
@@ -192,9 +197,11 @@ describe('transform-top security', () => {
     }
     const ctx = makeCtx(def)
     await topTransform(ctx)
-    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security, {
-      scheme: 'bearerAuth', type: 'http', in: 'header', name: 'Authorization', prefix: 'Bearer',
-      exchange: { path: 'auth/token', method: 'POST', response: 'access_token' },
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.scheme, {
+      bearerAuth: {
+        type: 'http', http: 'bearer', in: 'header', name: 'Authorization', prefix: 'Bearer',
+        exchange: { path: 'auth/token', method: 'POST', response: 'access_token' },
+      },
     })
     assert.deepStrictEqual(Object.keys(def.info), ['title'])
   })
@@ -242,11 +249,13 @@ describe('transform-top security', () => {
       'https://api.example.com/v1/oauth/token', { write: 'Write items', read: 'Read items' },
       ['write', 'read']))
     await topTransform(ctx)
-    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security, {
-      scheme: 'oauth', type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
-      exchange: {
-        grant: 'client_credentials', method: 'POST', response: 'access_token',
-        scope: 'read write', path: 'oauth/token',
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.scheme, {
+      oauth: {
+        type: 'oauth2', in: 'header', name: 'Authorization', prefix: 'Bearer',
+        exchange: {
+          grant: 'client_credentials', method: 'POST', response: 'access_token',
+          scope: 'read write', path: 'oauth/token',
+        },
       },
     })
   })
@@ -267,13 +276,13 @@ describe('transform-top security', () => {
       },
     }
     await topTransform(ctx)
-    assert.strictEqual(ctx.apimodel.main[KIT].info.security.exchange.scope, 'admin read')
+    assert.strictEqual(ctx.apimodel.main[KIT].info.scheme.oauth.exchange.scope, 'admin read')
   })
 
   test('a token URL outside the server URL is kept whole', async () => {
     const ctx = makeCtx(clientCredentials('https://auth.example.com/oauth/token'))
     await topTransform(ctx)
-    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.security.exchange, {
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.scheme.oauth.exchange, {
       grant: 'client_credentials', method: 'POST', response: 'access_token',
       url: 'https://auth.example.com/oauth/token',
     })
@@ -292,7 +301,7 @@ describe('transform-top security', () => {
     }), { file: 'order.json' })
     const ctx = makeCtx(def)
     await topTransform(ctx)
-    assert.strictEqual(ctx.apimodel.main[KIT].info.security.scheme, 'zeta')
+    assert.deepStrictEqual(ctx.apimodel.main[KIT].info.requirement, [['zeta']])
   })
 
   const graphqlInfo = async (auth?: any) => {
@@ -307,19 +316,20 @@ describe('transform-top security', () => {
   test('a GraphQL schema leaves auth unset without the auth option', async () => {
     const info = await graphqlInfo()
     assert.strictEqual(info.auth, undefined)
-    assert.strictEqual(info.security, undefined)
+    assert.strictEqual(info.scheme, undefined)
   })
 
   test('a GraphQL auth option marks the API public or describes its credential', async () => {
     const off = await graphqlInfo({ active: false })
     assert.strictEqual(off.auth, false)
-    assert.strictEqual(off.security, undefined)
+    assert.strictEqual(off.scheme, undefined)
 
     const on = await graphqlInfo({ name: 'X-Key' })
     assert.strictEqual(on.auth, undefined)
-    assert.deepStrictEqual(on.security, {
-      scheme: 'apikey', type: 'apiKey', in: 'header', name: 'X-Key', prefix: '',
+    assert.deepStrictEqual(on.scheme, {
+      apikey: { type: 'apiKey', in: 'header', name: 'X-Key', prefix: '' },
     })
+    assert.deepStrictEqual(on.requirement, [['apikey']])
   })
 
 })

@@ -156,9 +156,10 @@ describe('authshape', () => {
       assert.deepStrictEqual(points(apimodel), { 'GET /floof': ['unspecified'] })
       assert.deepStrictEqual(info.credential, counts(0, 0, 0, 1))
       assert.strictEqual(info.auth, undefined)
-      assert.deepStrictEqual(info.security, {
-        scheme: 'token', type: 'http', in: 'header', name: 'Authorization', prefix: 'Bearer',
+      assert.deepStrictEqual(info.scheme, {
+        token: { type: 'http', in: 'header', name: 'Authorization', prefix: 'Bearer' },
       })
+      assert.deepStrictEqual(info.requirement, [['token']])
     })
 
 

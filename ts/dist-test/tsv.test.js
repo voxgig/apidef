@@ -1326,7 +1326,10 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     for (const row of rows) {
         (0, node_test_1.test)(row.name, async () => {
             const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            node_assert_1.default.deepStrictEqual((0, top_2.resolveSecurity)(def), JSON.parse(row.expected));
+            const security = (0, top_2.resolveSecurity)(def);
+            node_assert_1.default.deepStrictEqual(security?.scheme ?? null, JSON.parse(row.scheme));
+            node_assert_1.default.deepStrictEqual(security?.requirement ?? null, JSON.parse(row.requirement));
+            node_assert_1.default.deepStrictEqual((0, top_2.primaryScheme)(def) ?? null, JSON.parse(row.primary));
         });
     }
 });
@@ -1368,7 +1371,10 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
                 def: await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }),
                 warn: (warning) => warnings.push(warning),
             });
-            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange));
+            const exchanges = Object.fromEntries(Object.entries(apimodel.main.kit.info.scheme ?? {})
+                .filter(([, scheme]) => null != scheme.exchange)
+                .map(([name, scheme]) => [name, scheme.exchange]));
+            node_assert_1.default.deepStrictEqual(exchanges, JSON.parse(row.exchanges));
             node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
         });
     }
@@ -1864,7 +1870,8 @@ function flowPoint(spec) {
             const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
             const apimodel = { main: { kit: {} } };
             await (0, top_2.topTransform)({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined });
-            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security));
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.scheme ?? null, JSON.parse(row.scheme));
+            node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.requirement ?? null, JSON.parse(row.requirement));
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
         });
     }

@@ -99,8 +99,7 @@ const topTransform = async function(
     }
   }
 
-  let security: Record<string, any> | null = null
-  let exchange: Record<string, any> | null | undefined = null
+  let security: Security | null = null
   let unsecured = false
 
   if (true === def.graphql) {
@@ -115,12 +114,17 @@ const topTransform = async function(
         unsecured = true
       }
       else {
+        const name = authopt.scheme ?? 'apikey'
         security = {
-          scheme: authopt.scheme ?? 'apikey',
-          type: authopt.type ?? 'apiKey',
-          in: authopt.in ?? 'header',
-          name: authopt.name ?? 'Authorization',
-          prefix: authopt.prefix ?? '',
+          scheme: {
+            [name]: {
+              type: authopt.type ?? 'apiKey',
+              in: authopt.in ?? 'header',
+              name: authopt.name ?? 'Authorization',
+              prefix: authopt.prefix ?? '',
+            },
+          },
+          requirement: [[name]],
         }
       }
     }
@@ -129,21 +133,15 @@ const topTransform = async function(
     unsecured = true
   }
   else {
-    // Describe the primary security scheme so generators can emit the
-    // API's actual credential format instead of assuming `Bearer` —
-    // e.g. Statuspage documents `Authorization: OAuth <key>`.
     security = resolveSecurity(def)
-    exchange = null == security ? null :
-      declaredExchange(ctx, def, security.scheme, kit.info.servers[0]) ?? findAuthExchange(def)
   }
 
   // A scheme the guide declares secures even an API the definition leaves open.
   security = withGuideSecurity(security, guide, def)
   if (null != security) {
-    kit.info.security = security
-    if (null != exchange) {
-      kit.info.security.exchange = exchange
-    }
+    withExchanges(ctx, def, security, kit.info.servers[0])
+    kit.info.scheme = security.scheme
+    kit.info.requirement = security.requirement
   }
   else if (unsecured) {
     kit.info.auth = false
@@ -387,46 +385,70 @@ function isHttpUrl(v: any): boolean {
 }
 
 
-// A client sends one credential, so the primary scheme comes from an entry
-// naming a single scheme: the one every secured operation lists first, else
-// the definition's first, else the first declared scheme. Every other entry
-// the operations accept is an alternative, its schemes sent together.
-function resolveSecurity(def: any): Record<string, any> | null {
+type Security = {
+  scheme: Record<string, Record<string, any>>
+  requirement: string[][]
+}
+
+
+// Each set of schemes the operations accept, read from each operation's list,
+// else the definition's, a set's first appearance deciding its place. A
+// definition that applies no scheme falls back to its primary one, alone.
+function resolveSecurity(def: any): Security | null {
   const schemes = securitySchemes(def)
-
-  const declared = (name: string) =>
-    Object.prototype.hasOwnProperty.call(schemes, name) && isObject(schemes[name])
-
   const opsecurity = operationSecurity(def)
-  const firsts = new Set(opsecurity.map((reqs) => firstSingleScheme(reqs, declared)))
+
+  let requirement = schemeSets(
+    0 < opsecurity.length ? opsecurity : [def.security], declaredIn(schemes))
+  if (0 === requirement.length) {
+    const primary = primaryScheme(def)
+    if (null == primary) {
+      return null
+    }
+    requirement = [[primary]]
+  }
+
+  const scheme: Record<string, Record<string, any>> = {}
+  for (const name of requirement.flat()) {
+    if (!hasOwn(scheme, name)) {
+      scheme[name] = describeScheme(def, schemes[name])
+    }
+  }
+  return { scheme, requirement }
+}
+
+
+// The scheme a client would send alone: the one every secured operation lists
+// first, else the definition's first, else the first declared scheme.
+function primaryScheme(def: any): string | undefined {
+  const schemes = securitySchemes(def)
+  const declared = declaredIn(schemes)
+
+  const firsts = new Set(operationSecurity(def).map((reqs) => firstSingleScheme(reqs, declared)))
   firsts.delete(undefined)
 
-  const schemeName: string | undefined =
+  const name: string | undefined =
     (1 === firsts.size ? [...firsts][0] : undefined) ??
     firstSingleScheme(def.security, declared) ??
     Object.keys(schemes)[0]
 
-  const scheme = null == schemeName ? null : schemes[schemeName]
-  if (!isObject(scheme)) {
-    return null
-  }
-
-  const out: Record<string, any> = describeScheme(def, schemeName as string, scheme)
-
-  const alternatives = otherSchemeSets(
-    0 < opsecurity.length ? opsecurity : [def.security], schemeName as string, declared)
-  if (0 < alternatives.length) {
-    out.alternatives = alternatives.map((names) =>
-      names.map((name) => describeScheme(def, name, schemes[name])))
-  }
-
-  return out
+  return null != name && declared(name) ? name : undefined
 }
 
 
 function securitySchemes(def: any): Record<string, any> {
   const defined = def.components?.securitySchemes ?? def.securityDefinitions
   return isObject(defined) ? defined : {}
+}
+
+
+function declaredIn(schemes: Record<string, any>): (name: string) => boolean {
+  return (name: string) => hasOwn(schemes, name) && isObject(schemes[name])
+}
+
+
+function hasOwn(obj: any, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key)
 }
 
 
@@ -470,9 +492,10 @@ function firstSingleScheme(
 }
 
 
-function otherSchemeSets(
-  lists: any[], primary: string, declared: (name: string) => boolean): string[][] {
-  const seen = new Set([JSON.stringify([primary])])
+// An empty set makes the credential optional, which each operation's `cr`
+// records, so it names no schemes to send.
+function schemeSets(lists: any[], declared: (name: string) => boolean): string[][] {
+  const seen = new Set<string>()
   const out: string[][] = []
   for (const reqs of lists) {
     if (!Array.isArray(reqs)) continue
@@ -490,20 +513,21 @@ function otherSchemeSets(
 }
 
 
-function describeScheme(def: any, schemeName: string, scheme: any): Record<string, string> {
+function describeScheme(def: any, scheme: any): Record<string, string> {
   const type = String(scheme.type ?? '').toLowerCase()
+  const word = 'http' === type && 'string' === typeof scheme.scheme ?
+    asciiLower(scheme.scheme) : ''
 
   const out: Record<string, string> = {
-    scheme: schemeName,
     type: scheme.type ?? '',
+    ...('' === word ? {} : { http: word }),
     in: scheme.in ?? 'header',
     name: scheme.name ?? 'Authorization',
     prefix: '',
   }
 
   if ('http' === type) {
-    out.prefix = 'basic' === String(scheme.scheme ?? '').toLowerCase() ?
-      'Basic' : 'Bearer'
+    out.prefix = 'basic' === word ? 'Basic' : 'Bearer'
   }
   else if ('basic' === type) {
     out.prefix = 'Basic'
@@ -531,71 +555,62 @@ function describeScheme(def: any, schemeName: string, scheme: any): Record<strin
 
 function definedScheme(def: any, name: string): Record<string, any> | undefined {
   const defined = def?.components?.securitySchemes ?? def?.securityDefinitions
-  const scheme = isObject(defined) && Object.prototype.hasOwnProperty.call(defined, name) ?
-    defined[name] : undefined
+  const scheme = isObject(defined) && hasOwn(defined, name) ? defined[name] : undefined
   return isObject(scheme) ? scheme : undefined
 }
 
 
-// With no primary on either side, the guide's first scheme is the primary. A
-// definition scheme only a guide server names joins the alternatives, so the
-// model describes every scheme a server names.
-function withGuideSecurity(
-  security: Record<string, any> | null, guide: any, def: any,
-): Record<string, any> | null {
+// A guide scheme marked primary comes first, then the definition's sets, then
+// every other guide scheme in key order. A definition scheme only a guide
+// server names follows, so the model describes every scheme a server names.
+function withGuideSecurity(security: Security | null, guide: any, def: any): Security | null {
   const declared = isObject(guide?.security) ? guide.security : {}
   const names = sortedKeys(declared).filter((name) => isObject(declared[name]))
-  const primary = names.find((name) => true === declared[name].primary) ??
-    (null == security ? names[0] : undefined)
+  const primary = names.filter((name) => true === declared[name].primary).slice(0, 1)
 
-  let out = security
-  const alternatives: any[][] = [...(security?.alternatives ?? [])]
-
-  if (null != primary) {
-    out = guideScheme(def, primary, declared[primary])
-    if (null != security) {
-      alternatives.unshift([withoutAlternatives(security)])
+  const out: Security = { scheme: {}, requirement: [] }
+  const seen = new Set<string>()
+  const add = (set: string[], describe: (name: string) => Record<string, any>) => {
+    const key = JSON.stringify(set)
+    if (seen.has(key)) {
+      return
+    }
+    seen.add(key)
+    out.requirement.push(set)
+    for (const name of set) {
+      if (!hasOwn(out.scheme, name)) {
+        out.scheme[name] = describe(name)
+      }
     }
   }
+  const fromGuide = (name: string) => guideScheme(def, declared[name])
 
+  for (const name of primary) {
+    add([name], fromGuide)
+  }
+  for (const set of security?.requirement ?? []) {
+    add(set, (name) => (security as Security).scheme[name])
+  }
   for (const name of names) {
-    if (name !== primary) {
-      alternatives.push([guideScheme(def, name, declared[name])])
-    }
+    add([name], fromGuide)
   }
 
   for (const name of serverSchemes(guide)) {
     const scheme = definedScheme(def, name)
-    if (null == scheme || describes(out, alternatives, name)) {
-      continue
-    }
-    if (null == out) {
-      out = describeScheme(def, name, scheme)
-    }
-    else {
-      alternatives.push([describeScheme(def, name, scheme)])
+    if (null != scheme && !hasOwn(out.scheme, name)) {
+      add([name], () => describeScheme(def, scheme))
     }
   }
 
-  if (null == out) {
-    return null
-  }
-  const scheme = withoutAlternatives(out)
-  return 0 < alternatives.length ? { ...scheme, alternatives } : scheme
+  return 0 < out.requirement.length ? out : null
 }
 
 
-function withoutAlternatives(security: Record<string, any>): Record<string, any> {
-  const { alternatives: _, ...scheme } = security
-  return scheme
-}
-
-
-function guideScheme(def: any, name: string, entry: any): Record<string, any> {
+function guideScheme(def: any, entry: any): Record<string, any> {
   if ('hmac' !== entry.type) {
-    return describeScheme(def, name, entry)
+    return describeScheme(def, entry)
   }
-  const out: Record<string, any> = { scheme: name, type: 'hmac' }
+  const out: Record<string, any> = { type: 'hmac' }
   if (isObject(entry.hmac)) {
     out.hmac = clone(entry.hmac)
   }
@@ -611,9 +626,33 @@ function serverSchemes(guide: any): string[] {
 }
 
 
-function describes(primary: any, alternatives: any[][], name: string): boolean {
-  return name === primary?.scheme ||
-    alternatives.some((set) => set.some((scheme: any) => name === scheme?.scheme))
+// The scheme a declared client-credentials flow names gets that exchange; the
+// token operation the heuristic finds goes to the primary scheme.
+function withExchanges(ctx: any, def: any, security: Security, server: any): void {
+  for (const name of new Set(security.requirement.flat())) {
+    const exchange = declaredExchange(ctx, def, name, server)
+    if (null != exchange) {
+      security.scheme[name].exchange = exchange
+    }
+  }
+
+  const primary = primaryScheme(def)
+  if (null == primary || null != security.scheme[primary]?.exchange) {
+    return
+  }
+  const found = findAuthExchange(def)
+  if (null == found) {
+    return
+  }
+  if (hasOwn(security.scheme, primary)) {
+    security.scheme[primary].exchange = found
+  }
+  else {
+    ctx.warn?.({
+      note: 'the token exchange `' + found.method + ' /' + found.path + '` goes to scheme `' +
+        primary + '`, which no operation accepts: no exchange is taken from it',
+    })
+  }
 }
 
 
@@ -1148,6 +1187,7 @@ export {
   topTransform,
   stringifyInfoScalars,
   resolveSecurity,
+  primaryScheme,
   declaresScheme,
   withGuideSecurity,
   withGuideServers,

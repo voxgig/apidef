@@ -11,12 +11,18 @@ main: {
         unspecified: 11
       }
       description: "The graphql API."
-      security: {
-        in: "header"
-        name: "Authorization"
-        prefix: ""
-        scheme: "apikey"
-        type: "apiKey"
+      requirement: [
+        [
+          "apikey"
+        ]
+      ]
+      scheme: {
+        apikey: {
+          in: "header"
+          name: "Authorization"
+          prefix: ""
+          type: "apiKey"
+        }
       }
       servers: [
         {

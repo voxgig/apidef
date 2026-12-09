@@ -35,17 +35,10 @@ func topInfo(t *testing.T, defsrc string) (map[string]any, map[string]any) {
 	return topWith(t, def, ApiDefOptions{}), def
 }
 
-func setNames(security map[string]any, key string) [][]string {
-	out := [][]string{}
-	sets, _ := security["alternatives"].([]any)
-	for _, set := range sets {
-		names := []string{}
-		for _, scheme := range set.([]any) {
-			names = append(names, scheme.(map[string]any)[key].(string))
-		}
-		out = append(out, names)
-	}
-	return out
+func schemeOf(info map[string]any, name string) map[string]any {
+	schemes, _ := info["scheme"].(map[string]any)
+	scheme, _ := schemes[name].(map[string]any)
+	return scheme
 }
 
 const cfSchemes = `"components":{"securitySchemes":{
@@ -53,31 +46,43 @@ const cfSchemes = `"components":{"securitySchemes":{
 	"api_key":{"type":"apiKey","in":"header","name":"X-Auth-Key"},
 	"api_token":{"type":"http","scheme":"bearer"}}}`
 
-func TestTopSecuritySchemeSetGivesWay(t *testing.T) {
-	info, _ := topInfo(t, `{"info":{},
+func TestTopSecuritySchemeSetKeepsItsPlace(t *testing.T) {
+	info, def := topInfo(t, `{"info":{},
 		"security":[{"api_email":[],"api_key":[]},{"api_token":[]}],
 		"paths":{"/zones":{"get":{}}},`+cfSchemes+`}`)
-	security, _ := info["security"].(map[string]any)
-	got := []any{security["scheme"], security["in"], security["name"], security["prefix"]}
-	if want := []any{"api_token", "header", "Authorization", "Bearer"}; !reflect.DeepEqual(got, want) {
-		t.Errorf("security = %v, want %v", got, want)
+	requirement := [][]string{{"api_email", "api_key"}, {"api_token"}}
+	if !reflect.DeepEqual(info["requirement"], requirement) {
+		t.Errorf("requirement = %v, want %v", info["requirement"], requirement)
 	}
-	if got, want := setNames(security, "name"), [][]string{{"X-Auth-Email", "X-Auth-Key"}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("alternatives = %v, want %v", got, want)
+	names := []any{schemeOf(info, "api_email")["name"], schemeOf(info, "api_key")["name"]}
+	if want := []any{"X-Auth-Email", "X-Auth-Key"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("names = %v, want %v", names, want)
+	}
+	token := schemeOf(info, "api_token")
+	got := []any{token["http"], token["in"], token["name"], token["prefix"]}
+	if want := []any{"bearer", "header", "Authorization", "Bearer"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("api_token = %v, want %v", got, want)
+	}
+	if primary, _ := primaryScheme(def); primary != "api_token" {
+		t.Errorf("primary = %v, want api_token", primary)
 	}
 }
 
 func TestTopSecurityOperationsOutrankDefinition(t *testing.T) {
 	ops := `{"security":[{"api_token":[]},{"api_email":[],"api_key":[]}]}`
-	info, _ := topInfo(t, `{"info":{},
+	info, def := topInfo(t, `{"info":{},
 		"security":[{"api_email":[]}],
 		"paths":{"/zones":{"get":`+ops+`,"post":`+ops+`}},`+cfSchemes+`}`)
-	security, _ := info["security"].(map[string]any)
-	if security["scheme"] != "api_token" {
-		t.Errorf("scheme = %v, want api_token", security["scheme"])
+	requirement := [][]string{{"api_token"}, {"api_email", "api_key"}}
+	if !reflect.DeepEqual(info["requirement"], requirement) {
+		t.Errorf("requirement = %v, want %v", info["requirement"], requirement)
 	}
-	if got, want := setNames(security, "scheme"), [][]string{{"api_email", "api_key"}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("alternatives = %v, want %v", got, want)
+	schemes, _ := info["scheme"].(map[string]any)
+	if got := sortedKeys(schemes); !reflect.DeepEqual(got, []string{"api_email", "api_key", "api_token"}) {
+		t.Errorf("schemes = %v", got)
+	}
+	if primary, _ := primaryScheme(def); primary != "api_token" {
+		t.Errorf("primary = %v, want api_token", primary)
 	}
 }
 
@@ -89,11 +94,14 @@ func TestTopSecurityUnappliedSchemeIsCredential(t *testing.T) {
 	if _, ok := info["auth"]; ok {
 		t.Errorf("auth = %v, want unset", info["auth"])
 	}
-	want := map[string]any{
-		"scheme": "ApiKeyAuth", "type": "apiKey", "in": "query", "name": "apikey", "prefix": "",
+	want := map[string]any{"ApiKeyAuth": map[string]any{
+		"type": "apiKey", "in": "query", "name": "apikey", "prefix": "",
+	}}
+	if !reflect.DeepEqual(info["scheme"], want) {
+		t.Errorf("scheme = %v, want %v", info["scheme"], want)
 	}
-	if !reflect.DeepEqual(info["security"], want) {
-		t.Errorf("security = %v, want %v", info["security"], want)
+	if want := [][]string{{"ApiKeyAuth"}}; !reflect.DeepEqual(info["requirement"], want) {
+		t.Errorf("requirement = %v, want %v", info["requirement"], want)
 	}
 }
 
@@ -102,24 +110,26 @@ func TestTopSecurityNoAuthIsPublic(t *testing.T) {
 	if info["auth"] != false {
 		t.Errorf("auth = %v, want false", info["auth"])
 	}
-	if _, ok := info["security"]; ok {
-		t.Errorf("security = %v, want unset", info["security"])
+	for _, key := range []string{"scheme", "requirement"} {
+		if _, ok := info[key]; ok {
+			t.Errorf("%s = %v, want unset", key, info[key])
+		}
 	}
 }
 
-func TestTopSecurityExchangeBesideScheme(t *testing.T) {
+func TestTopSecurityExchangeOnItsScheme(t *testing.T) {
 	info, def := topInfo(t, `{"info":{"title":"T"},
 		"security":[{"bearerAuth":[]}],
 		"paths":{"/auth/token":{"post":{"security":[],"responses":{"200":{"content":{
 			"application/json":{"schema":{"type":"object",
 				"properties":{"access_token":{"type":"string"}}}}}}}}}},
 		"components":{"securitySchemes":{"bearerAuth":{"type":"http","scheme":"bearer"}}}}`)
-	want := map[string]any{
-		"scheme": "bearerAuth", "type": "http", "in": "header", "name": "Authorization", "prefix": "Bearer",
+	want := map[string]any{"bearerAuth": map[string]any{
+		"type": "http", "http": "bearer", "in": "header", "name": "Authorization", "prefix": "Bearer",
 		"exchange": map[string]any{"path": "auth/token", "method": "POST", "response": "access_token"},
-	}
-	if !reflect.DeepEqual(info["security"], want) {
-		t.Errorf("security = %v, want %v", info["security"], want)
+	}}
+	if !reflect.DeepEqual(info["scheme"], want) {
+		t.Errorf("scheme = %v, want %v", info["scheme"], want)
 	}
 	if got := sortedKeys(def["info"].(map[string]any)); !reflect.DeepEqual(got, []string{"title"}) {
 		t.Errorf("the definition's info keys = %v, want [title]", got)
@@ -149,15 +159,15 @@ func clientCredentialsDef(t *testing.T, tokenURL string, scopes string, named st
 func TestTopSecurityDeclaredFlowOutranksTokenEndpoint(t *testing.T) {
 	def := clientCredentialsDef(t, "https://api.example.com/v1/oauth/token",
 		`,"scopes":{"write":"Write items","read":"Read items"}`, `"write","read"`)
-	want := map[string]any{
-		"scheme": "oauth", "type": "oauth2", "in": "header", "name": "Authorization", "prefix": "Bearer",
+	want := map[string]any{"oauth": map[string]any{
+		"type": "oauth2", "in": "header", "name": "Authorization", "prefix": "Bearer",
 		"exchange": map[string]any{
 			"grant": "client_credentials", "method": "POST", "response": "access_token",
 			"scope": "read write", "path": "oauth/token",
 		},
-	}
-	if info := topWith(t, def, ApiDefOptions{}); !reflect.DeepEqual(info["security"], want) {
-		t.Errorf("security = %v, want %v", info["security"], want)
+	}}
+	if info := topWith(t, def, ApiDefOptions{}); !reflect.DeepEqual(info["scheme"], want) {
+		t.Errorf("scheme = %v, want %v", info["scheme"], want)
 	}
 }
 
@@ -186,8 +196,7 @@ func TestTopSecurityGuideInactiveOperationNamesScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, _ := getKit(ctx)["info"].(map[string]any)
-	security, _ := info["security"].(map[string]any)
-	exchange, _ := security["exchange"].(map[string]any)
+	exchange, _ := schemeOf(info, "oauth")["exchange"].(map[string]any)
 	if exchange["scope"] != "admin read" {
 		t.Errorf("scope = %v, want admin read", exchange["scope"])
 	}
@@ -195,13 +204,13 @@ func TestTopSecurityGuideInactiveOperationNamesScopes(t *testing.T) {
 
 func TestTopSecurityTokenURLOutsideServerKeptWhole(t *testing.T) {
 	def := clientCredentialsDef(t, "https://auth.example.com/oauth/token", "", "")
-	security, _ := topWith(t, def, ApiDefOptions{})["security"].(map[string]any)
+	oauth := schemeOf(topWith(t, def, ApiDefOptions{}), "oauth")
 	want := map[string]any{
 		"grant": "client_credentials", "method": "POST", "response": "access_token",
 		"url": "https://auth.example.com/oauth/token",
 	}
-	if !reflect.DeepEqual(security["exchange"], want) {
-		t.Errorf("exchange = %v, want %v", security["exchange"], want)
+	if !reflect.DeepEqual(oauth["exchange"], want) {
+		t.Errorf("exchange = %v, want %v", oauth["exchange"], want)
 	}
 }
 
@@ -215,9 +224,9 @@ func TestTopSecurityParseKeepsDeclaredOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	security, _ := topWith(t, def, ApiDefOptions{})["security"].(map[string]any)
-	if security["scheme"] != "zeta" {
-		t.Errorf("scheme = %v, want zeta, the first declared", security["scheme"])
+	info := topWith(t, def, ApiDefOptions{})
+	if want := [][]string{{"zeta"}}; !reflect.DeepEqual(info["requirement"], want) {
+		t.Errorf("requirement = %v, want %v, the first declared", info["requirement"], want)
 	}
 }
 
@@ -236,8 +245,8 @@ func TestTopSecurityGraphqlUnsetWithoutOption(t *testing.T) {
 	if _, ok := info["auth"]; ok {
 		t.Errorf("auth = %v, want unset", info["auth"])
 	}
-	if _, ok := info["security"]; ok {
-		t.Errorf("security = %v, want unset", info["security"])
+	if _, ok := info["scheme"]; ok {
+		t.Errorf("scheme = %v, want unset", info["scheme"])
 	}
 }
 
@@ -247,8 +256,8 @@ func TestTopSecurityGraphqlAuthOption(t *testing.T) {
 	if off["auth"] != false {
 		t.Errorf("auth = %v, want false", off["auth"])
 	}
-	if _, ok := off["security"]; ok {
-		t.Errorf("security = %v, want unset", off["security"])
+	if _, ok := off["scheme"]; ok {
+		t.Errorf("scheme = %v, want unset", off["scheme"])
 	}
 
 	name := "X-Key"
@@ -256,8 +265,13 @@ func TestTopSecurityGraphqlAuthOption(t *testing.T) {
 	if _, ok := on["auth"]; ok {
 		t.Errorf("auth = %v, want unset", on["auth"])
 	}
-	want := map[string]any{"scheme": "apikey", "type": "apiKey", "in": "header", "name": "X-Key", "prefix": ""}
-	if !reflect.DeepEqual(on["security"], want) {
-		t.Errorf("security = %v, want %v", on["security"], want)
+	want := map[string]any{"apikey": map[string]any{
+		"type": "apiKey", "in": "header", "name": "X-Key", "prefix": "",
+	}}
+	if !reflect.DeepEqual(on["scheme"], want) {
+		t.Errorf("scheme = %v, want %v", on["scheme"], want)
+	}
+	if want := [][]string{{"apikey"}}; !reflect.DeepEqual(on["requirement"], want) {
+		t.Errorf("requirement = %v, want %v", on["requirement"], want)
 	}
 }

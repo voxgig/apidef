@@ -181,8 +181,9 @@ async function buildGraphql(step) {
         const info = bres.apimodel.main.kit.info;
         node_assert_1.default.equal(info.servers[0].url, ENDPOINT);
         node_assert_1.default.notEqual(info.auth, false);
-        node_assert_1.default.equal(info.security.prefix, '');
-        node_assert_1.default.equal(info.security.name, 'Authorization');
+        node_assert_1.default.deepStrictEqual(info.requirement, [['apikey']]);
+        node_assert_1.default.equal(info.scheme.apikey.prefix, '');
+        node_assert_1.default.equal(info.scheme.apikey.name, 'Authorization');
     });
     // A schema cannot say which field needs a credential, so every point and
     // every root field, `version` included, counts as unspecified.

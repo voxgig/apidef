@@ -61,7 +61,7 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	infoMap, _ = kit["info"].(map[string]any)
 	infoServers, _ := infoMap["servers"].([]any)
 
-	var security, exchange map[string]any
+	var security *securityInfo
 	unsecured := false
 	if true == def["graphql"] {
 		// A GraphQL schema declares no HTTP auth, so only the auth option sets it.
@@ -69,34 +69,33 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 			if auth.Active != nil && !*auth.Active {
 				unsecured = true
 			} else {
-				security = map[string]any{
-					"scheme": optionOr(auth.Scheme, "apikey"),
-					"type":   optionOr(auth.Type, "apiKey"),
-					"in":     optionOr(auth.In, "header"),
-					"name":   optionOr(auth.Name, "Authorization"),
-					"prefix": optionOr(auth.Prefix, ""),
+				name := optionOr(auth.Scheme, "apikey")
+				security = &securityInfo{
+					scheme: map[string]any{name: map[string]any{
+						"type":   optionOr(auth.Type, "apiKey"),
+						"in":     optionOr(auth.In, "header"),
+						"name":   optionOr(auth.Name, "Authorization"),
+						"prefix": optionOr(auth.Prefix, ""),
+					}},
+					requirement: [][]string{{name}},
 				}
 			}
 		}
 	} else if !specDeclaresAuth(def) {
 		unsecured = true
-	} else if security = resolveSecurity(def); security != nil {
-		var server any
-		if 0 < len(infoServers) {
-			server = infoServers[0]
-		}
-		exchange = declaredExchange(ctx, def, security["scheme"].(string), server)
-		if exchange == nil {
-			exchange = findAuthExchange(def)
-		}
+	} else {
+		security = resolveSecurity(def)
 	}
 
 	// A scheme the guide declares secures even an API the definition leaves open.
 	if security = withGuideSecurity(security, ctx.Guide, def); security != nil {
-		if exchange != nil {
-			security["exchange"] = exchange
+		var server any
+		if 0 < len(infoServers) {
+			server = infoServers[0]
 		}
-		infoMap["security"] = security
+		withExchanges(ctx, def, security, server)
+		infoMap["scheme"] = security.scheme
+		infoMap["requirement"] = security.requirement
 	} else if unsecured {
 		infoMap["auth"] = false
 	}
@@ -130,17 +129,50 @@ func optionOr(v *string, dflt string) string {
 
 var operationMethods = []string{"get", "put", "post", "delete", "options", "head", "patch", "trace"}
 
+// securityInfo mirrors the TypeScript Security: each scheme a set names, by
+// name, and the sets in order.
+type securityInfo struct {
+	scheme      map[string]any
+	requirement [][]string
+}
+
 // resolveSecurity mirrors ts/src/transform/top.ts.
-func resolveSecurity(def map[string]any) map[string]any {
+func resolveSecurity(def map[string]any) *securityInfo {
 	schemes := securitySchemes(def)
-	declared := func(name string) bool {
-		_, ok := schemes[name].(map[string]any)
-		return ok
+	lists := operationSecurity(def)
+	if 0 == len(lists) {
+		if global, ok := def["security"].([]any); ok {
+			lists = [][]any{global}
+		}
 	}
 
-	opsecurity := operationSecurity(def)
+	requirement := schemeSets(lists, declaredIn(schemes))
+	if 0 == len(requirement) {
+		primary, ok := primaryScheme(def)
+		if !ok {
+			return nil
+		}
+		requirement = [][]string{{primary}}
+	}
+
+	scheme := map[string]any{}
+	for _, set := range requirement {
+		for _, name := range set {
+			if _, ok := scheme[name]; !ok {
+				scheme[name] = describeScheme(def, schemes[name].(map[string]any))
+			}
+		}
+	}
+	return &securityInfo{scheme: scheme, requirement: requirement}
+}
+
+// primaryScheme mirrors ts/src/transform/top.ts.
+func primaryScheme(def map[string]any) (string, bool) {
+	schemes := securitySchemes(def)
+	declared := declaredIn(schemes)
+
 	firsts := map[string]bool{}
-	for _, reqs := range opsecurity {
+	for _, reqs := range operationSecurity(def) {
 		if name, ok := firstSingleScheme(reqs, declared); ok {
 			firsts[name] = true
 		}
@@ -158,33 +190,10 @@ func resolveSecurity(def map[string]any) map[string]any {
 	if !found {
 		name, found = firstDeclared(def, schemes)
 	}
-
-	scheme, _ := schemes[name].(map[string]any)
-	if !found || scheme == nil {
-		return nil
+	if !found || !declared(name) {
+		return "", false
 	}
-
-	out := describeScheme(def, name, scheme)
-
-	lists := opsecurity
-	if 0 == len(lists) {
-		if global, ok := def["security"].([]any); ok {
-			lists = [][]any{global}
-		}
-	}
-	alternatives := []any{}
-	for _, names := range otherSchemeSets(lists, name, declared) {
-		set := make([]any, len(names))
-		for i, other := range names {
-			set[i] = describeScheme(def, other, schemes[other].(map[string]any))
-		}
-		alternatives = append(alternatives, set)
-	}
-	if 0 < len(alternatives) {
-		out["alternatives"] = alternatives
-	}
-
-	return out
+	return name, true
 }
 
 func securitySchemes(def map[string]any) map[string]any {
@@ -195,6 +204,13 @@ func securitySchemes(def map[string]any) map[string]any {
 	}
 	out, _ := schemes.(map[string]any)
 	return out
+}
+
+func declaredIn(schemes map[string]any) func(string) bool {
+	return func(name string) bool {
+		_, ok := schemes[name].(map[string]any)
+		return ok
+	}
 }
 
 func operationSecurity(def map[string]any) [][]any {
@@ -234,20 +250,22 @@ func firstSingleScheme(reqs any, declared func(string) bool) (string, bool) {
 	return "", false
 }
 
-func otherSchemeSets(lists [][]any, primary string, declared func(string) bool) [][]string {
-	key := func(names []string) string {
-		b, _ := json.Marshal(names)
-		return string(b)
-	}
-	seen := map[string]bool{key([]string{primary}): true}
+func setKey(names []string) string {
+	b, _ := json.Marshal(names)
+	return string(b)
+}
+
+// schemeSets mirrors ts/src/transform/top.ts.
+func schemeSets(lists [][]any, declared func(string) bool) [][]string {
+	seen := map[string]bool{}
 	out := [][]string{}
 	for _, reqs := range lists {
 		for _, req := range reqs {
 			names := schemeSet(req)
-			if 0 == len(names) || !allDeclared(names, declared) || seen[key(names)] {
+			if 0 == len(names) || !allDeclared(names, declared) || seen[setKey(names)] {
 				continue
 			}
-			seen[key(names)] = true
+			seen[setKey(names)] = true
 			out = append(out, names)
 		}
 	}
@@ -285,7 +303,7 @@ func firstDeclared(def map[string]any, schemes map[string]any) (string, bool) {
 	return "", false
 }
 
-func describeScheme(def map[string]any, name string, scheme map[string]any) map[string]any {
+func describeScheme(def map[string]any, scheme map[string]any) map[string]any {
 	orDefault := func(v any, dflt string) any {
 		if v == nil {
 			return dflt
@@ -298,7 +316,6 @@ func describeScheme(def map[string]any, name string, scheme map[string]any) map[
 	}
 
 	out := map[string]any{
-		"scheme": name,
 		"type":   orDefault(scheme["type"], ""),
 		"in":     orDefault(scheme["in"], "header"),
 		"name":   orDefault(scheme["name"], "Authorization"),
@@ -307,7 +324,12 @@ func describeScheme(def map[string]any, name string, scheme map[string]any) map[
 
 	switch lower(scheme["type"]) {
 	case "http":
-		if "basic" == lower(scheme["scheme"]) {
+		word, _ := scheme["scheme"].(string)
+		word = asciiLower(word)
+		if "" != word {
+			out["http"] = word
+		}
+		if "basic" == word {
 			out["prefix"] = "Basic"
 		} else {
 			out["prefix"] = "Bearer"
@@ -338,7 +360,7 @@ func definedScheme(def map[string]any, name string) map[string]any {
 }
 
 // withGuideSecurity mirrors ts/src/transform/top.ts.
-func withGuideSecurity(security map[string]any, guide map[string]any, def map[string]any) map[string]any {
+func withGuideSecurity(security *securityInfo, guide map[string]any, def map[string]any) *securityInfo {
 	declared, _ := guide["security"].(map[string]any)
 	names := []string{}
 	for _, name := range sortedKeys(declared) {
@@ -346,69 +368,66 @@ func withGuideSecurity(security map[string]any, guide map[string]any, def map[st
 			names = append(names, name)
 		}
 	}
-	primary, hasPrimary := "", false
+	primary := []string{}
 	for _, name := range names {
 		if true == declared[name].(map[string]any)["primary"] {
-			primary, hasPrimary = name, true
+			primary = append(primary, name)
 			break
 		}
 	}
-	if !hasPrimary && security == nil && 0 < len(names) {
-		primary, hasPrimary = names[0], true
-	}
 
-	out := security
-	alternatives := []any{}
-	if alts, ok := security["alternatives"].([]any); ok {
-		alternatives = append(alternatives, alts...)
-	}
-
-	if hasPrimary {
-		out = guideScheme(def, primary, declared[primary].(map[string]any))
-		if security != nil {
-			alternatives = append([]any{[]any{withoutAlternatives(security)}}, alternatives...)
+	out := &securityInfo{scheme: map[string]any{}, requirement: [][]string{}}
+	seen := map[string]bool{}
+	add := func(set []string, describe func(string) map[string]any) {
+		if seen[setKey(set)] {
+			return
+		}
+		seen[setKey(set)] = true
+		out.requirement = append(out.requirement, set)
+		for _, name := range set {
+			if _, ok := out.scheme[name]; !ok {
+				out.scheme[name] = describe(name)
+			}
 		}
 	}
+	fromGuide := func(name string) map[string]any {
+		return guideScheme(def, declared[name].(map[string]any))
+	}
 
+	for _, name := range primary {
+		add([]string{name}, fromGuide)
+	}
+	if security != nil {
+		for _, set := range security.requirement {
+			add(set, func(name string) map[string]any {
+				return security.scheme[name].(map[string]any)
+			})
+		}
+	}
 	for _, name := range names {
-		if !hasPrimary || name != primary {
-			alternatives = append(alternatives, []any{guideScheme(def, name, declared[name].(map[string]any))})
-		}
+		add([]string{name}, fromGuide)
 	}
 
 	for _, name := range serverSchemes(guide) {
 		scheme := definedScheme(def, name)
-		if scheme == nil || describes(out, alternatives, name) {
-			continue
-		}
-		if out == nil {
-			out = describeScheme(def, name, scheme)
-		} else {
-			alternatives = append(alternatives, []any{describeScheme(def, name, scheme)})
+		if _, held := out.scheme[name]; scheme != nil && !held {
+			add([]string{name}, func(string) map[string]any {
+				return describeScheme(def, scheme)
+			})
 		}
 	}
 
-	if out == nil {
+	if 0 == len(out.requirement) {
 		return nil
 	}
-	scheme := withoutAlternatives(out)
-	if 0 < len(alternatives) {
-		scheme["alternatives"] = alternatives
-	}
-	return scheme
+	return out
 }
 
-func withoutAlternatives(security map[string]any) map[string]any {
-	scheme := maps.Clone(security)
-	delete(scheme, "alternatives")
-	return scheme
-}
-
-func guideScheme(def map[string]any, name string, entry map[string]any) map[string]any {
+func guideScheme(def map[string]any, entry map[string]any) map[string]any {
 	if "hmac" != entry["type"] {
-		return describeScheme(def, name, entry)
+		return describeScheme(def, entry)
 	}
-	out := map[string]any{"scheme": name, "type": "hmac"}
+	out := map[string]any{"type": "hmac"}
 	if hmac, ok := entry["hmac"].(map[string]any); ok {
 		out["hmac"] = deepCopyMap(hmac)
 	}
@@ -427,19 +446,43 @@ func serverSchemes(guide map[string]any) []string {
 	return out
 }
 
-func describes(primary map[string]any, alternatives []any, name string) bool {
-	if primary != nil && name == primary["scheme"] {
-		return true
-	}
-	for _, set := range alternatives {
-		schemes, _ := set.([]any)
-		for _, scheme := range schemes {
-			if described, ok := scheme.(map[string]any); ok && name == described["scheme"] {
-				return true
+// withExchanges mirrors ts/src/transform/top.ts.
+func withExchanges(ctx *ApiDefContext, def map[string]any, security *securityInfo, server any) {
+	done := map[string]bool{}
+	for _, set := range security.requirement {
+		for _, name := range set {
+			if done[name] {
+				continue
+			}
+			done[name] = true
+			if exchange := declaredExchange(ctx, def, name, server); exchange != nil {
+				security.scheme[name].(map[string]any)["exchange"] = exchange
 			}
 		}
 	}
-	return false
+
+	primary, ok := primaryScheme(def)
+	if !ok {
+		return
+	}
+	described, held := security.scheme[primary].(map[string]any)
+	if held && described["exchange"] != nil {
+		return
+	}
+	found := findAuthExchange(def)
+	if found == nil {
+		return
+	}
+	if held {
+		described["exchange"] = found
+	} else if ctx.Warn != nil {
+		method, _ := found["method"].(string)
+		path, _ := found["path"].(string)
+		ctx.Warn.Warn(map[string]any{
+			"note": "the token exchange `" + method + " /" + path + "` goes to scheme `" +
+				primary + "`, which no operation accepts: no exchange is taken from it",
+		})
+	}
 }
 
 // withGuideServers mirrors ts/src/transform/top.ts.
