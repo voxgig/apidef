@@ -244,6 +244,16 @@ function captureIO() {
         // An explicit --debug, at any level, also writes the resolved definition.
         node_assert_1.default.deepEqual(Fs.readdirSync(node_path_1.default.join(root, 'def')).sort(), [SOLAR_DEF, SOLAR_DEF + '.full.json']);
     });
+    (0, node_test_1.test)('run-leave-counts', async () => {
+        const root = makeProject();
+        Fs.appendFileSync(node_path_1.default.join(root, 'model', 'guide', SOLAR_PREFIX + 'guide.aontu'), '\nguide: leave: deprecated: true\n');
+        const { io, out } = captureIO();
+        const code = await (0, cli_1.runCli)([
+            'solar', '-f', root, '-d', node_path_1.default.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+        ], io);
+        node_assert_1.default.equal(code, 0, out.join('\n'));
+        node_assert_1.default.ok(out[0].includes('  left out: deprecated=0  entities: moon planet'), out.join('\n'));
+    });
     // Without --debug the library gets no debug option at all, so the
     // definition folder holds nothing but the definition afterwards.
     (0, node_test_1.test)('run-default', async () => {
@@ -268,6 +278,31 @@ function captureIO() {
         node_assert_1.default.equal(code, 1, out.concat(err).join('\n'));
         node_assert_1.default.deepEqual(out, []);
         node_assert_1.default.ok(err.join('\n').includes('voxgig-apidef: failed after step'), err.join('\n'));
+    });
+    // A definition with no paths, or one cut off part way, fails the run, and
+    // the model the first run wrote stays in place.
+    (0, node_test_1.test)('run-no-paths', async () => {
+        const root = makeProject();
+        const planet = node_path_1.default.join(root, 'model', 'entity', SOLAR_PREFIX + 'planet.aontu');
+        const first = captureIO();
+        node_assert_1.default.equal(await (0, cli_1.runCli)([
+            'solar', '-f', root, '-d', node_path_1.default.join(root, 'def', SOLAR_DEF), '-p', SOLAR_PREFIX,
+        ], first.io), 0, first.out.concat(first.err).join('\n'));
+        const before = Fs.readFileSync(planet, 'utf8');
+        const head = '{"openapi":"3.0.3","info":{"title":"Solar","version":"1.0.0"},"paths":';
+        for (const [src, message] of [
+            [head + 'null}', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition has no paths: "paths" is null, not an object \(.*cut\.json\)$/],
+            [head + '{', /^voxgig-apidef: failed after step start: @voxgig\/apidef: definition ends with a bracket still open: the file looks cut off \(.*cut\.json\)$/],
+        ]) {
+            const cut = node_path_1.default.join(root, 'def', 'cut.json');
+            Fs.writeFileSync(cut, src);
+            const { io, out, err } = captureIO();
+            const code = await (0, cli_1.runCli)(['solar', '-f', root, '-d', cut, '-p', SOLAR_PREFIX], io);
+            node_assert_1.default.equal(code, 1, out.concat(err).join('\n'));
+            node_assert_1.default.deepEqual(out, []);
+            node_assert_1.default.match(err.join('\n'), message);
+            node_assert_1.default.strictEqual(Fs.readFileSync(planet, 'utf8'), before);
+        }
     });
     // A project created before the rename still carries <prefix>guide.aon;
     // the CLI accepts it and the run leaves the migrated .aontu in its place.

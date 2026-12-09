@@ -1,0 +1,303 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "record-copies",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "paths": {
+  "/gauges": {
+   "get": {
+    "operationId": "listGauges",
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "required": [
+          "gauges"
+         ],
+         "properties": {
+          "gauges": {
+           "type": "array",
+           "items": {
+            "$ref": "#/components/schemas/GaugeSummary"
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "operationId": "createGauge",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GaugeInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "made",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gauge"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/gauges/{gaugeId}": {
+   "get": {
+    "operationId": "getGauge",
+    "parameters": [
+     {
+      "name": "gaugeId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Gauge"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "operationId": "patchGauge",
+    "parameters": [
+     {
+      "name": "gaugeId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GaugeInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GaugePatched"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs": {
+   "post": {
+    "operationId": "createJob",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/JobInput"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "accepted",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/JobAccepted"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{jobId}": {
+   "get": {
+    "operationId": "getJob",
+    "parameters": [
+     {
+      "name": "jobId",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Job"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "GaugeInput": {
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "properties": {
+     "name": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     }
+    }
+   },
+   "Gauge": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "unit"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     }
+    }
+   },
+   "GaugeSummary": {
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "unit",
+     "firingGroups"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     },
+     "firingGroups": {
+      "type": "integer"
+     }
+    }
+   },
+   "GaugePatched": {
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "name": {
+      "type": "string"
+     },
+     "unit": {
+      "type": "string"
+     }
+    }
+   },
+   "JobInput": {
+    "type": "object",
+    "required": [
+     "kind"
+    ],
+    "properties": {
+     "kind": {
+      "type": "string"
+     }
+    }
+   },
+   "JobAccepted": {
+    "type": "object",
+    "required": [
+     "jobId",
+     "duplicate"
+    ],
+    "properties": {
+     "jobId": {
+      "type": "string"
+     },
+     "duplicate": {
+      "type": "boolean"
+     }
+    }
+   },
+   "Job": {
+    "type": "object",
+    "required": [
+     "id",
+     "kind",
+     "status"
+    ],
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "kind": {
+      "type": "string"
+     },
+     "status": {
+      "type": "string"
+     }
+    }
+   }
+  }
+ }
+}

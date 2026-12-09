@@ -45,6 +45,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "g": {
             "params": [
               {
@@ -104,6 +105,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "m": "POST",
           "o": "/api/planet",
           "rs": {
@@ -134,6 +136,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "m": "GET",
           "o": "/api/planet",
           "rs": {
@@ -164,6 +167,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "g": {
             "params": [
               {
@@ -218,6 +222,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "g": {
             "params": [
               {
@@ -274,6 +279,7 @@
             "source": "openapi3",
             "version": 2
           },
+          "cr": "none",
           "g": {
             "params": [
               {

@@ -184,6 +184,17 @@ async function buildGraphql(step) {
         node_assert_1.default.equal(info.security.prefix, '');
         node_assert_1.default.equal(info.security.name, 'Authorization');
     });
+    // A schema cannot say which field needs a credential, so every point and
+    // every root field, `version` included, counts as unspecified.
+    (0, node_test_1.test)('credential-graphql', async () => {
+        const bres = await buildGraphql({ generate: false });
+        node_assert_1.default.equal(bres.ok, true);
+        const kit = bres.apimodel.main.kit;
+        const crs = Object.values(kit.entity).flatMap((entity) => Object.values(entity.op).flatMap((op) => op.points.map((point) => point.cr)));
+        node_assert_1.default.ok(0 < crs.length);
+        node_assert_1.default.deepStrictEqual([...new Set(crs)], ['unspecified']);
+        node_assert_1.default.deepStrictEqual(kit.info.credential, { required: 0, optional: 0, none: 0, unspecified: 11 });
+    });
     // THE SCHEMA GATE: unify the emitted model through the canonical apidef
     // schema. Any point shape the schema rejects fails here.
     (0, node_test_1.test)('unify-graphql', async () => {

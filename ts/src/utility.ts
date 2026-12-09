@@ -242,73 +242,126 @@ const IRREGULARS: Record<string, string> = Object.assign(Object.create(null), {
   'analytics': 'analytics',
   'analyses': 'analysis',
   'appendices': 'appendix',
+  'apses': 'apse',
   'avalanches': 'avalanche',
   'axes': 'axis',
   'bases': 'base',
+  'blouses': 'blouse',
   'brownies': 'brownie',
+  'bruises': 'bruise',
+  'cabooses': 'caboose',
   'caches': 'cache',
   'calories': 'calorie',
   'canoes': 'canoe',
   'cases': 'case',
+  'causes': 'cause',
+  'chaises': 'chaise',
+  'chases': 'chase',
+  'cheeses': 'cheese',
+  'chemises': 'chemise',
   'children': 'child',
+  'clauses': 'clause',
   'cliches': 'cliche',
   'climaxes': 'climax',
+  'closes': 'close',
+  'collapses': 'collapse',
   'cookies': 'cookie',
+  'corpses': 'corpse',
   'courses': 'course',
   'creches': 'creche',
+  'crevasses': 'crevasse',
   'crises': 'crisis',
   'criteria': 'criterion',
   // 'data': 'datum',
+  'cruises': 'cruise',
+  'curses': 'curse',
+  'decreases': 'decrease',
   'deer': 'deer',
+  'demises': 'demise',
   'diagnoses': 'diagnosis',
+  'diseases': 'disease',
   'doses': 'dose',
   'douches': 'douche',
+  'eclipses': 'eclipse',
+  'ellipses': 'ellipse',
   'enterprises': 'enterprise',
+  'erases': 'erase',
+  'excuses': 'excuse',
   'exercises': 'exercise',
+  'expertises': 'expertise',
   'faxes': 'fax',
   'feet': 'foot',
+  'finesses': 'finesse',
   'fish': 'fish',
   'franchises': 'franchise',
   'freebies': 'freebie',
   'furnaces': 'furnace',
+  'fuses': 'fuse',
   'geese': 'goose',
+  'glimpses': 'glimpse',
   'goalies': 'goalie',
+  'greases': 'grease',
+  'guises': 'guise',
   'headaches': 'headache',
+  'hearses': 'hearse',
   'hoodies': 'hoodie',
   'horses': 'horse',
   'hoses': 'hose',
   'houses': 'house',
+  'hypotenuses': 'hypotenuse',
+  'impasses': 'impasse',
+  'increases': 'increase',
   'indices': 'index',
+  'lapses': 'lapse',
+  'leases': 'lease',
   'lenses': 'lens',
   'licenses': 'license',
+  'malaises': 'malaise',
   'matrices': 'matrix',
   'men': 'man',
+  'merchandises': 'merchandise',
   'mice': 'mouse',
+  'misuses': 'misuse',
+  'mongooses': 'mongoose',
   'moose': 'moose',
+  'mousses': 'mousse',
   'moustaches': 'moustache',
   'movies': 'movie',
   'mustaches': 'mustache',
   'newbies': 'newbie',
   'niches': 'niche',
+  'noises': 'noise',
+  'nooses': 'noose',
   'noses': 'nose',
   'notices': 'notice',
   'nurses': 'nurse',
   'oases': 'oasis',
   'oboes': 'oboe',
   'oxen': 'ox',
+  'papooses': 'papoose',
+  'paradises': 'paradise',
   'pastiches': 'pastiche',
   'pauses': 'pause',
   'phases': 'phase',
   'phrases': 'phrase',
   'pickaxes': 'pickaxe',
+  'porpoises': 'porpoise',
+  'poses': 'pose',
+  'posses': 'posse',
   'practices': 'practice',
   'premises': 'premise',
   'promises': 'promise',
   'psyches': 'psyche',
+  'pulses': 'pulse',
   'purchases': 'purchase',
+  'purposes': 'purpose',
   'purses': 'purse',
   'quizzes': 'quiz',
+  'raises': 'raise',
+  'recluses': 'recluse',
   'releases': 'release',
+  'reprises': 'reprise',
+  'reuses': 'reuse',
   'rookies': 'rookie',
   'roses': 'rose',
   'people': 'person',
@@ -320,11 +373,19 @@ const IRREGULARS: Record<string, string> = Object.assign(Object.create(null), {
   'smoothies': 'smoothie',
   'sources': 'source',
   'species': 'species',
+  'spouses': 'spouse',
+  'sunrises': 'sunrise',
+  'surprises': 'surprise',
+  'synapses': 'synapse',
   'syntaxes': 'syntax',
   'taxes': 'tax',
   'taxis': 'taxi',
   'teeth': 'tooth',
   'theses': 'thesis',
+  'tortoises': 'tortoise',
+  'treatises': 'treatise',
+  'turquoises': 'turquoise',
+  'valises': 'valise',
   'verses': 'verse',
   'vertices': 'vertex',
   'women': 'woman',
@@ -350,6 +411,17 @@ const IRREGULAR_KEYS = Object.keys(IRREGULARS).sort((a, b) => b.length - a.lengt
 
 // Singular nouns that end in s, kept whole, as every -sis noun is (analysis).
 const S_SINGULARS = ['alias', 'atlas', 'axis', 'bias', 'canvas', 'lens', 'news']
+
+// -se plurals that also end the plural of an -s noun (uses, statuses), so
+// they match only as the last word of a name.
+const WORD_PLURALS: Record<string, string> = Object.assign(Object.create(null), {
+  'abuses': 'abuse',
+  'creases': 'crease',
+  'muses': 'muse',
+  'ruses': 'ruse',
+  'uses': 'use',
+  'vases': 'vase',
+})
 
 // Nouns in -o whose plural takes -es; the rest take -s (photos).
 const OES_NOUNS = ['echo', 'embargo', 'hero', 'potato', 'tomato', 'torpedo', 'veto']
@@ -425,6 +497,13 @@ function depluralize(word: string): string {
   const exact = IRREGULARS[lower]
   if (exact) {
     return matchCase(word, exact)
+  }
+
+  const last = lower.slice(lower.search(/[a-z]*$/))
+  const whole = WORD_PLURALS[last]
+  if (whole) {
+    const cut = word.length - last.length
+    return word.slice(0, cut) + matchCase(word.slice(cut), whole)
   }
 
   for (const ending of IRREGULAR_KEYS) {
@@ -1442,7 +1521,8 @@ function nearMissText(entries: ({ route: string, entity: string } & NearMiss)[])
 const READ_METHODS = ['GET', 'QUERY', 'HEAD', 'OPTIONS']
 
 
-const CMP_REF_RE = /\/(components\/schemas|definitions)\/(.+)$/
+// A whole component: a pointer into one (Garden/properties/totals) is not.
+const CMP_REF_RE = /\/(components\/schemas|definitions)\/([^/]+)$/
 
 // The canonical name of the component a reference points to.
 function cmpRefName(xref: string): string {
@@ -1677,8 +1757,10 @@ function ensureMinEntityName(
     padded = truncated || parts[0].substring(0, MAX_ENTITY_NAME_LEN)
   }
 
+  // Only a single character is padded, judged before the digit guard.
+  const single = padded.length < 2
   padded = guardPrototypeName(prefixLeadingDigit(padded))
-  if (padded.length < MIN_ENTITY_NAME_LEN) {
+  if (single && padded.length < MIN_ENTITY_NAME_LEN) {
     const padding = 'nt'.substring(0, MIN_ENTITY_NAME_LEN - padded.length)
     padded = padded + padding
   }
@@ -1902,6 +1984,166 @@ function authExchangeOp(
     schemaProps(requestBodySchema(op?.requestBody)), AUTH_CREDENTIAL_FIELDS)
 
   return { request, response }
+}
+
+
+// What is wrong with a definition's `paths`, or null when it is an object.
+function pathsProblem(def: any): string | null {
+  const paths = def?.paths
+  if (undefined === paths) {
+    return '"paths" is missing'
+  }
+  if (null !== paths && 'object' === typeof paths && !Array.isArray(paths)) {
+    return null
+  }
+  const what = null === paths ? 'null' : Array.isArray(paths) ? 'an array' :
+    'a ' + typeof paths
+  return '"paths" is ' + what + ', not an object'
+}
+
+
+const SOURCE_SPACE = ' \t\r\n'
+
+const SOURCE_NUMBER =
+  /^[-+]?(?:0(?:[xX][0-9a-fA-F_]+|[oO][0-7_]+|[bB][01_]+)|\.?[0-9](?:[0-9_]*[0-9])?(?:\.(?:[0-9](?:[0-9_]*[0-9])?)?)?(?:[eE][-+]?[0-9](?:[0-9_]*[0-9])?)?)$/
+
+
+// Why a source that opens with a bracket looks cut off, or null. What strict
+// JSON accepts is complete; otherwise the scan reads as the lenient parser
+// does: inside an unquoted value a quote, an opening bracket and `//` are
+// text, and `#` needs a space; such a value runs on past its line unless it
+// is a number; and a line that starts with `/` starts one.
+function cutOffProblem(src: string): string | null {
+  const text = 0xFEFF === src.charCodeAt(0) ? src.slice(1) : src
+  let i = skipSourceSpace(text, 0)
+  if ('{' !== text[i] && '[' !== text[i]) {
+    return null
+  }
+  try {
+    JSON.parse(text)
+    return null
+  }
+  catch (_err: any) {
+    // Not strict JSON, so scanned.
+  }
+
+  let depth = 0
+  let mode: 'start' | 'plain' | 'after' = 'start'
+  let spaced = true
+  let linestart = false
+  let from = 0
+  let to = 0
+  while (i < text.length) {
+    const c = text[i]
+    const next = text[i + 1]
+    if (SOURCE_SPACE.includes(c)) {
+      spaced = true
+      if ('\n' === c || '\r' === c) {
+        linestart = true
+        if ('plain' === mode && SOURCE_NUMBER.test(text.slice(from, to))) {
+          mode = 'after'
+        }
+      }
+      i++
+    }
+    else if ('#' === c && ('plain' !== mode || spaced)) {
+      i = sourceLineEnd(text, i)
+    }
+    else if ('/' === c && 'plain' !== mode && !linestart && ('/' === next || '*' === next)) {
+      i = '/' === next ? sourceLineEnd(text, i) : sourceCommentEnd(text, i)
+      spaced = true
+    }
+    else {
+      spaced = false
+      linestart = false
+      if (('"' === c || '\'' === c) && 'plain' !== mode) {
+        i = sourceQuoteEnd(text, i)
+        if (i < 0) {
+          return 'ends inside a string'
+        }
+        mode = 'after'
+      }
+      else if (('{' === c || '[' === c) && 'plain' !== mode) {
+        depth++
+      }
+      else if ('}' === c || ']' === c) {
+        depth = Math.max(0, depth - 1)
+        mode = 'after'
+      }
+      else if (',' === c ||
+        (':' === c && ('plain' !== mode || null == next || SOURCE_SPACE.includes(next)))) {
+        mode = 'start'
+      }
+      else {
+        if ('plain' !== mode) {
+          from = i
+        }
+        mode = 'plain'
+        to = i + 1
+      }
+      i++
+    }
+  }
+  return 0 < depth ? 'ends with a bracket still open' : null
+}
+
+
+function skipSourceSpace(text: string, i: number): number {
+  while (i < text.length) {
+    const c = text[i]
+    if (SOURCE_SPACE.includes(c)) {
+      i++
+    }
+    else if ('#' === c || ('/' === c && '/' === text[i + 1])) {
+      i = sourceLineEnd(text, i)
+    }
+    else if ('/' === c && '*' === text[i + 1]) {
+      i = sourceCommentEnd(text, i)
+    }
+    else {
+      break
+    }
+  }
+  return i
+}
+
+
+function sourceLineEnd(text: string, i: number): number {
+  while (i < text.length && '\n' !== text[i] && '\r' !== text[i]) {
+    i++
+  }
+  return i
+}
+
+
+function sourceCommentEnd(text: string, i: number): number {
+  const end = text.indexOf('*/', i + 2)
+  return end < 0 ? text.length : end + 2
+}
+
+
+// The closing quote's index, or -1. A single-quoted string doubles its quote
+// and takes a backslash as text, as YAML does.
+function sourceQuoteEnd(text: string, i: number): number {
+  const quote = text[i]
+  let j = i + 1
+  while (j < text.length) {
+    if ('"' === quote && '\\' === text[j]) {
+      j += 2
+    }
+    else if (quote === text[j]) {
+      if ('\'' === quote && '\'' === text[j + 1]) {
+        j += 2
+      }
+      else {
+        return j
+      }
+    }
+    else {
+      j++
+    }
+  }
+  return -1
 }
 
 
@@ -2726,6 +2968,16 @@ function pageRecords(schema: any): any {
 }
 
 
+// Properties holding one list beside nothing but status, paging and the page's
+// own metadata are a page, whatever its items are, such as a page of names.
+function holdsPage(props: any): boolean {
+  const keys = keysof(props ?? {})
+  const lists = keys.filter((k: string) => true === propIsList(props[k]))
+  return 1 === lists.length && keys.every((k: string) =>
+    k === lists[0] || isEnvelopePageProp(k) || isEnvelopeStatusProp(k))
+}
+
+
 // The names that hold each part of a page's metadata, preferred first.
 const PAGE_ROLES: [string, string[]][] = [
   ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'count']],
@@ -3013,6 +3265,8 @@ function routeParams(pathItem: any, op: any): any[] {
 
 export {
   paramKey,
+  pathsProblem,
+  cutOffProblem,
   routeParams,
   bodyRequestTransform,
   nom,
@@ -3102,6 +3356,7 @@ export {
   envelopeItemRef,
   composedEnvelopeProp,
   pageRecords,
+  holdsPage,
   pageTransform,
   PAGE_ROLES,
   answersPage,

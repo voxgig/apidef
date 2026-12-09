@@ -71,6 +71,16 @@ type ApiDefContext struct {
 	Metrics  *Metrics        `json:"metrics,omitempty"`
 	Work     map[string]any  `json:"work,omitempty"`
 	NearMiss []NearMissEntry `json:"nearmiss,omitempty"`
+
+	// Warnings about what an operation reads, held until the project guide is read.
+	Settle []ReadWarning `json:"-"`
+}
+
+type ReadWarning struct {
+	Method  string
+	Path    string
+	Subject string
+	Advice  string
 }
 
 // Metrics holds counters and found items during processing.

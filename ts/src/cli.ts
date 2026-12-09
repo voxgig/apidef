@@ -12,6 +12,7 @@ import { Shape, Fault } from 'shape'
 
 import { ApiDef } from './apidef'
 import { guideEntrySource } from './guide/guide'
+import { leaveNote } from './leave'
 
 
 const Pkg = require('../package.json')
@@ -233,8 +234,10 @@ async function makeRunBuild(
 function report(result: any, project: CliProject, io: CliIO): void {
   if (result.ok) {
     const entities = Object.keys(result.apimodel?.main?.kit?.entity || {})
+    const leave = result.apimodel?.main?.kit?.info?.leave
     io.log('voxgig-apidef: ok' +
       '  model: ' + project.folder +
+      (null == leave ? '' : '  left out: ' + leaveNote(leave)) +
       '  entities: ' + (0 < entities.length ? entities.join(' ') : 'none'))
   }
   else {

@@ -44,6 +44,7 @@ import {
   composedEnvelopeProp,
   answersPage,
   answersRecordMap,
+  holdsPage,
   pageTransform,
   mergedProperties,
   closedBodyTransform,
@@ -55,15 +56,19 @@ import {
   loadFile,
   sortedKeys,
   ownModelFile,
+  pathsProblem,
+  cutOffProblem,
 } from '../dist/utility'
 
 import {
   fieldTransform,
   inferTypeFromValue,
   inferFieldsFromExamples,
+  transformPlace,
 } from '../dist/transform/field'
 
-import { makeResolved } from '../dist/resolved'
+import { makeResolved, operationIndex } from '../dist/resolved'
+import { contractTransform } from '../dist/transform/contract'
 import { sortPoints } from '../dist/transform/select'
 import { stringifyInfoScalars } from '../dist/transform/top'
 
@@ -78,8 +83,9 @@ import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
 import { buildRelations, resolvePathList } from '../dist/transform/entity'
 import {
   resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite, tokenTarget,
-  guideDeclarationErrors, templateTokens,
+  guideDeclarationErrors, templateTokens, declaresScheme,
 } from '../dist/transform/top'
+import { leftOut } from '../dist/leave'
 
 import { snakify, camelify, kebabify } from 'jostraca'
 
@@ -755,6 +761,28 @@ describe('tsv-parse-errors', () => {
 })
 
 
+describe('tsv-paths-problem', () => {
+  const rows = loadTsv('paths-problem')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(pathsProblem(JSON.parse(row.def)) ?? '', row.expected)
+    })
+  }
+})
+
+
+describe('tsv-cut-off', () => {
+  const rows = loadTsv('cut-off')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(cutOffProblem(JSON.parse(row.source)) ?? '', row.expected)
+    })
+  }
+})
+
+
 describe('tsv-fixName', () => {
   test('fixName sets lowercase, camelCase, and UPPERCASE', () => {
     const base: any = {}
@@ -986,6 +1014,17 @@ describe('tsv-answers-record-map', () => {
 })
 
 
+describe('tsv-holds-page', () => {
+  const rows = loadTsv('holds-page')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(holdsPage(JSON.parse(row.props)), 'true' === row.expected)
+    })
+  }
+})
+
+
 describe('tsv-page-transform', () => {
   const rows = loadTsv('page-transform')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1018,6 +1057,20 @@ describe('tsv-infer-fields-from-examples', () => {
     test(`inferFieldsFromExamples(${row.opdef}, "${row.envelope}") => ${row.expected}`, () => {
       const fields = inferFieldsFromExamples(JSON.parse(row.opdef), '' === row.envelope ? null : row.envelope)
       assert.deepStrictEqual(fields.map((f: any) => f.key$ + ':' + f.type), JSON.parse(row.expected))
+    })
+  }
+})
+
+
+// Where a response transform reads the record it answers with.
+describe('tsv-transform-place', () => {
+  const rows = loadTsv('transform-place')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const place = transformPlace(JSON.parse(row.schema), JSON.parse(row.res))
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(place.record ?? null)), JSON.parse(row.record))
+      assert.strictEqual(place.envelope ?? '', row.envelope)
     })
   }
 })
@@ -1140,7 +1193,8 @@ describe('tsv-allof-record', () => {
 
 
 // One field declared by a load's response and then by a create's request,
-// the order the field transform reads them in.
+// the order the field transform reads them in. A route's fourth word is the
+// body path its response transform reads.
 describe('tsv-single-identity', () => {
   const rows = loadTsv('single-identity')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1150,7 +1204,7 @@ describe('tsv-single-identity', () => {
       const paths: any = {}
       const records = JSON.parse(row.routerecords)
       for (const route of row.routes.split(';')) {
-        const [opname, method, path] = route.split(' ')
+        const [opname, method, path, res] = route.split(' ')
         const elems = path.split('/').filter((e: string) => '' !== e)
         const last = elems.length - 1
         const wire = (e: string) => e.slice(1, -1)
@@ -1162,6 +1216,7 @@ describe('tsv-single-identity', () => {
           g: { params: elems.filter((e: string) => e.startsWith('{')).map((e: string) =>
             ({ n: e === elems[last] ? 'id' : wire(e), or: wire(e), k: 'param' })) },
           r: { param: keyed ? { [wire(elems[last])]: 'id' } : {} },
+          ...(null == res ? {} : { t: { res: '`' + res + '`' } }),
         }
         ment.op[opname] = { name: opname, points: [...(ment.op[opname]?.points || []), point] }
         const properties = records[method + ' ' + path] ?? JSON.parse(row.record)
@@ -2223,6 +2278,47 @@ describe('tsv-guide-security', () => {
 })
 
 
+// One point per route, on entity `item`, under an op named for the method,
+// so a row's guide corrects a point as `item: path: <route>: op: <method>`.
+describe('tsv-credential', () => {
+  const rows = loadTsv('credential')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const spec = JSON.parse(row.spec)
+      const def = true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name })
+      const guide = JSON.parse(row.guide)
+      const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) }
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({ apimodel, def, guide, opts, warn: () => undefined })
+
+      const routes = Object.keys(operationIndex(def))
+      const op: any = {}
+      for (const route of routes) {
+        const [m, o] = [route.slice(0, route.indexOf(' ')), route.slice(route.indexOf(' ') + 1)]
+        const name = m.toLowerCase()
+        op[name] = op[name] ?? { name, points: [] }
+        op[name].points.push({ m, o })
+      }
+      apimodel.main.kit.entity = { item: { name: 'item', op } }
+      await contractTransform({ apimodel, def, guide } as any)
+
+      const points = Object.fromEntries(Object.values(op).flatMap((o: any) => o.points)
+        .map((point: any) => [point.m + ' ' + point.o, point.cr]))
+      const info = apimodel.main.kit.info
+      assert.deepStrictEqual(points, JSON.parse(row.points))
+      assert.deepStrictEqual(info.credential, JSON.parse(row.counts))
+      assert.deepStrictEqual(info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth))
+      if (false === info.auth) {
+        assert.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), [])
+        assert.strictEqual(info.credential.none, routes.length)
+      }
+    })
+  }
+})
+
+
 describe('tsv-guide-servers', () => {
   const rows = loadTsv('guide-servers')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -2251,6 +2347,26 @@ describe('tsv-guide-declaration-errors', () => {
       const def = await parse('OpenAPI', row.spec, { file: row.name })
       assert.deepStrictEqual(guideDeclarationErrors(JSON.parse(row.guide), def),
         JSON.parse(row.errors))
+    })
+  }
+})
+
+
+describe('tsv-leave-out', () => {
+  const rows = loadTsv('leave-out')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const spec = JSON.parse(row.spec)
+      const def = true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name })
+      const guide = JSON.parse(row.guide)
+      assert.deepStrictEqual(leftOut(def, guide, declaresScheme(def, guide)),
+        JSON.parse(row.routes))
+
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({ apimodel, def, guide, opts: {}, warn: () => undefined })
+      assert.deepStrictEqual(apimodel.main.kit.info.leave ?? null, JSON.parse(row.counts))
     })
   }
 })

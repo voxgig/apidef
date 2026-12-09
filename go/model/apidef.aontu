@@ -10,6 +10,17 @@ main: kit: info: { # API metadata.
   security?: %security-scheme & { # Authentication scheme the client sends.
     alternatives?: [ &: [ &: %security-scheme ] ] # Other accepted credentials; each inner list is sent together.
   }
+  credential?: { # The definition's operations, counted by what the source says about their credential.
+    required: number # Operations whose every alternative names a scheme.
+    optional: number # Operations that list an alternative naming no scheme.
+    none: number # Operations that need none: an empty list, or no scheme declared.
+    unspecified: number # Operations the source says nothing about.
+  }
+  leave?: { # The operations each guide leave switch that is set leaves out.
+    deprecated?: number # Operations marked deprecated.
+    internal?: number # Operations marked x-internal.
+    credential?: number # Operations none of the schemes the guide names can call.
+  }
   servers?: [ &: { # Servers the API answers at, the default first.
     url?: string # Server URL, its variables in braces.
     description?: string # What the server is for.
@@ -164,6 +175,7 @@ main: kit: type: type({ # Reusable model types.
       id: string # Source operation identifier.
       source: string # Source specification format.
     }
+    cr?: 'required' | 'optional' | 'none' | 'unspecified' # What the source says about the operation's credential.
     li?: boolean | {} # Live-call settings and input bindings.
     gq?: { # GraphQL invocation details.
       optype: 'query' | 'mutation' # GraphQL operation kind.

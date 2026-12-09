@@ -41,10 +41,11 @@ Fundamentals are recorded in [`ADR.md`](./ADR.md): decisions everything else
 is built on, which must not be quietly reversed. **ADR-001 — entity names are
 singular, always**, is the one most easily broken by accident, because every
 source apidef infers a name from is naturally plural. **ADR-002 — `guide.aontu`
-is the only correction surface**: apidef reads no `x-*` vendor extensions and
-no overlay documents, so a heuristic must EMIT a rejected classification with
-`active: *false` rather than dropping it — anything dropped cannot be switched
-back on.
+is the only correction surface**: apidef reads no `x-*` vendor extensions
+(bar an operation's `x-internal`, and only while a project's guide sets
+`leave: internal: true`) and no overlay documents, so a heuristic must EMIT
+a rejected classification with `active: *false` rather than dropping it —
+anything dropped cannot be switched back on.
 
 ## Status output from long-running work
 
@@ -232,6 +233,38 @@ result.apimodel.main.kit.entity   // { pet: { op, fields, id, relations, … } }
 - **Soft failure:** the pipeline records warnings (`apidef-warnings.txt`)
   rather than aborting; `result.ok`/`result.steps` report how far it got.
 - Commit messages: clear and descriptive; do not include model/tool identifiers.
+
+## Security: a declared scheme is not a required credential
+
+What apidef publishes about security says a scheme is DECLARED, never that
+an operation REQUIRES a credential. `main.kit.info.security` is the primary
+scheme `resolveSecurity` picks (`ts/src/transform/top.ts`), falling back to
+the first declared scheme, which may be one no operation uses.
+`main.kit.info.auth` is only ever written `false`, when `specDeclaresAuth`
+finds nothing declared; that test is true for a scheme no operation uses,
+and for a `security` list whose one entry is `{}`.
+
+The requirement is per operation: its resolved `security`
+(`ts/src/resolved.ts`: the method's own, else the definition's, and a guide
+`contract.security` replaces either), where an empty list means no
+credential and an empty `{}` among the alternatives means a call without one
+is accepted. The model records that requirement per operation: every entity
+operation point carries `cr` (`ts/src/credential.ts`). It is `required`,
+`optional` or `none` as the resolved list reads, also `none` when neither
+the definition nor the guide declares a scheme, and `unspecified` when a
+scheme is declared but no list applies or the definition is a GraphQL
+schema. `main.kit.info.credential` counts every operation of the definition
+by the same four values. `unspecified` is not `none`: it says the definition
+is silent, so a consumer that reads it as either required or open is
+guessing and should say so.
+
+So never name, document or derive a fact as "requires auth" from a declared
+scheme; a new fact about security says which of the two it is; and a
+consumer that wants to refuse on such a fact counts first. sdkgen 4.61.0
+refused on the declaration alone: 184 of the 794 public APIs the SDK fleet
+is built from declare a static scheme, and in 122 of those the definition
+leaves some or all operations open. See "A declared scheme is not a
+required credential" in <https://github.com/voxgig/sdkgen/blob/main/AGENTS.md>.
 
 ## Prose follows STYLE-GUIDE.md
 

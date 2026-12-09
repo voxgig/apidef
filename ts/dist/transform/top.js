@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.topTransform = void 0;
 exports.stringifyInfoScalars = stringifyInfoScalars;
 exports.resolveSecurity = resolveSecurity;
+exports.declaresScheme = declaresScheme;
 exports.withGuideSecurity = withGuideSecurity;
 exports.withGuideServers = withGuideServers;
 exports.guideDeclarationErrors = guideDeclarationErrors;
@@ -17,6 +18,8 @@ const struct_1 = require("@voxgig/struct");
 const types_1 = require("../types");
 const utility_1 = require("../utility");
 const resolved_1 = require("../resolved");
+const credential_1 = require("../credential");
+const leave_1 = require("../leave");
 const parse_1 = require("../parse");
 const topTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
@@ -122,6 +125,12 @@ const topTransform = async function (ctx) {
     }
     else if (unsecured) {
         kit.info.auth = false;
+    }
+    const declared = declaresScheme(def, guide);
+    kit.info.credential = (0, credential_1.credentialCounts)(def, guide, declared, kit.info.auth);
+    const leave = (0, leave_1.leaveCounts)(def, guide, declared);
+    if (null != leave) {
+        kit.info.leave = leave;
     }
     for (const ignored of def[parse_1.IGNORED_HEADERS_KEY] ?? []) {
         ctx.warn?.({
@@ -604,6 +613,14 @@ function guideDeclarationErrors(guide, def) {
                 ' is not a security scheme the definition or the guide declares'));
         }
     }
+    const held = guide?.leave?.credential?.except;
+    for (const scheme of new Set(Array.isArray(held) ? held : [])) {
+        if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+            !Object.prototype.hasOwnProperty.call(security, scheme)) {
+            errs.push(guideError('leave', 'credential', 'scheme ' + tick(scheme) +
+                ' is not a security scheme the definition or the guide declares'));
+        }
+    }
     return errs;
 }
 function templateErrors(where, field, template) {
@@ -922,6 +939,11 @@ function specDeclaresAuth(def) {
         }
     }
     return false;
+}
+// A guide entry counts as a scheme when withGuideSecurity reads it as one.
+function declaresScheme(def, guide) {
+    const declared = isObject(guide?.security) ? guide.security : {};
+    return specDeclaresAuth(def) || Object.values(declared).some(isObject);
 }
 function stringifyInfoScalars(node) {
     if (null == node)

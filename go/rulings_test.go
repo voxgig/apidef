@@ -3,6 +3,8 @@
 package apidef
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -249,8 +251,8 @@ func TestRulings(t *testing.T) {
 				"GET /fr/{sheetName}{fileExtension}":         "sheet load",
 				"GET /search/{versionNumber}/q/{term}.{ext}": "term load",
 				"GET /x/db":         "database load",
-				"GET /misc/qq":      "qqn load",
-				"GET /misc/qq/{id}": "qqn load",
+				"GET /misc/qq":      "qq load",
+				"GET /misc/qq/{id}": "qq load",
 			},
 		},
 		{
@@ -637,6 +639,203 @@ func TestRulings(t *testing.T) {
 				"POST /groups/playlists/{id}/ids":            "playlist create ids",
 			},
 		},
+		{
+			def: "verb-tag-def.json",
+			expect: map[string]string{
+				"GET /archive/photos/{photoId}": "photo load",
+				"GET /sso/okta/start":           "okta load start",
+				"POST /archive/notes/search":    "note list search",
+				"POST /archive/photos/search":   "photo list search",
+				"POST /library/books/search":    "book list search",
+			},
+		},
+		{
+			def: "trailing-verb-def.json",
+			expect: map[string]string{
+				"GET /snoozes":                            "snooze list",
+				"POST /alerts/snooze":                     "alert create snooze",
+				"POST /caches/clear":                      "cache create clear",
+				"POST /drones/enroll":                     "drone create enroll",
+				"POST /journals/compact":                  "journal create compact",
+				"POST /nodes/{nodeId}/certificate/rotate": "node create certificate_rotate",
+				"POST /pools/warm":                        "pool create warm",
+				"POST /secrets/rotate":                    "secret create rotate",
+				"POST /tickets/resolve":                   "ticket create resolve",
+				"POST /tickets/unresolve":                 "ticket create unresolve",
+				"POST /uploads/finalize":                  "upload create finalize",
+			},
+		},
+		{
+			def: "se-plural-def.json",
+			expect: map[string]string{
+				"GET /addresses":          "address list",
+				"GET /clauses/{clauseId}": "clause load",
+				"GET /leases":             "lease list",
+				"GET /leases/{leaseId}":   "lease load",
+				"GET /purposes":           "purpose list",
+				"GET /statuses":           "status list",
+				"GET /tool_uses":          "tool_use list",
+			},
+		},
+		{
+			def: "schema-pointer-def.json",
+			expect: map[string]string{
+				"GET /gardens/{gardenId}":                  "garden load",
+				"GET /gardens/{gardenId}/pages/bed_totals": "bed_total load",
+			},
+		},
+		{
+			def: "two-letter-def.json",
+			expect: map[string]string{
+				"GET /db": "db load",
+				"GET /me": "me load",
+				"GET /x":  "xnt load",
+			},
+		},
+		{
+			def: "codename-def.json",
+			expect: map[string]string{
+				"GET /robots/{id}/nova/lifecycle":               "robot_lifecycle load",
+				"GET /robots/{id}/zeta/lifecycle":               "robot_lifecycle load zeta",
+				"POST /robots/{id}/nova/dock":                   "managed_robot_docking create",
+				"POST /robots/{id}/nova/lifecycle":              "robot_lifecycle create",
+				"POST /robots/{id}/nova/tasks/{taskId}/replies": "robot_task create",
+				"POST /robots/{id}/zeta/lifecycle":              "robot_lifecycle create zeta",
+				"POST /robots/{id}/zeta/tasks/{taskId}/replies": "robot_task create zeta",
+			},
+		},
+		{
+			def: "deprecated-twin-def.json",
+			expect: map[string]string{
+				"GET /studio/widgets":                     "widget list",
+				"GET /old/widgets":                        "widget list old",
+				"GET /studio/widgets/{widgetId}":          "widget load",
+				"POST /studio/widgets/{widgetId}/archive": "widget create archive",
+				"POST /old/widgets/{widgetId}/archive":    "widget create old_archive",
+				"POST /studio/widgets/{widgetId}/pause":   "widget create pause",
+				"POST /old/widgets/{widgetId}/pause":      "widget create pause",
+				"POST /studio/widgets/{widgetId}/resume":  "widget create resume",
+				"POST /old/widgets/{widgetId}/resume":     "widget create resume",
+			},
+		},
+		{
+			def: "namespace-collection-def.json",
+			expect: map[string]string{
+				"GET /networking/spaces":                         "networking_space load",
+				"POST /networking/spaces":                        "networking_space create",
+				"GET /networking/spaces/{spaceId}":               "networking_space load",
+				"POST /networking/spaces/{spaceId}/archive":      "networking_space create archive",
+				"GET /observability/spaces":                      "observability_space load",
+				"DELETE /observability/spaces/{spaceId}":         "observability_space remove",
+				"POST /observability/spaces/{spaceId}/archive":   "observability_space create archive",
+				"GET /store/books":                               "book list",
+				"GET /catalog/books":                             "book list catalog",
+				"GET /environments":                              "environment list",
+				"GET /environments/{environmentId}":              "environment load",
+				"GET /verify/environments":                       "verify_environment load",
+				"POST /verify/environments":                      "verify_environment create",
+				"PATCH /verify/environments/{environmentId}":     "verify_environment patch",
+				"GET /v1/gadgets":                                "gadget load v1",
+				"GET /v2/gadgets":                                "gadget load",
+				"GET /files/{fileId}":                            "file load",
+				"GET /folders/{folderId}/files/{fileId}":         "file load",
+				"GET /north/zones":                               "north_zone list",
+				"GET /south/zones/{zoneId}":                      "south_zone load",
+				"GET /apps/{appId}/deployments":                  "app_deployment list",
+				"GET /sites/{siteId}/deployments/{deploymentId}": "site_deployment load",
+				"GET /pages/{pageId}/components":                 "component list",
+				"GET /pages/{pageId}/components/{componentId}":   "component load",
+				"GET /groups/{groupId}/components":               "group_component list",
+				"GET /teams/{teamId}/members":                    "team_member list",
+				"GET /orgs/{orgId}/members":                      "member load",
+				"GET /orgs/{orgId}/members/{memberId}":           "member load",
+			},
+		},
+		{
+			def: "path-methods-def.json",
+			expect: map[string]string{
+				"GET /gauges":                                "gauge list",
+				"PATCH /gauges/{gaugeId}":                    "gauge patch",
+				"PUT /locks/{lockId}":                        "lock update",
+				"PATCH /locks/{lockId}":                      "lock patch",
+				"PUT /doors/{doorId}":                        "door update",
+				"PATCH /doors/{doorId}":                      "door patch",
+				"POST /meters/{meterId}/readings":            "reading create",
+				"GET /meters/{meterId}/readings/{readingId}": "reading load",
+				"GET /yards/{yardId}/crates":                 "parcel list",
+				"GET /yards/{yardId}/crates/{crateId}":       "parcel load",
+			},
+		},
+		{
+			def: "created-answer-def.json",
+			expect: map[string]string{
+				"POST /badges":      "badge create",
+				"POST /transcripts": "transcript create",
+			},
+		},
+		{
+			def: "record-envelope-def.json",
+			expect: map[string]string{
+				"GET /monitors/{monitorId}":    "monitor load",
+				"POST /observe/samples/search": "sample list search",
+			},
+		},
+		{
+			def: "record-copies-def.json",
+			expect: map[string]string{
+				"GET /gauges":             "gauge list",
+				"GET /gauges/{gaugeId}":   "gauge load",
+				"GET /jobs/{jobId}":       "job load",
+				"PATCH /gauges/{gaugeId}": "gauge patch",
+				"POST /gauges":            "gauge create",
+				"POST /jobs":              "job create",
+			},
+		},
+		{
+			def: "command-answer-def.json",
+			expect: map[string]string{
+				"GET /tasks/{task_id}":                     "task load",
+				"POST /tasks/{task_id}/handled":            "task create handled",
+				"POST /agents/{agent_id}/desk/marked_read": "agent create desk_marked_read",
+				"POST /agents/{agent_id}/desk/opened":      "agent create desk_opened",
+				"POST /agents/{agent_id}/lab/marked_read":  "agent create lab_marked_read",
+				"GET /reports/{report_id}":                 "report load",
+				"POST /reports/{report_id}/summary":        "report create summary",
+				"GET /calls/{call_id}":                     "call load",
+				"POST /calls/{call_id}/recordings":         "recording create",
+				"POST /calls/{call_id}/recordings/urls":    "recording create urls",
+				"POST /calls/{call_id}/transcript":         "call create transcript",
+			},
+		},
+		{
+			def: "list-answer-def.json",
+			expect: map[string]string{
+				"GET /agent_apps":         "agent_app list",
+				"GET /agent_skills":       "agent_skill list",
+				"GET /dreams":             "dream list",
+				"GET /readings":           "reading list",
+				"POST /reports/search":    "report list search",
+				"GET /settings":           "setting load",
+				"GET /workspace_activity": "workspace_activity load",
+			},
+		},
+		{
+			def: "load-points-def.json",
+			expect: map[string]string{
+				"GET /dials/{dialId}":                  "dial load",
+				"GET /panels/{panelId}/dials/{dialId}": "dial load",
+				"POST /dials":                          "dial create",
+				"POST /panels/{panelId}/dials":         "dial create",
+			},
+		},
+		{
+			def: "load-drops-def.json",
+			expect: map[string]string{
+				"GET /alerts":                "alert list",
+				"GET /alerts/{alert_id}":     "alert load",
+				"GET /monitors/{monitor_id}": "monitor load",
+			},
+		},
 	}
 
 	for _, ruling := range rulings {
@@ -707,5 +906,255 @@ func TestRulingCollisionTransforms(t *testing.T) {
 		if got := safeStr(transform["res"]); got != want {
 			t.Errorf("%s transform res = %q, want %q", opname, got, want)
 		}
+	}
+}
+
+// The entities of a fixture's transformed model.
+func rulingEntities(t *testing.T, def string) map[string]any {
+	t.Helper()
+	folder := stageGuideEntry(t, t.TempDir(), "")
+	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
+		"model": map[string]any{"name": "rulings", "def": def},
+		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
+		"ctrl": map[string]any{"step": map[string]any{
+			"parse": true, "guide": true, "transformers": true,
+			"builders": false, "generate": false,
+		}},
+	})
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v", err)
+	}
+	return res.ApiModel["main"].(map[string]any)["kit"].(map[string]any)["entity"].(map[string]any)
+}
+
+func rulingFields(entities map[string]any, name string) map[string]any {
+	ent, _ := entities[name].(map[string]any)
+	fields, _ := ent["fields"].(map[string]any)
+	return fields
+}
+
+// Mirrors the TS `created-answer-def.json fields` case.
+func TestRulingCreatedAnswerFields(t *testing.T) {
+	entities := rulingEntities(t, "created-answer-def.json")
+	transcript := rulingFields(entities, "transcript")
+	want := []string{"createdAt", "fileName", "interviewId", "locale", "transcriptId"}
+	if got := sortedKeys(transcript); !reflect.DeepEqual(got, want) {
+		t.Errorf("transcript fields = %v, want %v", got, want)
+	}
+	if id, _ := transcript["transcriptId"].(map[string]any); id["r"] != true {
+		t.Errorf("transcriptId r = %v, want true", id["r"])
+	}
+	if got, want := sortedKeys(rulingFields(entities, "badge")), []string{"id", "label"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("badge fields = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `record-envelope-def.json fields` case.
+func TestRulingRecordEnvelopeFields(t *testing.T) {
+	entities := rulingEntities(t, "record-envelope-def.json")
+	monitor := rulingFields(entities, "monitor")
+	if got, want := sortedKeys(monitor), []string{"id", "name", "threshold"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("monitor fields = %v, want %v", got, want)
+	}
+	if id, _ := monitor["id"].(map[string]any); id["r"] != true {
+		t.Errorf("monitor id r = %v, want true", id["r"])
+	}
+	if got, want := sortedKeys(rulingFields(entities, "sample")), []string{"at", "value"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("sample fields = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `record-copies-def.json requiredness` case.
+func TestRulingRecordCopiesRequired(t *testing.T) {
+	entities := rulingEntities(t, "record-copies-def.json")
+	fields := rulingFields(entities, "gauge")
+	if got, want := sortedKeys(fields), []string{"firingGroups", "id", "name", "unit"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gauge fields = %v, want %v", got, want)
+	}
+	if got, want := requiredFields(fields), []string{"id", "name"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("gauge required = %v, want %v", got, want)
+	}
+	firing, _ := fields["firingGroups"].(map[string]any)
+	op, _ := firing["op"].(map[string]any)
+	if got, want := op["list"], map[string]any{"req": true, "type": "`$INTEGER`"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("firingGroups op.list = %v, want %v", got, want)
+	}
+
+	job := rulingFields(entities, "job")
+	if got, want := sortedKeys(job), []string{"duplicate", "id", "jobId", "kind", "status"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("job fields = %v, want %v", got, want)
+	}
+	if got, want := requiredFields(job), []string{"id", "kind", "status"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("job required = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `load-points-def.json requiredness` case.
+func TestRulingLoadPointsRequired(t *testing.T) {
+	dial := rulingFields(rulingEntities(t, "load-points-def.json"), "dial")
+	if got, want := requiredFields(dial), []string{"hue", "id"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("dial required = %v, want %v", got, want)
+	}
+	label, _ := dial["label"].(map[string]any)
+	if op, _ := label["op"].(map[string]any); 0 < len(op) {
+		t.Errorf("label op = %v, want none", op)
+	}
+	hue, _ := dial["hue"].(map[string]any)
+	if got, want := hue["op"], map[string]any{"create": map[string]any{"req": false, "type": "`$STRING`"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("hue op = %v, want %v", got, want)
+	}
+}
+
+func requiredFields(fields map[string]any) []string {
+	required := []string{}
+	for _, name := range sortedKeys(fields) {
+		if field, _ := fields[name].(map[string]any); field["r"] == true {
+			required = append(required, name)
+		}
+	}
+	return required
+}
+
+func rulingGuide(t *testing.T, def string, entry string) *ApiDefResult {
+	t.Helper()
+	folder := t.TempDir()
+	if err := writeGuideEntry(folder, "", entry); err != nil {
+		t.Fatal(err)
+	}
+	return rulingGuideAt(t, folder, def)
+}
+
+func rulingGuideAt(t *testing.T, folder string, def string) *ApiDefResult {
+	t.Helper()
+	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
+		"model": map[string]any{"name": "rulings", "def": def},
+		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
+		"ctrl": map[string]any{"step": map[string]any{
+			"parse": true, "guide": true, "transformers": false,
+			"builders": false, "generate": false,
+		}},
+	})
+	if err != nil || res == nil || !res.OK {
+		t.Fatalf("generate failed: err=%v", err)
+	}
+	return res
+}
+
+func warningNotes(res *ApiDefResult) []string {
+	notes := []string{}
+	for _, w := range res.Ctx.Warn.History() {
+		notes = append(notes, safeStr(w["note"]))
+	}
+	return notes
+}
+
+// Mirrors the TS `list-answer-def.json transforms` case.
+func TestRulingListAnswer(t *testing.T) {
+	res := rulingGuide(t, "list-answer-def.json", "")
+	entities, _ := res.Guide["entity"].(map[string]any)
+	read := func(ent, path, name string) any {
+		e, _ := entities[ent].(map[string]any)
+		p, _ := e["path"].(map[string]any)[path].(map[string]any)
+		op, _ := p["op"].(map[string]any)[name].(map[string]any)
+		transform, _ := op["transform"].(map[string]any)
+		return transform["res"]
+	}
+	for _, c := range []struct {
+		ent, path, op string
+		want          any
+	}{
+		{"dream", "/dreams", "list", "`body.dreams`"},
+		{"agent_skill", "/agent_skills", "list", "`body.skills`"},
+		{"agent_app", "/agent_apps", "list", "`body.items`"},
+		{"setting", "/settings", "load", nil},
+		{"workspace_activity", "/workspace_activity", "load", nil},
+	} {
+		if got := read(c.ent, c.path, c.op); got != c.want {
+			t.Errorf("%s %s transform res = %v, want %v", c.op, c.path, got, c.want)
+		}
+	}
+	want := []string{
+		"list GET /agent_apps reads `body.items` and drops `install_targets`: " +
+			"declare the one it reads in guide.aontu",
+		"list GET /agent_skills reads `body.skills` and drops `agents`: " +
+			"declare the one it reads in guide.aontu",
+		"list GET /readings reads its whole body, an object holding no list of records: " +
+			"declare what it lists in guide.aontu",
+		"list POST /reports/search reads its whole body, an object holding no list of records: " +
+			"declare what it lists in guide.aontu",
+	}
+	if got := warningNotes(res); !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
+// Mirrors the TS `load-drops-def.json warnings` case. The Go pipeline runs
+// without a logger, so the resolved note is checked on settleReadWarnings.
+func TestRulingLoadDrops(t *testing.T) {
+	drops := "load GET /alerts/{alert_id} reads `body.alert` and drops `activations`"
+
+	res := rulingGuide(t, "load-drops-def.json", "")
+	if got, want := warningNotes(res), []string{drops + ": declare the one it reads in guide.aontu"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+
+	settled := rulingGuide(t, "load-drops-def.json", "@\"@voxgig/apidef/model/guide.aontu\"\n"+
+		"@\"./base-guide.aontu\"\n"+
+		"guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: res: '`body.alert`'\n")
+	if got := warningNotes(settled); 0 < len(got) {
+		t.Errorf("settled warnings = %q, want none", got)
+	}
+
+	rec := &levelLog{}
+	ctx := &ApiDefContext{Log: rec, Warn: MakeWarner("warning", nil), Settle: []ReadWarning{
+		{Method: "GET", Path: "/alerts/{alert_id}", Subject: drops, Advice: "declare the one it reads in guide.aontu"},
+		{Method: "GET", Path: "/monitors/{monitor_id}", Subject: "load GET /monitors/{monitor_id}", Advice: "declare"},
+	}}
+	ops := func(path string, op map[string]any) map[string]any {
+		return map[string]any{"path": map[string]any{path: map[string]any{"op": op}}}
+	}
+	guide := map[string]any{"entity": map[string]any{
+		"alert":   ops("/alerts/{alert_id}", map[string]any{"load": map[string]any{"method": "GET"}}),
+		"monitor": ops("/monitors/{monitor_id}", map[string]any{"load": map[string]any{"method": "GET"}}),
+	}}
+	project := map[string]any{"entity": map[string]any{
+		"alert": ops("/alerts/{alert_id}", map[string]any{"load": map[string]any{
+			"transform": map[string]any{"res": "`body.alert`"}}}),
+	}}
+	settleReadWarnings(ctx, guide, project)
+	if want := []string{"info map[note:" + drops + ": resolved in guide.aontu point:warning-resolved]"}; !reflect.DeepEqual(rec.calls, want) {
+		t.Errorf("log = %q, want %q", rec.calls, want)
+	}
+	if got := ctx.Warn.History(); 1 != len(got) || "load GET /monitors/{monitor_id}: declare" != got[0]["note"] {
+		t.Errorf("warnings = %v", got)
+	}
+}
+
+// Mirrors the TS `load-drops-def.json nested base guide` case.
+func TestRulingLoadDropsNested(t *testing.T) {
+	drops := "load GET /alerts/{alert_id} reads `body.alert` and drops `activations`"
+	nested := func(entry string) (*ApiDefResult, string) {
+		folder := t.TempDir()
+		if err := writeGuideEntry(folder, "", "@\"@voxgig/apidef/model/guide.aontu\"\n@\"./shared.aontu\"\n"+entry); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, "guide", "shared.aontu"), []byte("@\"./base-guide.aontu\"\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		return rulingGuideAt(t, folder, "load-drops-def.json"), folder
+	}
+
+	res, folder := nested("")
+	if got, want := warningNotes(res), []string{drops + ": declare the one it reads in guide.aontu"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("warnings = %q, want %q", got, want)
+	}
+	base, err := os.ReadFile(filepath.Join(folder, "guide", "base-guide.aontu"))
+	if err != nil || !strings.Contains(string(base), "op: load: transform: res: *(\"`body.alert`\")|top") {
+		t.Errorf("base guide lost its read: err=%v", err)
+	}
+
+	settled, _ := nested("guide: entity: alert: path: '/alerts/{alert_id}': op: load: transform: res: '`body.alert`'\n")
+	if got := warningNotes(settled); 0 < len(got) {
+		t.Errorf("settled warnings = %q, want none", got)
 	}
 }

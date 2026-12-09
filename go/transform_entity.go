@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"encoding/json"
+	"math"
 	"regexp"
 	"slices"
 	"sort"
@@ -433,7 +434,7 @@ var writeOps = []string{"create", "update", "patch", "remove"}
 // mergeCommandEntities mirrors ts/src/transform/entity.ts: an entity whose
 // one route writes to a literal straight beneath another entity's route joins
 // that entity, the literal as written its action.
-func mergeCommandEntities(guide map[string]any) []string {
+func mergeCommandEntities(guide map[string]any, stays func(string) bool) []string {
 	entities, _ := guide["entity"].(map[string]any)
 	pathsOf := func(ename string) map[string]any {
 		entity, _ := entities[ename].(map[string]any)
@@ -501,7 +502,7 @@ func mergeCommandEntities(guide map[string]any) []string {
 	}
 	order := []string{}
 	for _, ename := range sortedKeys(entities) {
-		if commandPath(ename) != "" {
+		if pathStr := commandPath(ename); pathStr != "" && (stays == nil || !stays(pathStr)) {
 			order = append(order, ename)
 		}
 	}
@@ -616,11 +617,340 @@ func opsMeet(entity map[string]any, target map[string]any) bool {
 	return false
 }
 
-// movePath mirrors ts/src/transform/entity.ts: one path moves onto the
-// target entity, keeping what the target already has.
+// joinPathMethods mirrors ts/src/transform/entity.ts: the methods of a path
+// and of the item path beneath it land on one entity, the one the path's GET
+// lands on, else the item path's GET, else the one most of them land on.
+func joinPathMethods(guide map[string]any, rank func(method string) int) []string {
+	type held struct{ ename, pathStr, method string }
+	entities, _ := guide["entity"].(map[string]any)
+	units := map[string][]held{}
+	for _, ename := range sortedKeys(entities) {
+		entity, _ := entities[ename].(map[string]any)
+		if entity == nil || entity["active"] == false {
+			continue
+		}
+		paths, _ := entity["path"].(map[string]any)
+		for _, pathStr := range sortedKeys(paths) {
+			unit := pathUnit(pathStr, true)
+			gpath, _ := paths[pathStr].(map[string]any)
+			ops, _ := gpath["op"].(map[string]any)
+			for _, opname := range sortedKeys(ops) {
+				op, _ := ops[opname].(map[string]any)
+				units[unit] = append(units[unit], held{ename, pathStr, strings.ToUpper(safeStr(op["method"]))})
+			}
+		}
+	}
+
+	unitKeys := make([]string, 0, len(units))
+	for unit := range units {
+		unitKeys = append(unitKeys, unit)
+	}
+	sort.Strings(unitKeys)
+
+	emptied := []string{}
+	for _, unit := range unitKeys {
+		hold := []held{}
+		enames := []string{}
+		for _, h := range units[unit] {
+			if entities[h.ename] == nil {
+				continue
+			}
+			hold = append(hold, h)
+			if !slices.Contains(enames, h.ename) {
+				enames = append(enames, h.ename)
+			}
+		}
+		if len(enames) < 2 {
+			continue
+		}
+		gets := []held{}
+		for _, h := range hold {
+			if h.method == "GET" {
+				gets = append(gets, h)
+			}
+		}
+		sort.SliceStable(gets, func(i, j int) bool { return gets[i].pathStr < gets[j].pathStr })
+		read := -1
+		for i, h := range gets {
+			if unit == pathUnit(h.pathStr, false) {
+				read = i
+				break
+			}
+		}
+		if read < 0 && 0 < len(gets) {
+			read = 0
+		}
+		target := ""
+		if 0 <= read {
+			target = gets[read].ename
+		} else {
+			count := func(ename string) int {
+				n := 0
+				for _, h := range hold {
+					if h.ename == ename {
+						n++
+					}
+				}
+				return n
+			}
+			first := func(ename string) int {
+				least := math.MaxInt
+				for _, h := range hold {
+					if h.ename == ename && rank(h.method) < least {
+						least = rank(h.method)
+					}
+				}
+				return least
+			}
+			ordered := append([]string(nil), enames...)
+			sort.SliceStable(ordered, func(i, j int) bool {
+				a, b := ordered[i], ordered[j]
+				if count(a) != count(b) {
+					return count(a) > count(b)
+				}
+				if first(a) != first(b) {
+					return first(a) < first(b)
+				}
+				return a < b
+			})
+			target = ordered[0]
+		}
+		why := "path-methods=" + target + "/majority"
+		if 0 <= read {
+			why = "path-methods=" + target + "/GET"
+		}
+
+		targetEntity, _ := entities[target].(map[string]any)
+		for _, ename := range enames {
+			if ename == target {
+				continue
+			}
+			entity, _ := entities[ename].(map[string]any)
+			joined := []string{}
+			for _, h := range hold {
+				if h.ename == ename && !slices.Contains(joined, h.pathStr) {
+					joined = append(joined, h.pathStr)
+				}
+			}
+			for _, pathStr := range joined {
+				joinPath(entity, targetEntity, pathStr)
+				withdrawNamedAction(targetEntity, target, pathStr)
+				tgtPaths, _ := targetEntity["path"].(map[string]any)
+				gpath, _ := tgtPaths[pathStr].(map[string]any)
+				prior, _ := gpath["why_path"].([]string)
+				gpath["why_path"] = append(append([]string{}, prior...), why)
+			}
+			if paths, _ := entity["path"].(map[string]any); 0 == len(paths) {
+				delete(entities, ename)
+				emptied = append(emptied, ename)
+			}
+		}
+	}
+	return emptied
+}
+
+// separateNamespaces mirrors ts/src/transform/entity.ts: same-named
+// collections that share no record are separate entities, each named for the
+// literal right before its collection, or before its key where names meet and
+// its record is named and not the entity's own.
+func separateNamespaces(guide map[string]any, recordRef func(pathStr string, methods []string, collection bool) string, isVersion func(part string) bool, recordName func(ref string) string) ([]string, []string) {
+	type route struct {
+		pathStr string
+		item    bool
+	}
+	added := []string{}
+	emptied := []string{}
+	entities, _ := guide["entity"].(map[string]any)
+	methodsOf := func(pathDesc map[string]any) []string {
+		ops, _ := pathDesc["op"].(map[string]any)
+		out := []string{}
+		for _, opname := range sortedKeys(ops) {
+			op, _ := ops[opname].(map[string]any)
+			out = append(out, strings.ToUpper(safeStr(op["method"])))
+		}
+		return out
+	}
+	plural := func(part string) bool { return Depluralize(Snakify(part)) != Snakify(part) }
+
+	for _, ename := range sortedKeys(entities) {
+		entity, _ := entities[ename].(map[string]any)
+		if entity == nil || entity["active"] == false {
+			continue
+		}
+		paths, _ := entity["path"].(map[string]any)
+		order := sortedKeys(paths)
+
+		under := map[string]string{}
+		routes := map[string][]route{}
+		many := map[string]bool{}
+		literal := map[string]string{}
+		keyed := map[string]string{}
+		spaceOf := func(parts []string, at int) string {
+			if at < 0 || isParam(parts[at]) || (isVersion != nil && isVersion(parts[at])) {
+				return ""
+			}
+			if ns := LiteralName(parts[at]); ns != ename {
+				return ns
+			}
+			return ""
+		}
+		for _, pathStr := range order {
+			parts := guideParts(pathStr)
+			at := len(parts) - 1
+			for 0 <= at && (isParam(parts[at]) || LiteralName(parts[at]) != ename) {
+				at--
+			}
+			if at < 0 {
+				continue
+			}
+			keyParts := make([]string, 0, at+1)
+			for _, part := range parts[:at+1] {
+				switch {
+				case isParam(part):
+					keyParts = append(keyParts, "{}")
+				case isVersion != nil && isVersion(part):
+					keyParts = append(keyParts, "v")
+				default:
+					keyParts = append(keyParts, part)
+				}
+			}
+			key := "/" + strings.Join(keyParts, "/")
+			under[pathStr] = key
+			many[key] = plural(parts[at])
+			rest := parts[at+1:]
+			if 0 == len(rest) || (1 == len(rest) && isParam(rest[0])) {
+				routes[key] = append(routes[key], route{pathStr, 1 == len(rest)})
+			}
+			before := at - 1
+			for 0 <= before && isParam(parts[before]) {
+				before--
+			}
+			literal[key] = spaceOf(parts, at-1)
+			keyed[key] = spaceOf(parts, before)
+		}
+
+		keys := []string{}
+		for key, members := range routes {
+			item := false
+			for _, r := range members {
+				item = item || r.item
+			}
+			if many[key] || item {
+				keys = append(keys, key)
+			}
+		}
+		sort.Strings(keys)
+		if len(keys) < 2 {
+			continue
+		}
+
+		recordOf := func(key string) string {
+			ordered := append([]route(nil), routes[key]...)
+			sort.SliceStable(ordered, func(i, j int) bool {
+				if ordered[i].item != ordered[j].item {
+					return ordered[i].item
+				}
+				return ordered[i].pathStr < ordered[j].pathStr
+			})
+			for _, r := range ordered {
+				gpath, _ := paths[r.pathStr].(map[string]any)
+				if ref := recordRef(r.pathStr, methodsOf(gpath), !r.item); ref != "" {
+					return ref
+				}
+			}
+			return ""
+		}
+		groups := map[string][]string{}
+		for _, key := range keys {
+			id := recordOf(key)
+			if id == "" {
+				id = "\t" + key
+			}
+			groups[id] = append(groups[id], key)
+		}
+		if len(groups) < 2 {
+			continue
+		}
+
+		nameOf := func(members []string, space map[string]string) string {
+			spaces := map[string]bool{}
+			for _, key := range members {
+				spaces[space[key]] = true
+			}
+			if 1 == len(spaces) {
+				for ns := range spaces {
+					if ns != "" {
+						return ns + "_" + ename
+					}
+				}
+			}
+			return ename
+		}
+		plain := map[string]string{}
+		for id, members := range groups {
+			plain[id] = nameOf(members, literal)
+		}
+		named := map[string]string{}
+		for id, members := range groups {
+			meets := false
+			for other := range groups {
+				meets = meets || (other != id && plain[other] == plain[id])
+			}
+			name := plain[id]
+			if meets && !strings.HasPrefix(id, "\t") && (recordName == nil || recordName(id) != ename) {
+				name = nameOf(members, keyed)
+			}
+			for _, key := range members {
+				named[key] = name
+			}
+		}
+		distinct := map[string]bool{}
+		for _, key := range keys {
+			distinct[named[key]] = true
+		}
+		if len(distinct) < 2 {
+			continue
+		}
+
+		for _, key := range keys {
+			name := named[key]
+			if name == ename {
+				continue
+			}
+			target, _ := entities[name].(map[string]any)
+			if target != nil && target["active"] == false {
+				continue
+			}
+			if entities[name] == nil {
+				target = map[string]any{"name": name, "orig": entity["orig"], "path": map[string]any{}}
+				entities[name] = target
+				added = append(added, name)
+			}
+			for _, pathStr := range order {
+				if under[pathStr] != key {
+					continue
+				}
+				movePath(paths, target, pathStr)
+				withdrawNamedAction(target, name, pathStr)
+				tgtPaths, _ := target["path"].(map[string]any)
+				gpath, _ := tgtPaths[pathStr].(map[string]any)
+				prior, _ := gpath["why_path"].([]string)
+				gpath["why_path"] = append(append([]string{}, prior...), "namespace-collection="+name)
+			}
+		}
+		if 0 == len(paths) {
+			delete(entities, ename)
+			emptied = append(emptied, ename)
+		}
+	}
+	return added, emptied
+}
+
 // separateSharedPoints mirrors ts/src/transform/entity.ts: points of one
 // operation that share a selector reach only the first, so each path beyond
-// the plainest takes the literals that set it apart as its action.
+// the plainest takes the literals that set it apart as its action, and a
+// deprecated route sharing an action's selector with a current one takes
+// those literals joined to each action instead.
 func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 	separated := []string{}
 	literals := func(key string) []string {
@@ -646,6 +976,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 	hasAction := func(gpath map[string]any) bool {
 		return 0 < len(activeActions(gpath["action"]))
 	}
+	defPaths, _ := def["paths"].(map[string]any)
 
 	entities, _ := guide["entity"].(map[string]any)
 	for _, ename := range sortedKeys(entities) {
@@ -654,14 +985,44 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			continue
 		}
 		paths, _ := entity["path"].(map[string]any)
-		groups := map[string][]string{}
-		reserved := map[string]map[string]bool{}
+		deprecated := func(pathStr string, opname string) bool {
+			gpath, _ := paths[pathStr].(map[string]any)
+			ops, _ := gpath["op"].(map[string]any)
+			op, _ := ops[opname].(map[string]any)
+			item, _ := defPaths[pathStr].(map[string]any)
+			mdef, _ := item[strings.ToLower(safeStr(op["method"]))].(map[string]any)
+			return mdef["deprecated"] == true
+		}
+		names := func(k string) int {
+			lits := literals(k)
+			last := ""
+			if 0 < len(lits) {
+				last = lits[len(lits)-1]
+			}
+			if Depluralize(Snakify(last)) == ename {
+				return 0
+			}
+			return 1
+		}
+		plainest := func(a, b string) int {
+			if d := names(a) - names(b); d != 0 {
+				return d
+			}
+			if d := len(literals(a)) - len(literals(b)); d != 0 {
+				return d
+			}
+			if d := len(a) - len(b); d != 0 {
+				return d
+			}
+			return strings.Compare(a, b)
+		}
+
+		points := []sharedPoint{}
 		for _, pathStr := range sortedKeys(paths) {
 			gpath, _ := paths[pathStr].(map[string]any)
 			if gpath == nil {
 				continue
 			}
-			actions := activeActions(gpath["action"])
 			rename, _ := gpath["rename"].(map[string]any)
 			renames, _ := rename["param"].(map[string]any)
 			params := []string{}
@@ -686,17 +1047,27 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 				method := strings.ToLower(safeStr(op["method"]))
 				exist := append(append([]string{}, params...), requiredArgs(def, pathStr, method)...)
 				sort.Strings(exist)
-				key := opname + "\t" + strings.Join(exist, ",")
-				if 0 < len(actions) {
-					if reserved[key] == nil {
-						reserved[key] = map[string]bool{}
-					}
-					for action := range actions {
-						reserved[key][action] = true
-					}
-				} else {
-					groups[key] = append(groups[key], pathStr)
+				points = append(points, sharedPoint{pathStr, opname, opname + "\t" + strings.Join(exist, ",")})
+			}
+		}
+
+		separated = append(separated, separateDeprecatedTwins(entity, ename, points, deprecated,
+			literals, actionOf, plainest)...)
+
+		groups := map[string][]string{}
+		reserved := map[string]map[string]bool{}
+		for _, point := range points {
+			gpath, _ := paths[point.pathStr].(map[string]any)
+			actions := activeActions(gpath["action"])
+			if 0 < len(actions) {
+				if reserved[point.key] == nil {
+					reserved[point.key] = map[string]bool{}
 				}
+				for action := range actions {
+					reserved[point.key][action] = true
+				}
+			} else {
+				groups[point.key] = append(groups[point.key], point.pathStr)
 			}
 		}
 
@@ -723,29 +1094,21 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			if len(keys) < 2 {
 				continue
 			}
-			names := func(k string) int {
-				lits := literals(k)
-				last := ""
-				if 0 < len(lits) {
-					last = lits[len(lits)-1]
-				}
-				if Depluralize(Snakify(last)) == ename {
-					return 0
+			opname := key[:strings.Index(key, "\t")]
+			old := func(sel string) int {
+				for _, pathStr := range members {
+					if selectorPath(pathStr) == sel && !deprecated(pathStr, opname) {
+						return 0
+					}
 				}
 				return 1
 			}
 			sort.SliceStable(keys, func(i, j int) bool {
 				a, b := keys[i], keys[j]
-				if names(a) != names(b) {
-					return names(a) < names(b)
+				if d := old(a) - old(b); d != 0 {
+					return d < 0
 				}
-				if len(literals(a)) != len(literals(b)) {
-					return len(literals(a)) < len(literals(b))
-				}
-				if len(a) != len(b) {
-					return len(a) < len(b)
-				}
-				return a < b
+				return plainest(a, b) < 0
 			})
 			plain := keys[0]
 			plainLits := map[string]bool{}
@@ -792,6 +1155,110 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 	return separated
 }
 
+// sharedPoint is one operation of one path, keyed by its selector.
+type sharedPoint struct{ pathStr, opname, key string }
+
+// separateDeprecatedTwins mirrors ts/src/transform/entity.ts: a deprecated
+// route whose points share their operation, arguments and action with a
+// current route's takes the literals that set it apart from the plainest
+// current route, joined to each of its actions, and its own actions are
+// switched off.
+func separateDeprecatedTwins(entity map[string]any, ename string, points []sharedPoint,
+	deprecated func(pathStr string, opname string) bool, literals func(key string) []string,
+	actionOf func(lits []string) string, plainest func(a, b string) int) []string {
+	separated := []string{}
+	paths, _ := entity["path"].(map[string]any)
+	selected := func(pathStr string) []string {
+		gpath, _ := paths[pathStr].(map[string]any)
+		return sortedKeys(activeActions(gpath["action"]))
+	}
+	clashes := map[string][]sharedPoint{}
+	for _, point := range points {
+		if actions := selected(point.pathStr); 0 < len(actions) {
+			clash := point.key + "\t" + actions[0]
+			clashes[clash] = append(clashes[clash], point)
+		}
+	}
+	clashKeys := make([]string, 0, len(clashes))
+	for clash := range clashes {
+		clashKeys = append(clashKeys, clash)
+	}
+	sort.Strings(clashKeys)
+	for _, clash := range clashKeys {
+		members := clashes[clash]
+		plains := []string{}
+		twins := []string{}
+		for _, m := range members {
+			if !deprecated(m.pathStr, m.opname) {
+				if sel := selectorPath(m.pathStr); !slices.Contains(plains, sel) {
+					plains = append(plains, sel)
+				}
+			} else if !slices.Contains(separated, m.pathStr) && !slices.Contains(twins, m.pathStr) {
+				twins = append(twins, m.pathStr)
+			}
+		}
+		if 0 == len(plains) || 0 == len(twins) {
+			continue
+		}
+		sort.SliceStable(plains, func(i, j int) bool { return plainest(plains[i], plains[j]) < 0 })
+		plain := plains[0]
+		plainLits := map[string]bool{}
+		for _, lit := range literals(plain) {
+			plainLits[lit] = true
+		}
+		taken := map[string]bool{}
+		for _, point := range points {
+			if point.key == members[0].key {
+				for _, action := range selected(point.pathStr) {
+					taken[action] = true
+				}
+			}
+		}
+		for _, pathStr := range twins {
+			apart := []string{}
+			for _, lit := range literals(pathStr) {
+				if !plainLits[lit] {
+					apart = append(apart, lit)
+				}
+			}
+			namespace := actionOf(apart)
+			actions := selected(pathStr)
+			joined := make([]string, len(actions))
+			clear := "" != namespace
+			for i, action := range actions {
+				joined[i] = namespace + "_" + action
+				clear = clear && !taken[joined[i]]
+			}
+			if !clear {
+				continue
+			}
+			gpath, _ := paths[pathStr].(map[string]any)
+			next := map[string]any{}
+			if prior, ok := gpath["action"].(map[string]any); ok {
+				for name, entry := range prior {
+					next[name] = entry
+				}
+			}
+			for i, action := range actions {
+				switched := map[string]any{}
+				if prior, ok := next[action].(map[string]any); ok {
+					for k, v := range prior {
+						switched[k] = v
+					}
+				}
+				switched["active"] = false
+				switched["why_inactive"] = "deprecated-twin"
+				next[action] = switched
+				next[joined[i]] = map[string]any{"why_action": []any{"ent", ename, "deprecated-twin", plain}}
+				taken[joined[i]] = true
+			}
+			gpath["action"] = next
+			separated = append(separated, pathStr)
+		}
+	}
+	return separated
+}
+
 // requiredArgs mirrors ts/src/transform/entity.ts: the names of the query,
 // header and cookie arguments an operation requires.
 func requiredArgs(def map[string]any, pathStr string, method string) []string {
@@ -812,6 +1279,8 @@ func requiredArgs(def map[string]any, pathStr string, method string) []string {
 	return out
 }
 
+// movePath mirrors ts/src/transform/entity.ts: one path moves onto the
+// target entity, keeping what the target already has.
 func movePath(paths map[string]any, target map[string]any, pathStr string) {
 	tgtPaths, _ := target["path"].(map[string]any)
 	if tgtPaths == nil {
@@ -847,6 +1316,117 @@ func movePath(paths map[string]any, target map[string]any, pathStr string) {
 		}
 	}
 	delete(paths, pathStr)
+}
+
+var pathUnitParamRE = regexp.MustCompile(`\{[^}]*\}`)
+var pathUnitItemRE = regexp.MustCompile(`^(.*[^}/])/\{\}$`)
+
+// pathUnit mirrors ts/src/transform/entity.ts: a path, or the collection path
+// its item route ends beneath, with each parameter written `{}`.
+func pathUnit(pathStr string, item bool) string {
+	key := pathUnitParamRE.ReplaceAllString(pathStr, "{}")
+	if item {
+		if m := pathUnitItemRE.FindStringSubmatch(key); m != nil {
+			return m[1]
+		}
+	}
+	return key
+}
+
+// joinPath mirrors ts/src/transform/entity.ts: one path's methods join the
+// target; a route the target already holds keeps its actions, and those it
+// lacks arrive switched off.
+func joinPath(entity map[string]any, target map[string]any, pathStr string) {
+	paths, _ := entity["path"].(map[string]any)
+	tgtPaths, _ := target["path"].(map[string]any)
+	held, _ := tgtPaths[pathStr].(map[string]any)
+	if held == nil {
+		movePath(paths, target, pathStr)
+		return
+	}
+	src, _ := paths[pathStr].(map[string]any)
+	heldOps, _ := held["op"].(map[string]any)
+	if heldOps == nil {
+		heldOps = map[string]any{}
+		held["op"] = heldOps
+	}
+	srcOps, _ := src["op"].(map[string]any)
+	for _, opname := range sortedKeys(srcOps) {
+		op, _ := srcOps[opname].(map[string]any)
+		key := opname
+		if heldOps[opname] != nil {
+			key = strings.ToLower(safeStr(op["method"]))
+		}
+		if heldOps[key] == nil {
+			heldOps[key] = srcOps[opname]
+		}
+	}
+	if srcRename, ok := src["rename"].(map[string]any); ok {
+		if srcParam, ok := srcRename["param"].(map[string]any); ok && 0 < len(srcParam) {
+			rename, _ := held["rename"].(map[string]any)
+			if rename == nil {
+				rename = map[string]any{}
+				held["rename"] = rename
+			}
+			param, _ := rename["param"].(map[string]any)
+			if param == nil {
+				param = map[string]any{}
+				rename["param"] = param
+			}
+			for _, p := range sortedKeys(srcParam) {
+				if param[p] == nil {
+					param[p] = srcParam[p]
+				}
+			}
+		}
+	}
+	if srcActions, ok := src["action"].(map[string]any); ok && 0 < len(srcActions) {
+		actions, _ := held["action"].(map[string]any)
+		if actions == nil {
+			actions = map[string]any{}
+			held["action"] = actions
+		}
+		for _, action := range sortedKeys(srcActions) {
+			if actions[action] != nil {
+				continue
+			}
+			desc, _ := srcActions[action].(map[string]any)
+			if desc != nil && desc["active"] == false {
+				actions[action] = desc
+				continue
+			}
+			switched := map[string]any{}
+			for k, v := range desc {
+				switched[k] = v
+			}
+			switched["active"] = false
+			switched["why_inactive"] = "same-path"
+			actions[action] = switched
+		}
+	}
+	delete(paths, pathStr)
+}
+
+// withdrawNamedAction mirrors ts/src/transform/entity.ts: a route that lands
+// on an entity and carries an action named for it is that entity's own
+// collection, so the action is switched off.
+func withdrawNamedAction(entity map[string]any, ename string, pathStr string) {
+	paths, _ := entity["path"].(map[string]any)
+	pathDesc, _ := paths[pathStr].(map[string]any)
+	actions, _ := pathDesc["action"].(map[string]any)
+	prior, _ := actions[ename].(map[string]any)
+	if actions[ename] == nil || (prior != nil && prior["active"] == false) {
+		return
+	}
+	switched := map[string]any{}
+	for key, value := range prior {
+		switched[key] = value
+	}
+	switched["active"] = false
+	switched["why_inactive"] = "own-collection"
+	actions[ename] = switched
+	why, _ := pathDesc["why_path"].([]string)
+	pathDesc["why_path"] = append(append([]string{}, why...), "own-collection="+ename)
 }
 
 // onlyBeneath mirrors ts/src/transform/entity.ts: every path of the entity is

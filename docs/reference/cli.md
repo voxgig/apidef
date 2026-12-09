@@ -35,6 +35,29 @@ The exit status is `0` for a build that reached the end and `1` otherwise, so
 a script can gate on it. The one-line summary of a successful run goes to
 standard output; a failed build and every error go to standard error.
 
+An OpenAPI or Swagger definition whose `paths` is missing, or is anything but
+an object, fails the build with status `1` before it writes or removes a
+model file, so the model an earlier build wrote stays in place. The error
+names the problem and the file:
+
+```text
+voxgig-apidef: failed after step start: @voxgig/apidef: definition has no paths: "paths" is null, not an object (./shop/def/api.json)
+```
+
+A definition whose `paths` is an empty object declares no operations, and
+still builds.
+
+A definition cut off part way fails the same way, wherever the cut falls. An
+OpenAPI or Swagger source that opens with `{` or `[` and ends with a bracket
+still open, or inside a string, looks cut off:
+
+```text
+voxgig-apidef: failed after step start: @voxgig/apidef: definition ends with a bracket still open: the file looks cut off (./shop/def/cut.json)
+```
+
+Comments, trailing commas, and single-quoted strings in a complete source do
+not trip the check. A YAML document in block style is not checked.
+
 ## Project layout
 
 The flags map onto the library's inputs like this:

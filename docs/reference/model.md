@@ -21,6 +21,8 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 | `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
 | `auth` | `false` | present only when neither the spec nor the guide declares security |
 | `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
+| `credential` | `{ required, optional, none, unspecified }` | how many of the spec's operations take each [credential value](#what-a-point-says-about-its-credential); always present |
+| `leave` | `{ deprecated?, internal?, credential? }` | how many operations each guide [leave switch](./guide.md#leaving-operations-out) that is set leaves out; present only when one is set |
 
 ### `info.servers`
 
@@ -178,6 +180,34 @@ servers: [
 Each case of the merge is a row in `test/guide-security.tsv`, and
 [`model/apidef.aontu`](../../model/apidef.aontu) declares both shapes.
 
+### `info.credential`
+
+Four integers, always written: how many of the spec's operations are
+`required`, `optional`, `none` and `unspecified`, each value as
+[a point's `cr`](#what-a-point-says-about-its-credential) defines it. Each
+method of each path is one operation, and so is each root field of a
+GraphQL schema; an operation no entity models still counts. A guide
+`contract.security` changes a route's count only when exactly one guide
+entry corrects that route; otherwise the count reads the spec's own list.
+
+When `info.auth` is `false`, every operation is `none`. The converse does
+not hold: a spec that declares a scheme and gives every operation
+`security: []` counts only `none`, while `info.security` still describes
+the scheme. Each case is a row in `test/credential.tsv`.
+
+### `info.leave`
+
+One integer for each [leave switch](./guide.md#leaving-operations-out) the
+guide sets: how many of the spec's operations it leaves out, before
+`guide.aontu` switches any back on. Each method of each path is one
+operation, and one no entity models still counts. An operation two switches
+leave out counts under both. A build that sets no switch writes no
+`info.leave`, and a GraphQL schema counts `0` for each switch set.
+
+```jsonic
+info: leave: { deprecated: 5, internal: 2, credential: 2 }
+```
+
 ## `ModelEntity`
 
 | field | type | meaning |
@@ -203,7 +233,7 @@ compiler model retains entity names until the file builder renders them.
 | `n` | `string` | canonical field name, matching its map key |
 | `h` | `string` | human title derived from `n`, such as `created_at` → `Created At` |
 | `t` | `string` or `array` | validator token — `` `$STRING` ``, `` `$NUMBER` ``, `` `$BOOLEAN` ``, `` `$ANY` ``, …, or a `` `$ONE` `` union of tokens, such as a type that may be null |
-| `r` | `boolean` | required (from the schema's `required[]`) |
+| `r` | `boolean` | required: every copy of the record requires it (see [What an answer gives the entity](#what-an-answer-gives-the-entity)) |
 | `a` | `boolean` | included in output |
 | `op` | `{ [opname]: { req, type } }` | per-operation overrides when `req`/`type` differ for a specific op |
 | `syn` | `boolean?` | apidef added the field, and no schema property declares it |
@@ -311,12 +341,52 @@ action declares none, as an action's body never describes the record. A
 Swagger 2 `body` parameter is the request body: its properties become fields
 as an OpenAPI 3 body's do, and it is never an argument.
 
+### What an answer gives the entity
+
+An operation's answer gives the entity the fields of the record its `t.res`
+reads: the property a `` `body.<path>` `` names, the items of a list found
+there, or the record under the key of an item envelope. A transform that
+reads the whole body reads it as the record. The keys beside the record are
+not fields, so a load that answers `{ monitor, incidents }` and reads
+`` `body.monitor` `` gives the fields of the monitor alone, and a list that
+answers `{ samples, since, until }` and reads `` `body.samples` `` gives
+those of one sample. The answer is the operation's `200`, else its `201`,
+else its `202`, so a create that answers only `201` gives the fields the
+server adds, such as the record's identifier. A list's request body is its
+filter, and gives no fields.
+
+A field is required, with `r` true, only when every copy of the record
+requires it. A copy is the record a load, list, create, update, or patch
+reads from its answer, an action's answer when its record is the entity's,
+and the type a GraphQL operation returns. A copy that lacks the field, or
+holds it without requiring it, makes it optional, so a field only a list's
+copy carries is optional. An answer that declares no fields is no copy. A
+`202` answer describes the request, not the record, so its fields reach the
+entity but it is no copy. A request body is no copy either, as it leaves out
+what the server assigns, and neither is a record read from a response
+example, which says nothing of what is required. With no copy at all, `r`
+comes from the first declaration in operation precedence order: `load`,
+`create`, `update`, `patch`, then `list`. Where an operation's own
+declaration differs from `r`, `op.<name>` records its `req` and `type`, so a
+create still requires what its request body requires.
+[`test/transform-place.tsv`](../../test/transform-place.tsv)
+pins where an answer's record is read in both builds, and the rulings tests
+pin both rules for whole definitions on
+[`ts/test/def/record-envelope-def.json`](../../ts/test/def/record-envelope-def.json),
+[`ts/test/def/created-answer-def.json`](../../ts/test/def/created-answer-def.json)
+and [`ts/test/def/record-copies-def.json`](../../ts/test/def/record-copies-def.json).
+
 ## `ModelOp`
 
 | field | type | meaning |
 |-------|------|---------|
 | `name` | `string` | `load`/`list`/`create`/`update`/`remove`/`patch` |
 | `points` | `ModelPoint[]` | every concrete path/method producing this op, the longest `q.exist` first; among points of one length a plain point comes before an action point, actions sort by `q.$action`, and then `q.exist` decides |
+
+An operation's name is the one the guide gives it, which reads the response
+as well as the route: a `GET` whose body is one object in which the guide
+finds no array of records to list is a `load`, even where its path ends in a
+plural, as [Response envelopes](./guide.md#response-envelopes) describes.
 
 ### `ModelPoint`
 
@@ -339,8 +409,50 @@ list. Required attributes use one character; optional metadata uses two.
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
 | `co` | `object?` | operation contract identity |
+| `cr` | `string`, optional | what the source says about the credential the operation needs: `required`, `optional`, `none` or `unspecified`, as [the next section](#what-a-point-says-about-its-credential) defines them; written on every point |
 | `li` | `boolean` or `object`, optional | live invocation hint |
 | `gq` | `object?` | GraphQL document, variables, and pagination |
+
+### What a point says about its credential
+
+`cr` states what the API definition says about one operation, never what
+the API accepts in practice. It reads the operation's resolved `security`
+list: the operation's own, else the spec's top-level list, replaced by the
+`contract.security` of the guide entry the point came from when that entry
+gives one. A Swagger 2.0 spec reads the same way, with
+`securityDefinitions` for its schemes. Each entry of the list is one
+alternative, and an alternative names the schemes it sends together.
+
+| `cr` | when |
+|---|---|
+| `required` | the list is not empty, and every alternative names at least one scheme |
+| `optional` | an alternative names no scheme, as `{}` does, so a call without a credential is one of the alternatives |
+| `none` | the list is empty, as `security: []` is, or neither the spec nor the guide declares a scheme |
+| `unspecified` | the source does not say: a scheme is declared and no list applies to the operation, or the spec is a GraphQL schema, which cannot say |
+
+A scheme counts as declared when the spec has a `securitySchemes` or
+`securityDefinitions` entry, or a `security` list with an entry anywhere,
+or the guide's `security` declares one. A list counts a name as written,
+so an alternative naming a scheme the spec never defines still makes the
+operation `required`, and a spec that defines no scheme and whose only
+`security` is `[{}]` makes its operations `optional`.
+
+`unspecified` is not `none`. A spec that declares an API key and gives no
+operation a list says nothing about whether a call needs the key, so its
+operations are `unspecified`. Only an empty list, or an API with no scheme
+at all, says that a call needs none.
+
+A GraphQL schema declares no HTTP authentication, so its points are
+`unspecified`, unless the `auth` build option sets `active: false` and the
+guide declares no scheme: then `info.auth` is `false` and every point is
+`none`.
+
+Four public definitions in
+[`ts/test/authshape/`](../../ts/test/authshape/) run through the whole
+build in `ts/test/authshape.test.ts`. One of them declares two API keys
+and gives `GET /api/{ip}` the list `[{}, {ApiKeyAuth: []}, {ApiKeyQuery: []}]`,
+which is `optional`, and `GET /api/usage` the list `[{ApiKeyAuth: []}]`,
+which is `required`. Each case is a row in `test/credential.tsv`.
 
 ### `ModelArg`
 

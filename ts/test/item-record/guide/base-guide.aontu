@@ -48,7 +48,7 @@ guide: {
       op: load: method: *GET
     }
     path: "/repos/{repo_id}/forks": {
-      action: "fork": {}
+      action: "forks": {}
       rename: param: "repo_id": *"id"
       op: create: method: *POST
     }

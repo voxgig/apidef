@@ -108,8 +108,8 @@ function operationIndex(def: any): { [id: string]: OperationFacts } {
 }
 
 
-function operationGuide(guide: any, method: string, path: string, graphql: boolean,
-  selector?: OperationSelector): any {
+function guideOps(guide: any, method: string, path: string, graphql: boolean,
+  holds: (op: any) => boolean, selector?: OperationSelector): any[] {
   const matches: any[] = []
   for (const [entityName, entity] of Object.entries(guide?.entity || {}) as any) {
     if (selector && selector.entity !== entityName) continue
@@ -117,9 +117,17 @@ function operationGuide(guide: any, method: string, path: string, graphql: boole
     for (const [opName, op] of Object.entries(ops) as any) {
       if (selector && selector.op !== opName) continue
       if (op.method && op.method.toUpperCase() !== method.toUpperCase()) continue
-      if (op.contract !== undefined || op.live !== undefined) matches.push(op)
+      if (holds(op)) matches.push(op)
     }
   }
+  return matches
+}
+
+
+function operationGuide(guide: any, method: string, path: string, graphql: boolean,
+  selector?: OperationSelector): any {
+  const matches = guideOps(guide, method, path, graphql,
+    (op) => op.contract !== undefined || op.live !== undefined, selector)
   if (matches.length > 1) {
     throw new Error('Ambiguous operation guide for ' + method + ' ' + path + '; select entity and op')
   }
@@ -176,6 +184,7 @@ export type {
 
 export {
   METHODS,
+  guideOps,
   operationFacts,
   operationIndex,
   makeResolved,

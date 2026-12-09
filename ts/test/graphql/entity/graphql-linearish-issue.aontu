@@ -65,6 +65,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           gq: {
             doc: "mutation IssueCreate($input: IssueCreateInput!) { issueCreate(input: $input) { issue { ...IssueFields } success } } fragment IssueFields on Issue { archivedAt createdAt id identifier priority team { id } title }"
             field: "issueCreate"
@@ -96,6 +97,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -161,6 +163,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -208,6 +211,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -255,6 +259,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {
@@ -302,6 +307,7 @@ main: kit: entity: issue: {
             source: "graphql"
             version: 2
           }
+          cr: "unspecified"
           g: {
             params: [
               {

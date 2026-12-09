@@ -20,6 +20,7 @@ const struct_1 = require("@voxgig/struct");
 const heuristic01_1 = require("./heuristic01");
 const graphql01_1 = require("./graphql01");
 const top_1 = require("../transform/top");
+const leave_1 = require("../leave");
 const utility_1 = require("../utility");
 const KONSOLE_LOG = console['log'];
 // Log non-fatal wierdness.
@@ -99,12 +100,26 @@ function findConflict(src) {
     }
     return null;
 }
+// Warnings about what an operation reads wait for the project guide; any the
+// guide step leaves, on failure, stand as warnings.
 async function buildGuide(ctx) {
+    ctx.settle = [];
+    try {
+        return await unifyGuide(ctx);
+    }
+    finally {
+        settleReadWarnings(ctx, null, null);
+        ctx.settle = undefined;
+    }
+}
+async function unifyGuide(ctx) {
     const log = ctx.log;
     const errs = [];
     const folder = node_path_1.default.resolve(ctx.opts.folder);
+    let baseguide;
     try {
-        await buildBaseGuide(ctx);
+        baseguide = await baseGuideOf(ctx);
+        writeBaseGuide(ctx, baseguide, {});
     }
     catch (err) {
         errs.push(err);
@@ -155,24 +170,85 @@ async function buildGuide(ctx) {
             opts.fs = ctx.fs;
         }
         ctx.work.guideAontuFs = undefined !== opts.fs;
-        // One AontuError carries every aontu failure, formatted: collect mode
-        // leaves a generation-time failure's message empty.
-        let guideModel;
-        try {
-            guideModel = aontu.generate(src, opts);
-        }
-        catch (err) {
-            errs.push(err);
-        }
-        if (0 === errs.length && !isPlainObject(guideModel?.guide)) {
-            errs.push(new Error(missingGuideMessage((0, utility_1.relativizePath)(guidepath), guideprefix)));
-        }
-        if (0 === errs.length) {
-            errs.push(...(0, top_1.guideDeclarationErrors)(guideModel.guide, ctx.def).map((msg) => new Error(msg)));
-        }
+        const unify = () => {
+            // One AontuError carries every aontu failure, formatted: collect mode
+            // leaves a generation-time failure's message empty.
+            let model;
+            try {
+                model = aontu.generate(src, opts);
+            }
+            catch (err) {
+                errs.push(err);
+            }
+            if (0 === errs.length && !isPlainObject(model?.guide)) {
+                errs.push(new Error(missingGuideMessage((0, utility_1.relativizePath)(guidepath), guideprefix)));
+            }
+            handleErrors(ctx, errs);
+            return model;
+        };
+        let guideModel = unify();
+        errs.push(...(0, top_1.guideDeclarationErrors)(guideModel.guide, ctx.def).map((msg) => new Error(msg)));
         handleErrors(ctx, errs);
+        // The switches are read from the project's guide, so the base guide
+        // marks what they leave out only after a first unification.
+        const declared = (0, top_1.declaresScheme)(ctx.def, guideModel.guide);
+        const counts = (0, leave_1.leaveCounts)(ctx.def, guideModel.guide, declared);
+        let leave = {};
+        if (null != counts) {
+            log.info({ point: 'leave', counts, note: (0, leave_1.leaveNote)(counts) });
+            leave = (0, leave_1.leftOut)(ctx.def, guideModel.guide, declared);
+            if (0 < Object.keys(leave).length) {
+                writeBaseGuide(ctx, baseguide, leave);
+                guideModel = unify();
+            }
+        }
+        if (0 < (ctx.settle?.length ?? 0)) {
+            settleReadWarnings(ctx, guideModel.guide, projectGuide(ctx, baseguide, leave, src, opts));
+        }
         return guideModel;
     }
+}
+// The guide as the project declares it: unified over the base guide written
+// without its inferred reads, so a transform left is the project's however the
+// entry file reaches the base guide.
+function projectGuide(ctx, baseguide, leave, src, opts) {
+    writeBaseGuide(ctx, baseguide, leave, false);
+    try {
+        return aontu.generate(src, opts)?.guide ?? null;
+    }
+    catch (_err) {
+        return null;
+    }
+    finally {
+        writeBaseGuide(ctx, baseguide, leave);
+    }
+}
+// A warning about an operation's read is settled where the project guide
+// declares that operation's transform: it is logged as resolved and not
+// counted. The rest are warnings.
+function settleReadWarnings(ctx, guide, project) {
+    const held = ctx.settle ?? [];
+    ctx.settle = [];
+    for (const warning of held) {
+        if (declaresRead(guide, project, warning.method, warning.path)) {
+            ctx.log.info({
+                point: 'warning-resolved',
+                note: warning.subject + ': resolved in guide.aontu',
+            });
+        }
+        else {
+            ctx.warn({ note: warning.subject + ': ' + warning.advice });
+        }
+    }
+}
+// The guide names the operation by its method under the path; the project
+// declares its transform under that operation's name.
+function declaresRead(guide, project, method, path) {
+    if (null == guide || null == project) {
+        return false;
+    }
+    const entities = (from) => Object.values(from?.entity ?? {});
+    return entities(guide).some((entity) => Object.entries(entity?.path?.[path]?.op ?? {}).some(([opname, op]) => method === op?.method && entities(project).some((own) => undefined !== own?.path?.[path]?.op?.[opname]?.transform?.res)));
 }
 function handleErrors(ctx, errs) {
     if (0 < errs.length) {
@@ -195,7 +271,7 @@ function handleErrors(ctx, errs) {
         throw summary;
     }
 }
-async function buildBaseGuide(ctx) {
+async function baseGuideOf(ctx) {
     let baseguide;
     if ('heuristic01' === ctx.opts.strategy) {
         baseguide = await (0, heuristic01_1.heuristic01)(ctx);
@@ -206,12 +282,6 @@ async function buildBaseGuide(ctx) {
     else {
         throw new Error('Unknown guide strategy: ' + ctx.opts.strategy);
     }
-    const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix;
-    const guideBlocks = [
-        ...baseGuideHeader(guideprefix),
-        '',
-        'guide: {',
-    ];
     const metrics = baseguide.metrics;
     const epr = 0 < metrics.count.path ? (metrics.count.entity / metrics.count.path).toFixed(3) : -1;
     const emr = 0 < metrics.count.method ? (metrics.count.entity / metrics.count.method).toFixed(3) : -1;
@@ -223,6 +293,16 @@ async function buildBaseGuide(ctx) {
             `paths=${metrics.count.path} methods=${metrics.count.method})`
     });
     validateBaseBuide(ctx, baseguide);
+    return baseguide;
+}
+function writeBaseGuide(ctx, baseguide, leave, reads = true) {
+    const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix;
+    const guideBlocks = [
+        ...baseGuideHeader(guideprefix),
+        '',
+        'guide: {',
+    ];
+    const metrics = baseguide.metrics;
     // A why comment interpolates names from the definition; keep it on its line.
     const sw = (s) => ctx.opts.why?.show ? s.replace(/[\r\n\u2028\u2029]+/g, ' ') : '';
     const qs = (v) => JSON.stringify(v);
@@ -252,6 +332,13 @@ async function buildBaseGuide(ctx) {
                     '  # ent=' + entname + ';' +
                         (entity.orig !== entname && null != entity.orig ? 'orig=' + entity.orig + ';' : '') +
                         path.why_path.join(';') : ''));
+            const pathleft = (0, leave_1.leftOutAll)(Object.values(path.op ?? {})
+                .map((op) => leave[op.method + ' ' + entrykey]));
+            if (null != pathleft) {
+                guideBlocks.push(`      # Left out by guide: leave (${pathleft.join(', ')}). Set` +
+                    ' `active: true` here, and on each operation wanted, in guide.aontu to generate it.');
+                guideBlocks.push(`      active: *false`);
+            }
             if (!(0, struct_1.isempty)(path.action)) {
                 (0, struct_1.items)(path.action).map(([actname, actdesc]) => {
                     const why = sw(0 < (actdesc.why_action ?? []).length ?
@@ -275,6 +362,12 @@ async function buildBaseGuide(ctx) {
                 });
             }
             (0, struct_1.items)(path.op).map(([opname, op]) => {
+                const opleft = leave[op.method + ' ' + entrykey];
+                if (null != opleft) {
+                    guideBlocks.push(`      # Left out by guide: leave (${opleft.join(', ')}). Set` +
+                        ' `active: true` on it in guide.aontu to generate it.');
+                    guideBlocks.push(`      op: ${opname}: active: *false`);
+                }
                 guideBlocks.push(`      op: ${opname}: method: *${op.method}` +
                     sw(0 < op.why_op.length ? '  # ' + op.why_op : ''));
                 if (null != op.optype) {
@@ -282,7 +375,7 @@ async function buildBaseGuide(ctx) {
                 }
                 // aontu generates a list default only when it is not parenthesized.
                 const res = op.transform?.res;
-                if (null != res) {
+                if (reads && null != res) {
                     guideBlocks.push(`      op: ${opname}: transform: res: ` +
                         `*${'string' === typeof res ? qt(res) : qs(res)}|top`);
                 }
@@ -300,11 +393,20 @@ async function buildBaseGuide(ctx) {
     (0, struct_1.items)(baseguide.entity).map(([entname, entity]) => {
         guideBlocks.push(`
   entity: ${entname}: {`);
+        const entityleft = (0, leave_1.leftOutAll)(Object.entries(entity.path ?? {})
+            .flatMap(([pathstr, path]) => Object.values(path.op ?? {})
+            .map((op) => leave[op.method + ' ' + pathstr])));
         if (false === entity.active) {
             const why = entity.why_inactive;
             guideBlocks.push(`    # Deactivated by the heuristic` +
                 (null == why ? '' : ` (${why})`) + `. Set` +
                 ` \`active: true\` here in guide.aontu to generate it as an entity.`);
+            guideBlocks.push(`    active: *false`);
+        }
+        else if (null != entityleft) {
+            guideBlocks.push(`    # Left out by guide: leave (${entityleft.join(', ')}). Set` +
+                ' `active: true` here, and on each path and operation wanted, in guide.aontu to' +
+                ' generate it.');
             guideBlocks.push(`    active: *false`);
         }
         guideBlocks.push(...sessionLines(entity.session));

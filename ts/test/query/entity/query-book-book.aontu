@@ -45,6 +45,7 @@ main: kit: entity: book: {
             source: "openapi3"
             version: 2
           }
+          cr: "none"
           m: "QUERY"
           o: "/api/book"
           rs: {
@@ -75,6 +76,7 @@ main: kit: entity: book: {
             source: "openapi3"
             version: 2
           }
+          cr: "none"
           g: {
             params: [
               {

@@ -63,6 +63,8 @@ import {
   nearMissText,
   removeLegacyAon,
   relativizePath,
+  pathsProblem,
+  cutOffProblem,
   getModelPath,
   VALID_CANON,
   CANON_ONE,
@@ -233,6 +235,20 @@ function ApiDef(opts: ApiDefOptions) {
           version: (model.main as any)?.[KIT]?.info?.version,
         },
       } as any)
+
+      if ('OpenAPI' === opts.kind) {
+        const cut = cutOffProblem(defsrc)
+        if (null != cut) {
+          throw new Error('@voxgig/apidef: definition ' + cut +
+            ': the file looks cut off (' + relativizePath(defpath) + ')')
+        }
+        const problem = pathsProblem(def)
+        if (null != problem) {
+          throw new Error('@voxgig/apidef: definition has no paths: ' + problem +
+            ' (' + relativizePath(defpath) + ')')
+        }
+      }
+
       const defkeys = Object.keys(def)
 
       log.info({
@@ -579,6 +595,11 @@ export type {
   ModelEntityFlowStepSpec,
   ModelFlowFile,
 } from './model'
+
+export type {
+  Credential,
+  CredentialCounts,
+} from './credential'
 
 
 export {

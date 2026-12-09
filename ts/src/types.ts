@@ -213,6 +213,17 @@ type ApiDefContext = {
 
   resolved?: ResolvedSpec
   nearmiss?: NearMissEntry[]
+
+  // Warnings about what an operation reads, held until the project guide is read.
+  settle?: ReadWarning[]
+}
+
+
+type ReadWarning = {
+  method: string
+  path: string
+  subject: string
+  advice: string
 }
 
 
@@ -247,6 +258,13 @@ type Guide = {
   control: GuideControl
   security?: Record<string, GuideSecurity>
   server?: Record<string, GuideServer>
+  leave?: GuideLeave
+}
+
+type GuideLeave = {
+  deprecated?: boolean
+  internal?: boolean
+  credential?: { except?: string[] }
 }
 
 type HashOutput = 'hex' | 'base64' | 'base64url'
@@ -400,6 +418,7 @@ export type {
   GuideSecurity,
   GuideHmac,
   GuideServer,
+  GuideLeave,
   GuideEntity,
   GuidePath,
   GuidePathAction,
@@ -408,6 +427,7 @@ export type {
   GuideRenameParam,
   GuidePathOp,
   NearMissEntry,
+  ReadWarning,
 
   KitModel,
 

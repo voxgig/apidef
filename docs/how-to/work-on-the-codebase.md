@@ -85,7 +85,8 @@ cd ts && TEST_PATTERN='depluralize' npm run test-some
 ## CI
 
 `.github/workflows/build.yml` runs `npm ci && npm run build && npm test` in
-`ts/` on Node 24.x and latest across Linux/macOS/Windows. Local Node may be older; the
+`ts/` on Node 24.x and latest, on Linux and Windows for every push and pull
+request, and on macOS each night. Local Node may be older; the
 `aontu` and `@tabnas` peer dependencies declare Node ≥ 24.
 
 The Go golden comparisons (`go/validate_test.go`) read an external

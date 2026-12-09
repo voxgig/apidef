@@ -9,3 +9,5 @@ opdef	envelope	expected
 {"responses":{"200":{"content":{"application/json":{"example":"plain text","examples":{"one":{"value":{"name":"n"}}}}}}}}		["name:string"]
 {"responses":{"200":{"content":{"application/json":{"examples":{"a":{"value":"scalar"},"b":{"value":{"k":1}}}}}}}}		["k:integer"]
 {"responses":{"200":{"example":"x","examples":{"application/json":{"m":true}}}}}		["m:boolean"]
+{"responses":{"200":{"content":{"application/json":{"example":{"data":{"items":[{"id":"x","n":2}]},"meta":{"total":1}}}}}}}	data.items	["id:string","n:integer"]
+{"responses":{"200":{"content":{"application/json":{"example":{"data":{"id":"x"}}}}}}}	data.items	["data:object"]

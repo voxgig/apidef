@@ -595,6 +595,13 @@ type ApiDefContext = {
     work: Record<string, any>;
     resolved?: ResolvedSpec;
     nearmiss?: NearMissEntry[];
+    settle?: ReadWarning[];
+};
+type ReadWarning = {
+    method: string;
+    path: string;
+    subject: string;
+    advice: string;
 };
 type NearMissEntry = {
     route: string;
@@ -620,6 +627,14 @@ type Guide = {
     control: GuideControl;
     security?: Record<string, GuideSecurity>;
     server?: Record<string, GuideServer>;
+    leave?: GuideLeave;
+};
+type GuideLeave = {
+    deprecated?: boolean;
+    internal?: boolean;
+    credential?: {
+        except?: string[];
+    };
 };
 type HashOutput = 'hex' | 'base64' | 'base64url';
 type GuideSecurity = {
@@ -741,6 +756,6 @@ type GuidePathOp = {
     };
 };
 export { KIT, OpenControlShape, OpenModelShape, OpenBuildShape, };
-export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideEntity, GuidePath, GuidePathAction, GuideBinary, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
+export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuidePath, GuidePathAction, GuideBinary, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
 export type { CmpDesc, BasicMethodDesc, MethodDesc, MethodEntityDesc, EntityDesc, EntityPathDesc, PathDesc, OpDesc, } from './desc';
 export type { OpName, ModelEntityRelations, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, ModelOp, ModelEntity, } from './model';

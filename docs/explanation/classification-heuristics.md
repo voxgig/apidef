@@ -124,8 +124,9 @@ records, is `book`. With no component, it is named as one with no literal
 would be: by the noun of the key its shape gives, `sheet` for
 `/fr/{sheetName}{fileExtension}` and `term` for
 `/search/{versionNumber}/q/{term}.{ext}`; else by its parameters,
-operation id, response title or tag; else by the literal padded to three
-letters, `dbn` for a bare `/db`. A trailing verb whose noun is that short is read
+operation id, response title or tag; else by the literal as written, `db`
+for a bare `/db` and `me` for `/me`. Only a single letter is padded to
+three, so a bare `/x` is `xnt`. A trailing verb whose noun is that short is read
 the same way, so `/c/{id}/show`, answering a `Category`, is `category`.
 
 A read whose naming literal is a verb word with no literal before it,
@@ -165,6 +166,23 @@ most components start with `AcmeApi`, `AcmeApiEncodeRequest` names
 names a component exactly, or when it holds a wrapper word as
 `ResponseOk` does. Such a run names a resource or a wrapper instead.
 
+A component name that ends in a literal of its path keeps only the words
+the path shows. `/robots/{id}/nova/lifecycle`, answering a
+`ManagedRobotZetaLifecycle`, is `robot_lifecycle`: `robots` and
+`lifecycle` are segments of the path, and `managed` and `zeta` are in
+none. A parameter name shows its words as well. Where other routes with
+the same parameters answer with the component, a word stays only when each
+of them shows it, so `/robots/{id}/zeta/lifecycle` joins `robot_lifecycle`
+as the action `zeta`. A name that ends in no literal of its path keeps
+every word: `/robots/{id}/nova/dock`, answering a `ManagedRobotDocking`, is
+`managed_robot_docking`.
+
+A `$ref` names a schema only when it points at a whole component. One that
+points inside a component, as `#/components/schemas/Garden/properties/totals`
+does, names nothing, and the route is named from its path as it would be
+for an inline schema: `/gardens/{gardenId}/pages/bed_totals`, whose page
+holds that pointer, is `bed_total`.
+
 A response schema that is an envelope is judged by what it carries, never
 by its own name. An envelope wraps the record in its one structured
 property: for a list operation, an array of records beside nothing but
@@ -172,11 +190,12 @@ paging, like `{ items: [Observation], page, pageSize, total }`; for a
 single-item operation, a lone property like `{ data: Item }`. The guide
 unwraps the envelope and applies the rule below to the record's schema,
 with that schema's count and that schema's name. It starts from the test
-the field transform uses to unwrap a response, so an entity named after a
-record takes its fields from that record too.
+that writes the response transform, and the entity's fields are read
+through that transform, so an entity named after a record takes its fields
+from that record too.
 
-The naming test is narrower than the field transform's, which accepts any
-schema whose only structured property is one list or one nested object. An
+The naming test is narrower than the transform's, which accepts any schema
+whose only structured property is one list or one nested object. An
 envelope declares no `id`, and a single-item envelope holds nothing beside
 the item. A page holds nothing beside its records but paging: a count or
 total, a page number or size, a limit or offset, a cursor, a next or
@@ -222,19 +241,40 @@ is a list and the other is not. Without that evidence the rule holds: a
 gallery's page of artworks and an auction's single lot stay two resources,
 though both carry the artwork record.
 
-A list always reads records rather than the object they arrive in. An object
-holding one list of records beside data of its own, such as a parent beside
-its children, is read through that list. When it holds several, a list named
-for the entity wins. Lists that share one item schema are categories of one
-record, so the list reads the one the definition's example fills, as an SDK's
-definition test counts it. Otherwise it reads the first by name that is not
-named for errors or messages. The entity's own record is not such an
-object, whatever lists it holds: GitLab declares one `API_Entities_Member`
-for `/groups/{id}/billable_members`, which answers with an array of members,
-so the list reads its whole body rather than a member's `custom_attributes`.
+A list always reads records rather than the object they arrive in, and the
+array its body names for its entity comes first. The name may be the
+entity's own, or the last words of it, as `skills` is for `agent_skill`, or
+the array may be the one that holds the entity's own component, as an
+`items` array of apps does for `agent_app`. A page of dreams that carries a
+schedule and a count of waiting runs lists its `dreams`, with no warning
+about the schedule beside them. An object holding one list
+of records beside data of its own, such as a parent beside its children, is
+read through that list. When it holds several, a list named for the entity
+wins. Lists that share one item schema are categories of one record, so the
+list reads the one the definition's example fills, as an SDK's definition
+test counts it. Otherwise it reads the first by name that is not named for
+errors or messages.
+
+A `GET` that would have to read its whole body answers one record, so it is
+a `load`, whatever its path says. A dashboard of a workspace's settings, or
+one view of its activity, is one object however many lists it holds, and a
+list over it would hand the caller a single item it had to unwrap. The
+entity's own record is read the same way: GitLab declares one
+`API_Entities_Member` for `/groups/{id}/billable_members`, which answers
+with an array of members, so the route reads as a load of one member. That
+is the trade-off: where a definition declares one record and the API sends
+many, the guide gives the wrong operation rather than the wrong read, and a
+guide entry corrects either. A page whose one array holds no records stays a
+list, since the paging beside it says it is one, and so does a list of any
+other method, such as a `POST` search, which is a query rather than a read
+of one record.
+
 Each list that drops other lists of records is reported with a warning that
-names them, and so is a list that reads its whole body. A guide entry that
-sets the operation's transform settles either case.
+names them, and so is a list that reads its whole body. A load that unwraps
+one key is held to the same test, so Superlog's alert load, which reads the
+`alert` and drops the `activations` beside it, is reported too. A guide entry
+that sets the operation's transform settles any of these: the build logs
+the warning as resolved, and it no longer counts towards a partial build.
 
 Each reference to a component schema counts once per use in the resolved
 spec, the spec with every `$ref` replaced by the schema it names. A schema
@@ -406,7 +446,11 @@ resource rather than naming one, so there the tag still names, and the
 reads stay on `artifact`. A trailing literal that is a verb, `send` in
 `/message/send`, names the noun before it, and the verb becomes an action
 of `message`; so does the verb after a colon in a custom method, as
-`count` in `/schedules:count` acts on `schedule`. A version segment names no
+`count` in `/schedules:count` acts on `schedule`. The verb names the noun
+before it whatever tag the route carries, a tag that names an earlier
+literal included: `POST /archive/photos/search`, tagged `Archive`, is
+`photo` with the action `search`, and `GET /sso/okta/start`, tagged `sso`,
+is `okta` with the action `start`. A version segment names no
 resource, so in Shortcut's `GET /api/v3/search`, where only `api` and `v3`
 come before the verb, `search` names the route itself. Only the path's first
 version segment ends its base path: a later one versions a sub-API and is
@@ -490,6 +534,29 @@ collections. Each collection whose literal is not the entity's name
 carries that literal as an action, `default_book_acl` and `acl` here, so
 `$action` selects the path and no route is lost in the merge.
 
+Collections that give one name and share no record are separate entities,
+each named for the literal before it. Composal's
+`/api/v1/networking/spaces` and `/api/v1/observability/spaces` both give
+`space` and answer no named schema, so they become `networking_space` and
+`observability_space`, each with plain operations. A collection's record is
+the one its item route answers with, else its own, and a collection with no
+schema shares no record with any other. A version, a key, or the entity's
+own name before the literal names nothing: `/v1/gadgets` and `/v2/gadgets`
+stay `gadget`, and `/files` and `/folders/{folderId}/files` stay `file`.
+
+A key names nothing only while the name it leaves belongs to no other
+collection. Composal's `/api/v1/hosting/apps/{app_id}/environments` and
+`/api/v1/organizations/{organization_id}/verification/projects/{project_id}/environments`
+would both stay `environment`, and they answer an `AppEnvironment` and an
+`EnvironmentDetail`, so each takes the nearest literal before its key and
+becomes `app_environment` or `project_environment`. A key still names
+nothing for a collection whose record is the entity's own, as Statuspage's
+`/pages/{page_id}/components` answers a `Component` and stays `component`.
+A record is the entity's own when its component name, cleaned of the
+definition's namespace and wrapper affixes, is the entity's name. A
+collection that answers no named record keeps the name the literal right
+before it gives.
+
 A record declares an id when it has an `id` field, or the field its item
 route's key names: `/homes/{homeRef}` answers an `Offer` with a
 `homeRef`, so its routes are `offer`. A record inside an envelope that
@@ -560,7 +627,7 @@ gives the tag's own name is not taken by the routes the tag names, since
 they already sit on the entity the item route would join: the SMS Works'
 message reads join `message` beside its send, rather than becoming
 `message_message`. Names compare
-as they are stored, so `ef`, padded to `efn`, meets an `efn` taken
+as they are stored, so `e`, padded to `ent`, meets an `ent` taken
 elsewhere. A collection nested inside this one, as `/well-known/nest/v2/nest`
 is inside `/well-known/nest`, is another resource, so its item routes and
 the routes under them count as outside it. A route that sorts after the
@@ -581,6 +648,17 @@ route counts as taking the segment's name. Apicurio's reads of artifact
 content by content ID and by global ID each select by their own parameter,
 so they share no selector and stay on `artifact`, the entity their tag
 names.
+
+Every method of a path, and of the item path beneath it, then lands on one
+entity: the one the path's `GET` lands on, else the item path's `GET`, else
+the one most of the methods land on. EdgeTier lists a webhook's secrets as
+`event_webhook_secret`, the name of the list's record, while its create and
+delete took `secret`. The list's `GET` decides, so all three are
+`event_webhook_secret`. In a tie, the entity of the method considered first
+wins: `POST`, then `PUT`, `PATCH`, and `DELETE`. Where the entity already
+holds a path, the path keeps its own actions and those of the joined methods
+arrive switched off. An action named for the entity is switched off too,
+since the path is that entity's own collection.
 
 The move is part of the heuristic, so it shapes the base guide and nothing
 after it. When the collection is a resource of its own, `guide.aontu` can
@@ -618,6 +696,22 @@ after `.../packages/nuget` does. A command with no parent route, such as
 Like the collection move, this shapes the base guide, and `guide.aontu` can
 declare the route on an entity of its own again.
 
+Beneath a record's key, a command is judged by what it answers. A `POST` to
+a literal that is no verb word, the only method its path has, acts on the
+record when it answers nothing or answers that record:
+`POST /agents/{agent_id}/desk/marked_read`, which answers nothing, is the
+action `desk_marked_read` on `agent`, though neither literal is a verb word.
+One that answers another record, with an id of its own, creates a child
+instead. EdgeTier's
+`POST /interactions/{interaction_id}/recordings` answers a recording that
+carries its own id, so it is `create` on `recording`, keyed by the
+interaction, rather than an action on `interaction`, and
+`POST /interactions/{interaction_id}/recordings/urls`, which answers no
+record, is then the action `urls` on `recording`. The path alone cannot tell
+a verb from a collection when the literal is a noun, and the answer can: a
+record with an identity of its own is a resource a caller can address
+again, and an answer without one is the result of the command.
+
 ## Actions: the non-CRUD leftovers
 
 A trailing literal after an item selector is not another entity — it is an
@@ -635,7 +729,10 @@ is its result, not an entity. GitHub's
 answers an `ItemCount` and is the action `count` on `croptype`. A trailing
 verb word, or the verb after a custom method's colon, names the noun before
 it whatever it answers with, and joins the entity a read of the item
-returns, however the two paths spell the key.
+returns, however the two paths spell the key. The verb words take in
+lifecycle verbs such as `resolve`, `finalize`, `rotate`, `snooze` and
+`enroll`, so `POST /tickets/resolve` is the action `resolve` on `ticket`,
+while a plural literal stays a noun: `GET /snoozes` lists `snooze`.
 
 A singular literal that is no verb word is a verb on the parent too when
 six things hold: the method writes, the response component occurs nowhere
@@ -807,6 +904,16 @@ the plainest takes the literals that set it apart as its action:
 then the one with fewest literals. A path that needs another required query
 parameter is already apart, and a variant of one path in its query string,
 `GET /widgets?view=full`, stays as it is.
+
+A route the definition marks `deprecated: true` gives way to a current twin.
+Composal keeps a deprecated `/clawder` copy of each agent route beside its
+`/spark` replacement, and the two archive routes of a thread share the
+action `archive`. The current route keeps the plain selector, and the
+deprecated twin joins the literals that set it apart to its action:
+`clawder_archive`, with `archive` switched off on it. Two routes that share
+an action keep it where both are deprecated, or neither is, and the build
+warns that they share a selector. Among paths with no action, a current
+route is plainer than any deprecated one.
 
 ## Parameter renames
 

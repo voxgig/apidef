@@ -8,6 +8,8 @@ import {
 } from '../utility'
 
 import { METHODS } from '../resolved'
+import { credentialCounts } from '../credential'
+import { leaveCounts } from '../leave'
 import { DUPLICATE_PARAMS_KEY, IGNORED_HEADERS_KEY } from '../parse'
 
 import type { TransformResult } from '../transform'
@@ -145,6 +147,14 @@ const topTransform = async function(
   }
   else if (unsecured) {
     kit.info.auth = false
+  }
+
+  const declared = declaresScheme(def, guide)
+  kit.info.credential = credentialCounts(def, guide, declared, kit.info.auth)
+
+  const leave = leaveCounts(def, guide, declared)
+  if (null != leave) {
+    kit.info.leave = leave
   }
 
   for (const ignored of def[IGNORED_HEADERS_KEY] ?? []) {
@@ -728,6 +738,15 @@ function guideDeclarationErrors(guide: any, def: any): string[] {
     }
   }
 
+  const held = guide?.leave?.credential?.except
+  for (const scheme of new Set(Array.isArray(held) ? held : [])) {
+    if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
+      !Object.prototype.hasOwnProperty.call(security, scheme)) {
+      errs.push(guideError('leave', 'credential', 'scheme ' + tick(scheme) +
+        ' is not a security scheme the definition or the guide declares'))
+    }
+  }
+
   return errs
 }
 
@@ -1101,6 +1120,13 @@ function specDeclaresAuth(def: any): boolean {
 }
 
 
+// A guide entry counts as a scheme when withGuideSecurity reads it as one.
+function declaresScheme(def: any, guide: any): boolean {
+  const declared = isObject(guide?.security) ? guide.security : {}
+  return specDeclaresAuth(def) || Object.values(declared).some(isObject)
+}
+
+
 function stringifyInfoScalars(node: any): any {
   if (null == node) return node
   if (Array.isArray(node)) return node.map(stringifyInfoScalars)
@@ -1122,6 +1148,7 @@ export {
   topTransform,
   stringifyInfoScalars,
   resolveSecurity,
+  declaresScheme,
   withGuideSecurity,
   withGuideServers,
   guideDeclarationErrors,

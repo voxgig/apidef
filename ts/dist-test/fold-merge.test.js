@@ -136,5 +136,19 @@ function entity(name, path, extra = {}) {
         node_assert_1.default.deepStrictEqual((0, entity_1.mergeCommandEntities)(guide), []);
         node_assert_1.default.deepStrictEqual(Object.keys(guide.entity).sort(), ['archive', 'disable', 'part', 'thing', 'view']);
     });
+    (0, node_test_1.test)('a route the caller keeps stays an entity, and a command beneath it joins it', () => {
+        const guide = { entity: {
+                call: entity('call', { '/calls/{call_id}': ['load'] }),
+                recording: entity('recording', { '/calls/{call_id}/recordings': ['create'] }),
+                url: entity('url', { '/calls/{call_id}/recordings/urls': ['create'] }),
+            } };
+        const kept = (pathStr) => '/calls/{call_id}/recordings' === pathStr;
+        node_assert_1.default.deepStrictEqual((0, entity_1.mergeCommandEntities)(guide, undefined, kept), ['url']);
+        node_assert_1.default.deepStrictEqual(routes(guide.entity), {
+            call: ['load /calls/{call_id}'],
+            recording: ['create /calls/{call_id}/recordings', 'create /calls/{call_id}/recordings/urls'],
+        });
+        node_assert_1.default.deepStrictEqual(actions(guide, 'recording', '/calls/{call_id}/recordings/urls'), ['urls']);
+    });
 });
 //# sourceMappingURL=fold-merge.test.js.map

@@ -101,6 +101,13 @@ func TopTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		infoMap["auth"] = false
 	}
 
+	declared := declaresScheme(def, ctx.Guide)
+	infoMap["credential"] = credentialCounts(def, ctx.Guide, declared, infoMap["auth"])
+
+	if leave := leaveCounts(def, ctx.Guide, declared); leave != nil {
+		infoMap["leave"] = leave
+	}
+
 	warnIgnoredHeaders(ctx, def)
 	warnDuplicateParams(ctx, def)
 
@@ -558,6 +565,22 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
 		}
 	}
 
+	leave, _ := guide["leave"].(map[string]any)
+	cred, _ := leave["credential"].(map[string]any)
+	held, _ := cred["except"].([]any)
+	seen := map[string]bool{}
+	for _, value := range held {
+		scheme, ok := value.(string)
+		if !ok || seen[scheme] {
+			continue
+		}
+		seen[scheme] = true
+		if _, guided := security[scheme]; definedScheme(def, scheme) == nil && !guided {
+			errs = append(errs, guideError("leave", "credential", "scheme "+tick(scheme)+
+				" is not a security scheme the definition or the guide declares"))
+		}
+	}
+
 	return errs
 }
 
@@ -696,6 +719,20 @@ func specDeclaresAuth(def map[string]any) bool {
 		}
 	}
 
+	return false
+}
+
+// declaresScheme mirrors ts/src/transform/top.ts.
+func declaresScheme(def map[string]any, guide map[string]any) bool {
+	if specDeclaresAuth(def) {
+		return true
+	}
+	declared, _ := guide["security"].(map[string]any)
+	for _, entry := range declared {
+		if _, ok := entry.(map[string]any); ok {
+			return true
+		}
+	}
 	return false
 }
 

@@ -427,18 +427,16 @@ const utility_1 = require("../dist/utility");
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('foo', {}), 'foo');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('abcd', {}), 'abcd');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('abc', {}), 'abc');
-        // 2-char names get padded with "n"
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', {}), 'abn');
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('dc', {}), 'dcn');
+        // 2-char names stand as written
+        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', {}), 'ab');
+        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('dc', {}), 'dc');
         // 1-char names get padded with "nt"
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('d', {}), 'dnt');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('x', {}), 'xnt');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('', {}), 'nt');
-        // No collision: padded name is free
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', { other: {} }), 'abn');
-        // Collision: padded name already taken by a different entity
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', { abn: {} }), 'abn2');
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', { abn: {}, abn2: {} }), 'abn3');
+        // A 2-char name is not padded, so a padded form taken elsewhere is no collision
+        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', { other: {} }), 'ab');
+        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('ab', { abn: {} }), 'ab');
         // No collision when original name is already in entmap (same entity, re-entry)
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('foo', { foo: {} }), 'foo');
         // Short name that doesn't collide after padding
@@ -465,7 +463,7 @@ const utility_1 = require("../dist/utility");
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('hello.world', {}), 'helloworld');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('a!b@c#d', {}), 'abcd');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('foo_bar', {}), 'foo_bar');
-        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('a[b]', {}), 'abn');
+        node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('a[b]', {}), 'ab');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('this_endpoint_is_tailored_for_searches_based_on_product_name', {}), 'this_endpoint_is_tailored_for_searches_based_on_product_name');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('if_you_have_the_name_of_a_specific_software_product_and_want_to_check', {}), 'if_you_have_the_name_of_a_specific_software_product_and_want_to');
         node_assert_1.default.deepStrictEqual((0, utility_1.ensureMinEntityName)('this_is_a_very_long_entity_name_that_goes_well_beyond_the_sixty_seven_character_limit_set', {}), 'this_is_a_very_long_entity_name_that_goes_well_beyond_the_sixty');

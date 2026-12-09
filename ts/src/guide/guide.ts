@@ -12,7 +12,9 @@ import { items, isempty } from '@voxgig/struct'
 import { heuristic01 } from './heuristic01'
 import { graphql01 } from './graphql01'
 
-import { guideDeclarationErrors } from '../transform/top'
+import { declaresScheme, guideDeclarationErrors } from '../transform/top'
+import { leftOut, leftOutAll, leaveCounts, leaveNote } from '../leave'
+import type { LeftOut } from '../leave'
 
 
 import {
@@ -166,14 +168,30 @@ function findConflict(src: string): { line: number, text: string } | null {
 }
 
 
+// Warnings about what an operation reads wait for the project guide; any the
+// guide step leaves, on failure, stand as warnings.
 async function buildGuide(ctx: ApiDefContext): Promise<any> {
+  ctx.settle = []
+  try {
+    return await unifyGuide(ctx)
+  }
+  finally {
+    settleReadWarnings(ctx, null, null)
+    ctx.settle = undefined
+  }
+}
+
+
+async function unifyGuide(ctx: ApiDefContext): Promise<any> {
   const log = ctx.log
   const errs: any[] = []
 
   const folder = Path.resolve(ctx.opts.folder)
 
+  let baseguide: Guide | undefined
   try {
-    await buildBaseGuide(ctx)
+    baseguide = await baseGuideOf(ctx)
+    writeBaseGuide(ctx, baseguide, {})
   }
   catch (err: any) {
     errs.push(err)
@@ -243,29 +261,106 @@ async function buildGuide(ctx: ApiDefContext): Promise<any> {
 
     ctx.work.guideAontuFs = undefined !== opts.fs
 
-    // One AontuError carries every aontu failure, formatted: collect mode
-    // leaves a generation-time failure's message empty.
-    let guideModel: any
-    try {
-      guideModel = aontu.generate(src, opts)
-    }
-    catch (err: any) {
-      errs.push(err)
+    const unify = (): any => {
+      // One AontuError carries every aontu failure, formatted: collect mode
+      // leaves a generation-time failure's message empty.
+      let model: any
+      try {
+        model = aontu.generate(src, opts)
+      }
+      catch (err: any) {
+        errs.push(err)
+      }
+
+      if (0 === errs.length && !isPlainObject(model?.guide)) {
+        errs.push(new Error(missingGuideMessage(relativizePath(guidepath), guideprefix)))
+      }
+
+      handleErrors(ctx, errs)
+
+      return model
     }
 
-    if (0 === errs.length && !isPlainObject(guideModel?.guide)) {
-      errs.push(new Error(missingGuideMessage(relativizePath(guidepath), guideprefix)))
-    }
+    let guideModel = unify()
 
-    if (0 === errs.length) {
-      errs.push(...guideDeclarationErrors(guideModel.guide, ctx.def).map((msg) => new Error(msg)))
-    }
-
+    errs.push(...guideDeclarationErrors(guideModel.guide, ctx.def).map((msg) => new Error(msg)))
     handleErrors(ctx, errs)
+
+    // The switches are read from the project's guide, so the base guide
+    // marks what they leave out only after a first unification.
+    const declared = declaresScheme(ctx.def, guideModel.guide)
+    const counts = leaveCounts(ctx.def, guideModel.guide, declared)
+    let leave: LeftOut = {}
+    if (null != counts) {
+      log.info({ point: 'leave', counts, note: leaveNote(counts) })
+
+      leave = leftOut(ctx.def, guideModel.guide, declared)
+      if (0 < Object.keys(leave).length) {
+        writeBaseGuide(ctx, baseguide as Guide, leave)
+        guideModel = unify()
+      }
+    }
+
+    if (0 < (ctx.settle?.length ?? 0)) {
+      settleReadWarnings(ctx, guideModel.guide,
+        projectGuide(ctx, baseguide as Guide, leave, src, opts))
+    }
 
     return guideModel
 
   }
+}
+
+
+// The guide as the project declares it: unified over the base guide written
+// without its inferred reads, so a transform left is the project's however the
+// entry file reaches the base guide.
+function projectGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut,
+  src: string, opts: any): any {
+  writeBaseGuide(ctx, baseguide, leave, false)
+  try {
+    return aontu.generate(src, opts)?.guide ?? null
+  }
+  catch (_err: any) {
+    return null
+  }
+  finally {
+    writeBaseGuide(ctx, baseguide, leave)
+  }
+}
+
+
+// A warning about an operation's read is settled where the project guide
+// declares that operation's transform: it is logged as resolved and not
+// counted. The rest are warnings.
+function settleReadWarnings(ctx: ApiDefContext, guide: any, project: any) {
+  const held = ctx.settle ?? []
+  ctx.settle = []
+  for (const warning of held) {
+    if (declaresRead(guide, project, warning.method, warning.path)) {
+      ctx.log.info({
+        point: 'warning-resolved',
+        note: warning.subject + ': resolved in guide.aontu',
+      })
+    }
+    else {
+      ctx.warn({ note: warning.subject + ': ' + warning.advice })
+    }
+  }
+}
+
+
+// The guide names the operation by its method under the path; the project
+// declares its transform under that operation's name.
+function declaresRead(guide: any, project: any, method: string, path: string): boolean {
+  if (null == guide || null == project) {
+    return false
+  }
+  const entities = (from: any) => Object.values(from?.entity ?? {}) as any[]
+  return entities(guide).some((entity: any) =>
+    Object.entries(entity?.path?.[path]?.op ?? {}).some(([opname, op]: [string, any]) =>
+      method === op?.method && entities(project).some((own: any) =>
+        undefined !== own?.path?.[path]?.op?.[opname]?.transform?.res)))
 }
 
 
@@ -299,7 +394,7 @@ function handleErrors(ctx: any, errs: any[]) {
 
 
 
-async function buildBaseGuide(ctx: ApiDefContext) {
+async function baseGuideOf(ctx: ApiDefContext): Promise<Guide> {
   let baseguide: Guide
 
   if ('heuristic01' === ctx.opts.strategy) {
@@ -311,14 +406,6 @@ async function buildBaseGuide(ctx: ApiDefContext) {
   else {
     throw new Error('Unknown guide strategy: ' + ctx.opts.strategy)
   }
-
-  const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix
-
-  const guideBlocks = [
-    ...baseGuideHeader(guideprefix),
-    '',
-    'guide: {',
-  ]
 
   const metrics = baseguide.metrics
 
@@ -336,6 +423,21 @@ async function buildBaseGuide(ctx: ApiDefContext) {
   })
 
   validateBaseBuide(ctx, baseguide)
+
+  return baseguide
+}
+
+
+function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut, reads = true) {
+  const guideprefix = null == ctx.opts.outprefix ? '' : ctx.opts.outprefix
+
+  const guideBlocks = [
+    ...baseGuideHeader(guideprefix),
+    '',
+    'guide: {',
+  ]
+
+  const metrics = baseguide.metrics
 
   // A why comment interpolates names from the definition; keep it on its line.
   const sw = (s: string) => ctx.opts.why?.show ? s.replace(/[\r\n\u2028\u2029]+/g, ' ') : ''
@@ -379,6 +481,14 @@ async function buildBaseGuide(ctx: ApiDefContext) {
           (entity.orig !== entname && null != entity.orig ? 'orig=' + entity.orig + ';' : '') +
           path.why_path.join(';') : ''))
 
+      const pathleft = leftOutAll(Object.values(path.op ?? {})
+        .map((op: GuidePathOp) => leave[op.method + ' ' + entrykey]))
+      if (null != pathleft) {
+        guideBlocks.push(`      # Left out by guide: leave (${pathleft.join(', ')}). Set` +
+          ' `active: true` here, and on each operation wanted, in guide.aontu to generate it.')
+        guideBlocks.push(`      active: *false`)
+      }
+
       if (!isempty(path.action)) {
         items(path.action).map(([actname, actdesc]: [string, GuidePathAction]) => {
           const why = sw(0 < (actdesc.why_action ?? []).length ?
@@ -404,6 +514,12 @@ async function buildBaseGuide(ctx: ApiDefContext) {
       }
 
       items(path.op).map(([opname, op]: [string, GuidePathOp]) => {
+        const opleft = leave[op.method + ' ' + entrykey]
+        if (null != opleft) {
+          guideBlocks.push(`      # Left out by guide: leave (${opleft.join(', ')}). Set` +
+            ' `active: true` on it in guide.aontu to generate it.')
+          guideBlocks.push(`      op: ${opname}: active: *false`)
+        }
         guideBlocks.push(`      op: ${opname}: method: *${op.method}` +
           sw(0 < op.why_op.length ? '  # ' + op.why_op : ''))
         if (null != op.optype) {
@@ -411,7 +527,7 @@ async function buildBaseGuide(ctx: ApiDefContext) {
         }
         // aontu generates a list default only when it is not parenthesized.
         const res = op.transform?.res
-        if (null != res) {
+        if (reads && null != res) {
           guideBlocks.push(`      op: ${opname}: transform: res: ` +
             `*${'string' === typeof res ? qt(res) : qs(res)}|top`)
         }
@@ -433,12 +549,22 @@ async function buildBaseGuide(ctx: ApiDefContext) {
     guideBlocks.push(`
   entity: ${entname}: {`)
 
+    const entityleft = leftOutAll(Object.entries(entity.path ?? {})
+      .flatMap(([pathstr, path]: [string, GuidePath]) => Object.values(path.op ?? {})
+        .map((op: GuidePathOp) => leave[op.method + ' ' + pathstr])))
+
     if (false === entity.active) {
       const why = (entity as any).why_inactive
       guideBlocks.push(
         `    # Deactivated by the heuristic` +
         (null == why ? '' : ` (${why})`) + `. Set` +
         ` \`active: true\` here in guide.aontu to generate it as an entity.`)
+      guideBlocks.push(`    active: *false`)
+    }
+    else if (null != entityleft) {
+      guideBlocks.push(`    # Left out by guide: leave (${entityleft.join(', ')}). Set` +
+        ' `active: true` here, and on each path and operation wanted, in guide.aontu to' +
+        ' generate it.')
       guideBlocks.push(`    active: *false`)
     }
 

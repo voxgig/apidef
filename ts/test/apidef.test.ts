@@ -475,8 +475,9 @@ describe('apidef', () => {
     assert.strictEqual(entities.greenhouse.op.create.points[0].t.req, '`reqdata`')
     assert.deepStrictEqual(entities.kennel.op.create.points[0].t.req, { kennel: '`reqdata`' })
 
-    // Such a body gives the fields of the record it wraps, not the wrapper.
-    assert.deepStrictEqual(Object.keys(entities.kennel.fields).sort(), ['breed', 'name'])
+    // Such a body gives the fields of the record it wraps, not the wrapper,
+    // and the create's answer, its 201, gives the record's own.
+    assert.deepStrictEqual(Object.keys(entities.kennel.fields).sort(), ['breed', 'id', 'name'])
   })
 
 
@@ -879,20 +880,19 @@ describe('apidef', () => {
     const search = 'artifact_search_endpoints_from_groups_and_versions_and_branches_and'
     const admin = 'registry_administration_endpoints_for_role_mappings_and_config'
     assert.deepStrictEqual(Object.keys(entities).sort(),
-      ['aaa_ijn', 'aaa_kit', 'abc', 'agent', 'agent_card', 'artifact', search, search + '2',
-        search + '3', 'bcd', 'cask', 'cde', 'crate', 'dbase', 'dbn', 'dbset', 'dsn', 'dsx',
-        'dtn', 'dun', 'efn', 'efn2', 'ghn', 'hive', 'ijn', 'kiln', 'kit', 'ledger', 'mcp_tool',
-        'nest', 'note', 'note2', 'oven', 'parcel', 'pot', 'qqn', 'qrs', 'qrs_admin_qrs', 'qrt',
-        admin, admin + '2', 'repo', 'rrn', 'sched', 'schema', 'uvn', 'vault', 'well_known_agent',
-        'well_known_cask', 'well_known_crate', 'well_known_db', 'well_known_dbase', disco,
-        disco + '2', disco + '3', 'well_known_ds', 'well_known_dt', 'well_known_du',
-        'well_known_ef', 'well_known_gh', 'well_known_hive', 'well_known_ledger',
+      ['aaa_gnt', 'aaa_kit', 'abc', 'agent', 'agent_card', 'artifact', search, search + '2',
+        search + '3', 'bcd', 'cask', 'cde', 'crate', 'db', 'dbase', 'dbset', 'ds', 'dsx', 'dt',
+        'dtn', 'du', 'dun', 'ef', 'efn', 'efn2', 'ent', 'gh', 'ghn', 'gnt', 'hive', 'ij', 'ijn',
+        'kiln', 'kit', 'ledger', 'mcp_tool', 'nest', 'note', 'note2', 'oven', 'parcel', 'pot',
+        'qq', 'qrs', 'qrs_admin_qrs', 'qrt', admin, admin + '2', 'repo', 'rr', 'sched',
+        'schema', 'uv', 'uvn', 'vault', 'well_known_agent', 'well_known_cask',
+        'well_known_crate', 'well_known_db', 'well_known_dbase', disco, disco + '2',
+        disco + '3', 'well_known_ds', 'well_known_e', 'well_known_hive', 'well_known_ledger',
         'well_known_nest', 'well_known_nest2', 'well_known_qq', 'well_known_qq2',
-        'well_known_repo', 'well_known_rr', 'well_known_rr2', 'well_known_uvn',
-        'well_known_xyn', 'widget', 'xyn', 'zzz'])
+        'well_known_repo', 'well_known_rr', 'well_known_rr2', 'widget', 'xy', 'xyn', 'zzz'])
     assert.deepStrictEqual(bres.ctx.warn.history.map((w: any) => w.note)
       .filter((note: string) => /same selector/.test(note)), [])
-    assert.deepStrictEqual(paths('agent', 'list'), ['/well-known/agent.json'])
+    assert.deepStrictEqual(paths('agent', 'load'), ['/well-known/agent.json'])
     assert.deepStrictEqual(paths('well_known_agent', 'list'), ['/well-known/agents'])
     assert.deepStrictEqual(paths('well_known_agent', 'load'),
       ['/well-known/agents/{groupId}/{artifactId}'])
@@ -903,7 +903,7 @@ describe('apidef', () => {
       ['/well-known/schemas/{schemaType}/{version}'])
     assert.deepStrictEqual(paths('artifact', 'load'),
       ['/ids/contentIds/{contentId}', '/ids/globalIds/{globalId}'])
-    assert.deepStrictEqual(paths('dbn', 'load'), ['/other/db'])
+    assert.deepStrictEqual(paths('db', 'load'), ['/other/db'])
     assert.deepStrictEqual(paths('well_known_db', 'load'),
       ['/well-known/db', '/well-known/db/{id}'])
     assert.deepStrictEqual(paths('ledger', 'create'), ['/aaa/ledger/{id}/history'])
@@ -911,16 +911,16 @@ describe('apidef', () => {
     assert.deepStrictEqual(paths('dbase', 'create'), ['/zzz/dbase/{id}/history'])
     assert.deepStrictEqual(paths('well_known_dbase', 'load'),
       ['/well-known/dbase', '/well-known/dbase/{id}'])
-    assert.deepStrictEqual(paths('agent_card', 'list'),
+    assert.deepStrictEqual(paths('agent_card', 'load'),
       ['/well-known/agent-card.json'])
     assert.deepStrictEqual(paths('zzz', 'load'), ['/zzz/{id}/dbset'])
     assert.deepStrictEqual(paths('dbset', 'load'), ['/well-known/dbset/{id}'])
-    assert.deepStrictEqual(paths('dsn', 'load'), ['/aaa/ds/{id}'])
+    assert.deepStrictEqual(paths('ds', 'load'), ['/aaa/ds/{id}'])
     assert.deepStrictEqual(paths('well_known_ds', 'load'), ['/well-known/ds/{id}'])
     assert.deepStrictEqual(paths('dtn', 'load'), ['/zzz/dtn'])
-    assert.deepStrictEqual(paths('well_known_dt', 'load'), ['/well-known/dt/{id}'])
+    assert.deepStrictEqual(paths('dt', 'load'), ['/well-known/dt/{id}'])
     assert.deepStrictEqual(paths('dun', 'load'), ['/aaa/dun'])
-    assert.deepStrictEqual(paths('well_known_du', 'load'), ['/well-known/du/{id}'])
+    assert.deepStrictEqual(paths('du', 'load'), ['/well-known/du/{id}'])
     assert.deepStrictEqual(paths('widget', 'load'), ['/zzz/vault/{id}'])
     assert.deepStrictEqual(paths('widget', 'create'), ['/zzz/vault/{id}/merge'])
     assert.deepStrictEqual(paths('vault', 'load'), ['/well-known/vault/{id}'])
@@ -931,27 +931,32 @@ describe('apidef', () => {
     assert.deepStrictEqual(paths('parcel', 'load'), ['/crates/{id}'])
     assert.deepStrictEqual(paths('crate', 'load'), ['/zzz/crate/{id}'])
     assert.deepStrictEqual(paths('well_known_crate', 'load'), ['/well-known/crate/{id}'])
-    assert.deepStrictEqual(paths('xyn', 'load'), ['/zzz/xy'])
-    assert.deepStrictEqual(paths('well_known_xyn', 'load'), ['/well-known/xyn/{id}'])
-    assert.deepStrictEqual(paths('uvn', 'load'), ['/aaa/uv'])
-    assert.deepStrictEqual(paths('well_known_uvn', 'load'), ['/well-known/uvn/{id}'])
-    assert.deepStrictEqual(paths('qqn', 'load'), ['/aaa/qq'])
+    assert.deepStrictEqual(paths('xy', 'load'), ['/zzz/xy'])
+    assert.deepStrictEqual(paths('xyn', 'load'), ['/well-known/xyn/{id}'])
+    assert.deepStrictEqual(paths('uv', 'load'), ['/aaa/uv'])
+    assert.deepStrictEqual(paths('uvn', 'load'), ['/well-known/uvn/{id}'])
+    assert.deepStrictEqual(paths('qq', 'load'), ['/aaa/qq'])
     assert.deepStrictEqual(paths('well_known_qq', 'load'), ['/well-known/qq/{id}'])
     assert.deepStrictEqual(paths('well_known_qq2', 'load'), ['/well-known/v2/qq/{id}'])
-    assert.deepStrictEqual(paths('rrn', 'load'), ['/aaa/rr'])
+    assert.deepStrictEqual(paths('rr', 'load'), ['/aaa/rr'])
     assert.deepStrictEqual(paths('well_known_rr', 'load'), ['/zzz/well_known_rr/{id}'])
     assert.deepStrictEqual(paths('well_known_rr2', 'load'), ['/well-known/rr/{id}'])
 
-    // Names compare in their stored form: Aaa's item routes take efn and ghn
-    // first, which ef and gh are stored as, so WellKnown's take its name, and
-    // in the other order WellKnown's ij takes ijn first.
+    // Names compare in their stored form: Aaa's item route takes ent first,
+    // which e is stored as, so WellKnown's takes its name, and in the other
+    // order WellKnown's g takes gnt first. Only one letter is padded, so ef
+    // and efn stay apart.
+    assert.deepStrictEqual(paths('ent', 'load'), ['/aaa/ent/{id}'])
+    assert.deepStrictEqual(paths('well_known_e', 'load'), ['/well-known/e/{id}'])
+    assert.deepStrictEqual(paths('gnt', 'load'), ['/well-known/g/{id}'])
+    assert.deepStrictEqual(paths('aaa_gnt', 'load'), ['/zzz/gnt/{id}'])
     assert.deepStrictEqual(paths('efn', 'load'), ['/aaa/efn/{id}'])
-    assert.deepStrictEqual(paths('well_known_ef', 'load'), ['/well-known/ef/{id}'])
+    assert.deepStrictEqual(paths('ef', 'load'), ['/well-known/ef/{id}'])
     assert.deepStrictEqual(paths('efn2', 'load'), ['/zzz/efn2/{id}'])
     assert.deepStrictEqual(paths('ghn', 'load'), ['/aaa/ghn/{id}'])
-    assert.deepStrictEqual(paths('well_known_gh', 'load'), ['/well-known/gh/{id}'])
-    assert.deepStrictEqual(paths('ijn', 'load'), ['/well-known/ij/{id}'])
-    assert.deepStrictEqual(paths('aaa_ijn', 'load'), ['/zzz/ijn/{id}'])
+    assert.deepStrictEqual(paths('gh', 'load'), ['/well-known/gh/{id}'])
+    assert.deepStrictEqual(paths('ij', 'load'), ['/well-known/ij/{id}'])
+    assert.deepStrictEqual(paths('ijn', 'load'), ['/zzz/ijn/{id}'])
 
     // Past the stored length the number follows the stored form, where a cut
     // cannot drop it, and a verb on the item route joins it; a cut name stays
@@ -2362,6 +2367,98 @@ def: '${outprefix}def.yaml'
         .filter((note: any) => /double braces/.test(note)),
       ['server URL `http://{{base_url}}` writes its variables in Postman\'s double' +
         ' braces: taken as `http://{base_url}`'])
+  })
+
+
+  // Each source builds, or fails before any step with a message that starts
+  // with its head and names the file. go/apidef_test.go mirrors the cases.
+  async function definitionSources(cases: [string, string, string | null][]) {
+    const Os = require('node:os')
+    const Path = require('node:path')
+
+    for (const [name, src, head] of cases) {
+      const def = name + '-def.json'
+      const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-paths-'))
+      const folder = Path.join(dir, 'model')
+      Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true })
+      Fs.mkdirSync(Path.join(dir, 'def'))
+      Fs.writeFileSync(Path.join(dir, 'def', def), src)
+      Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'),
+        '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n')
+
+      const build = await ApiDef.makeBuild({ folder })
+      const bres = await build(
+        { name: 'shop', def },
+        {
+          spec: {
+            base: folder,
+            buildargs: {
+              apidef: {
+                ctrl: { step: {
+                  parse: true, guide: true, transformers: true,
+                  builders: false, generate: false,
+                } }
+              }
+            }
+          }
+        },
+        {}
+      )
+      Fs.rmSync(dir, { recursive: true, force: true })
+
+      if (null == head) {
+        assert.ok(bres.ok, name + ': ' + bres.err?.message)
+        continue
+      }
+      assert.strictEqual(bres.ok, false, name)
+      assert.deepStrictEqual(bres.steps, [], name)
+      const message = String(bres.err?.message)
+      assert.ok(message.startsWith(head), message)
+      assert.ok(message.endsWith(def + ')'), message)
+    }
+  }
+
+  const SHOP = '{"openapi":"3.0.3","info":{"title":"Shop","version":"1.0.0"},' +
+    '"servers":[{"url":"https://example.com"}]'
+
+  test('definition-without-paths', async () => {
+    const none = '@voxgig/apidef: definition has no paths: '
+    await definitionSources([
+      ['missing', SHOP + '}', none + '"paths" is missing ('],
+      ['null', SHOP + ',"paths":null}', none + '"paths" is null, not an object ('],
+      ['array', SHOP + ',"paths":[]}', none + '"paths" is an array, not an object ('],
+      ['text', SHOP + ',"paths":"none"}', none + '"paths" is a string, not an object ('],
+      ['empty', SHOP + ',"paths":{}}', null],
+    ])
+  })
+
+  // A source cut off anywhere fails, and a complete one builds however
+  // leniently it is written.
+  test('definition-cut-off', async () => {
+    const cut = '@voxgig/apidef: definition ends with a bracket still open: ' +
+      'the file looks cut off ('
+    const open = '@voxgig/apidef: definition ends inside a string: ' +
+      'the file looks cut off ('
+    const path = '"paths":{"/shops/{id}":{"get":{"responses":' +
+      '{"200":{"description":"a [shop] {"}}}}}'
+    const get = SHOP + ',"paths":{"/shops/{id}":{"get":{'
+    await definitionSources([
+      ['after-paths', SHOP + ',"paths":', cut],
+      ['paths-brace', SHOP + ',"paths":{', cut],
+      ['mid-path', get + '"responses":', cut],
+      ['in-string', get + '"summary":"a sho', open],
+      ['after-backslash', get + '"summary":"a\\', open],
+      // The parser refuses a key cut off inside its string before the check.
+      ['in-key', SHOP + ',"paths":{"/shops/{i', '@voxgig/apidef: '],
+      ['brackets-in-strings', SHOP + ',' + path + '}', null],
+      ['escaped-quotes', SHOP.replace('"Shop"', '"say \\"hi\\" {"') + ',' + path + ',}', null],
+      ['comments', SHOP + ', /* a { [ comment */ // and another {\n' + path + '}', null],
+      ['trailing-commas', SHOP.replace('"}]', '"},]') + ',' + path + ',}', null],
+      ['flow-yaml', '{openapi: 3.0.3, info: {title: It\'s a shop, version: 1.0.0}, ' +
+        'servers: [{url: \'https://example.com\'}], paths: {\'/shops/{id}\': ' +
+        '{get: {responses: {\'200\': {description: \'a [shop] {\'}}}}}}', null],
+      ['empty-paths', SHOP + ', paths: {}}', null],
+    ])
   })
 
 

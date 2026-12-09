@@ -7,6 +7,8 @@ exports.buildRelations = buildRelations;
 exports.mergeCollectionPaths = mergeCollectionPaths;
 exports.mergeFoldedEntities = mergeFoldedEntities;
 exports.mergeCommandEntities = mergeCommandEntities;
+exports.joinPathMethods = joinPathMethods;
+exports.separateNamespaces = separateNamespaces;
 exports.separateSharedPoints = separateSharedPoints;
 const jostraca_1 = require("jostraca");
 const types_1 = require("../types");
@@ -225,8 +227,9 @@ const WRITE_OPS = ['create', 'update', 'patch', 'remove'];
 // Entities are minimised: an entity whose one route writes to a literal
 // straight beneath another entity's route is a command on that entity. The
 // route joins it with the literal, spelled as written, as its action, and
-// takes the parameter names that entity's route gives. Guide stage only.
-function mergeCommandEntities(guide, log) {
+// takes the parameter names that entity's route gives. A route `stays`
+// keeps is an entity of its own. Guide stage only.
+function mergeCommandEntities(guide, log, stays) {
     const entities = guide.entity;
     const live = (ename) => null != entities[ename] && false !== entities[ename].active;
     const commandPath = (ename) => {
@@ -242,7 +245,8 @@ function mergeCommandEntities(guide, log) {
         .some((opname) => !WRITE_OPS.includes(opname));
     // Shallowest first, so a command beneath another joins where that one went.
     const depth = (ename) => (0, utility_1.guidePath)(commandPath(ename)).split('/').length;
-    const order = Object.keys(entities).filter((ename) => null != commandPath(ename))
+    const order = Object.keys(entities).filter((ename) => null != commandPath(ename) &&
+        true !== stays?.(commandPath(ename)))
         .sort((a, b) => depth(a) - depth(b) || (0, refcount_1.byCodePoint)(a, b));
     const merged = [];
     for (const ename of order) {
@@ -284,11 +288,178 @@ function mergeCommandEntities(guide, log) {
     }
     return merged;
 }
-// Points of one operation that share a selector reach only the first, so
-// each path beyond the plainest takes the literals that set it apart as its
-// action. The plainest is the one whose last literal names the entity, then
-// the one with fewest literals. Variants of one path in its query string or fragment stay as they
-// are. Guide stage only.
+// The methods of a path and of the item path beneath it land on one entity:
+// the one the path's GET lands on, else the item path's GET, else the one
+// most of them land on, the method considered first deciding a tie. Where the
+// target already holds a route, its actions stand and the others are switched
+// off. Guide stage only.
+function joinPathMethods(guide, log, rank) {
+    const entities = guide.entity;
+    const units = {};
+    for (const ename of Object.keys(entities).sort(refcount_1.byCodePoint)) {
+        if (false === entities[ename].active)
+            continue;
+        for (const pathStr of Object.keys(entities[ename].path ?? {}).sort(refcount_1.byCodePoint)) {
+            const unit = pathUnit(pathStr);
+            for (const op of Object.values(entities[ename].path[pathStr].op ?? {})) {
+                (units[unit] = units[unit] ?? []).push({ ename, pathStr, method: String(op?.method ?? '').toUpperCase() });
+            }
+        }
+    }
+    const emptied = [];
+    for (const unit of Object.keys(units).sort(refcount_1.byCodePoint)) {
+        const held = units[unit].filter((h) => null != entities[h.ename]);
+        const enames = [...new Set(held.map((h) => h.ename))];
+        if (enames.length < 2)
+            continue;
+        const gets = held.filter((h) => 'GET' === h.method).sort((a, b) => (0, refcount_1.byCodePoint)(a.pathStr, b.pathStr));
+        const read = gets.find((h) => unit === pathUnit(h.pathStr, false)) ?? gets[0];
+        const count = (ename) => held.filter((h) => h.ename === ename).length;
+        const first = (ename) => Math.min(...held.filter((h) => h.ename === ename)
+            .map((h) => rank?.(h.method) ?? 0));
+        const target = read?.ename ?? enames.slice().sort((a, b) => count(b) - count(a) || first(a) - first(b) || (0, refcount_1.byCodePoint)(a, b))[0];
+        for (const ename of enames.filter((name) => name !== target)) {
+            const paths = [...new Set(held.filter((h) => h.ename === ename).map((h) => h.pathStr))];
+            for (const pathStr of paths) {
+                joinPath(entities[ename], entities[target], pathStr);
+                withdrawNamedAction(entities[target], target, pathStr);
+                const joined = entities[target].path[pathStr];
+                joined.why_path = [...(joined.why_path ?? []),
+                    'path-methods=' + target + '/' + (null == read ? 'majority' : 'GET')];
+            }
+            if (0 === Object.keys(entities[ename].path ?? {}).length) {
+                delete entities[ename];
+                emptied.push(ename);
+            }
+            log?.info?.({
+                point: 'path-methods-join', unit, from: ename, to: target, paths,
+                note: `methods of ${unit} landed on ${ename} and ${target}; they join ${target}` +
+                    (null == read ? ', which most of them land on.' : ', which its GET lands on.'),
+            });
+        }
+    }
+    return emptied;
+}
+// Same-named collections that share no record become entities named for the
+// literal before each: `/networking/spaces` is `networking_space`. A version
+// or the entity's own name there adds nothing, and a key adds only as noted
+// below. A collection has an item route or a plural literal, and its record is
+// its item route's, else its own. Guide stage only.
+function separateNamespaces(guide, log, recordRef, isVersion, recordName) {
+    const entities = guide.entity;
+    const added = [];
+    const emptied = [];
+    const methodsOf = (pathDesc) => Object.values(pathDesc?.op ?? {})
+        .map((op) => String(op?.method ?? '').toUpperCase());
+    const plural = (part) => (0, utility_1.depluralize)((0, jostraca_1.snakify)(part)) !== (0, jostraca_1.snakify)(part);
+    for (const ename of Object.keys(entities).sort(refcount_1.byCodePoint)) {
+        const entity = entities[ename];
+        if (null == entity || false === entity.active)
+            continue;
+        const under = {};
+        const routes = {};
+        const many = {};
+        const literal = {};
+        const keyed = {};
+        const spaceOf = (part) => {
+            const ns = null == part || (0, utility_1.isParam)(part) || true === isVersion?.(part) ? '' : (0, utility_1.literalName)(part);
+            return '' === ns || ename === ns ? null : ns;
+        };
+        for (const pathStr of Object.keys(entity.path ?? {}).sort(refcount_1.byCodePoint)) {
+            const parts = (0, utility_1.guideParts)(pathStr);
+            let at = parts.length - 1;
+            while (0 <= at && ((0, utility_1.isParam)(parts[at]) || (0, utility_1.literalName)(parts[at]) !== ename))
+                at--;
+            if (at < 0)
+                continue;
+            const key = '/' + parts.slice(0, at + 1)
+                .map((part) => (0, utility_1.isParam)(part) ? '{}' : true === isVersion?.(part) ? 'v' : part).join('/');
+            under[pathStr] = key;
+            many[key] = plural(parts[at]);
+            const rest = parts.slice(at + 1);
+            if (0 === rest.length || (1 === rest.length && (0, utility_1.isParam)(rest[0]))) {
+                (routes[key] = routes[key] ?? []).push({ pathStr, item: 1 === rest.length });
+            }
+            let before = at - 1;
+            while (0 <= before && (0, utility_1.isParam)(parts[before]))
+                before--;
+            literal[key] = spaceOf(parts[at - 1]);
+            keyed[key] = spaceOf(parts[before]);
+        }
+        const keys = Object.keys(routes).filter((key) => many[key] || routes[key].some((route) => route.item)).sort(refcount_1.byCodePoint);
+        if (keys.length < 2)
+            continue;
+        const recordOf = (key) => {
+            const ordered = routes[key].slice().sort((a, b) => Number(b.item) - Number(a.item) || (0, refcount_1.byCodePoint)(a.pathStr, b.pathStr));
+            for (const { pathStr, item } of ordered) {
+                const ref = recordRef?.(pathStr, methodsOf(entity.path[pathStr]), !item) ?? null;
+                if (null != ref)
+                    return ref;
+            }
+            return null;
+        };
+        const groups = {};
+        for (const key of keys) {
+            const id = recordOf(key) ?? '\t' + key;
+            (groups[id] = groups[id] ?? []).push(key);
+        }
+        if (Object.keys(groups).length < 2)
+            continue;
+        const nameOf = (members, space) => {
+            const spaces = [...new Set(members.map((key) => space[key]))];
+            return 1 === spaces.length && null != spaces[0] ? spaces[0] + '_' + ename : ename;
+        };
+        const ids = Object.keys(groups);
+        const plain = {};
+        ids.forEach((id) => (plain[id] = nameOf(groups[id], literal)));
+        const named = {};
+        const byKey = {};
+        for (const id of ids) {
+            // Where another group's name meets its own, a named record that is not
+            // the entity's own takes the literal before its key.
+            const meets = ids.some((other) => other !== id && plain[other] === plain[id]);
+            const name = meets && !id.startsWith('\t') && ename !== recordName?.(id) ?
+                nameOf(groups[id], keyed) : plain[id];
+            for (const key of groups[id]) {
+                named[key] = name;
+                byKey[key] = name !== plain[id];
+            }
+        }
+        if (new Set(keys.map((key) => named[key])).size < 2)
+            continue;
+        for (const key of keys) {
+            const name = named[key];
+            if (name === ename || false === entities[name]?.active)
+                continue;
+            if (null == entities[name]) {
+                entities[name] = { name, orig: entity.orig, path: {} };
+                added.push(name);
+            }
+            const paths = Object.keys(under).filter((pathStr) => under[pathStr] === key);
+            for (const pathStr of paths) {
+                movePath(entity, entities[name], pathStr);
+                withdrawNamedAction(entities[name], name, pathStr);
+                const moved = entities[name].path[pathStr];
+                moved.why_path = [...(moved.why_path ?? []), 'namespace-collection=' + name];
+            }
+            log?.info?.({
+                point: 'namespace-collection', from: ename, to: name, collection: key, paths,
+                note: `collections of ${ename} share no record; ${key} is ${name}, ` +
+                    `named for the literal before ${byKey[key] ? 'its key' : 'it'}.`,
+            });
+        }
+        if (0 === Object.keys(entity.path ?? {}).length) {
+            delete entities[ename];
+            emptied.push(ename);
+        }
+    }
+    return { added, emptied };
+}
+// Points of one operation that share a selector reach only the first, so each
+// path beyond the plainest (a current route before a deprecated one, then one
+// whose last literal names the entity, then fewest literals) takes the literals
+// that set it apart as its action. Variants of one path in its query string or
+// fragment stay as they are. Guide stage only.
 function separateSharedPoints(guide, def, log) {
     const separated = [];
     const literals = (key) => (0, utility_1.selectorParts)(key).filter((part) => !(0, utility_1.isParam)(part));
@@ -300,31 +471,40 @@ function separateSharedPoints(guide, def, log) {
         const entity = guide.entity[ename];
         if (false === entity.active)
             continue;
-        const groups = {};
-        const reserved = {};
+        const deprecated = (pathStr, opname) => true === def?.paths?.[pathStr]?.[String(entity.path[pathStr]?.op?.[opname]?.method ?? '').toLowerCase()]?.deprecated;
+        const names = (key) => (0, utility_1.depluralize)((0, jostraca_1.snakify)(literals(key).pop() ?? '')) === ename ? 0 : 1;
+        const plainest = (a, b) => names(a) - names(b) ||
+            literals(a).length - literals(b).length || a.length - b.length || (0, refcount_1.byCodePoint)(a, b);
+        const points = [];
         for (const pathStr of Object.keys(entity.path ?? {}).sort(refcount_1.byCodePoint)) {
             const gpath = entity.path[pathStr];
-            const actions = Object.keys((0, utility_1.activeActions)(gpath.action));
             const renames = gpath.rename?.param ?? {};
             const params = (0, utility_1.guideParts)(pathStr).filter(utility_1.isParam).map(utility_1.paramOf)
                 .map((param) => (0, utility_1.canonize)(renames[param]?.target ?? param));
             for (const opname of Object.keys(gpath.op ?? {}).sort(refcount_1.byCodePoint)) {
                 const method = String(gpath.op[opname]?.method ?? '').toLowerCase();
                 const exist = [...params, ...requiredArgs(def, pathStr, method)].sort(refcount_1.byCodePoint);
-                const key = opname + '\t' + exist.join(',');
-                if (0 < actions.length) {
-                    actions.forEach((action) => (reserved[key] = reserved[key] ?? new Set()).add(action));
-                }
-                else {
-                    (groups[key] = groups[key] ?? []).push(pathStr);
-                }
+                points.push({ pathStr, opname, key: opname + '\t' + exist.join(',') });
+            }
+        }
+        separated.push(...separateDeprecatedTwins(entity, ename, points, deprecated, literals, actionOf, plainest, log));
+        const groups = {};
+        const reserved = {};
+        for (const { pathStr, key } of points) {
+            const actions = Object.keys((0, utility_1.activeActions)(entity.path[pathStr].action));
+            if (0 < actions.length) {
+                actions.forEach((action) => (reserved[key] = reserved[key] ?? new Set()).add(action));
+            }
+            else {
+                (groups[key] = groups[key] ?? []).push(pathStr);
             }
         }
         for (const key of Object.keys(groups).sort(refcount_1.byCodePoint)) {
             const paths = groups[key].filter((pathStr) => 0 === Object.keys((0, utility_1.activeActions)(entity.path[pathStr]?.action)).length);
-            const names = (key) => (0, utility_1.depluralize)((0, jostraca_1.snakify)(literals(key).pop() ?? '')) === ename ? 0 : 1;
-            const keys = [...new Set(paths.map(utility_1.selectorPath))].sort((a, b) => names(a) - names(b) || literals(a).length - literals(b).length ||
-                a.length - b.length || (0, refcount_1.byCodePoint)(a, b));
+            const opname = key.slice(0, key.indexOf('\t'));
+            const old = (sel) => paths.filter((pathStr) => (0, utility_1.selectorPath)(pathStr) === sel)
+                .every((pathStr) => deprecated(pathStr, opname)) ? 1 : 0;
+            const keys = [...new Set(paths.map(utility_1.selectorPath))].sort((a, b) => old(a) - old(b) || plainest(a, b));
             if (keys.length < 2)
                 continue;
             const plain = keys[0];
@@ -349,6 +529,57 @@ function separateSharedPoints(guide, def, log) {
                 point: 'shared-selector-actions', entity: ename, plain, paths,
                 note: `points of ${ename} shared a selector; each path beyond ${plain} ` +
                     'takes the literals that set it apart as its action.'
+            });
+        }
+    }
+    return separated;
+}
+// A deprecated route whose points share their operation, arguments and action
+// with a current route's takes the literals that set it apart from the
+// plainest current route, joined to each of its actions, and its own actions
+// are switched off. Neither or both deprecated, the routes stay as they are.
+function separateDeprecatedTwins(entity, ename, points, deprecated, literals, actionOf, plainest, log) {
+    const separated = [];
+    const selected = (pathStr) => Object.keys((0, utility_1.activeActions)(entity.path[pathStr]?.action)).sort(refcount_1.byCodePoint);
+    const clashes = {};
+    for (const point of points) {
+        const action = selected(point.pathStr)[0];
+        if (null != action) {
+            (clashes[point.key + '\t' + action] = clashes[point.key + '\t' + action] ?? []).push(point);
+        }
+    }
+    for (const clash of Object.keys(clashes).sort(refcount_1.byCodePoint)) {
+        const members = clashes[clash];
+        const current = members.filter((m) => !deprecated(m.pathStr, m.opname));
+        const twins = members.filter((m) => deprecated(m.pathStr, m.opname) && !separated.includes(m.pathStr));
+        if (0 === current.length || 0 === twins.length)
+            continue;
+        const plain = [...new Set(current.map((m) => (0, utility_1.selectorPath)(m.pathStr)))].sort(plainest)[0];
+        const plainLits = new Set(literals(plain));
+        const taken = new Set(points.filter((p) => p.key === members[0].key)
+            .flatMap((p) => selected(p.pathStr)));
+        const moved = [];
+        for (const pathStr of [...new Set(twins.map((m) => m.pathStr))]) {
+            const namespace = actionOf(literals(pathStr).filter((lit) => !plainLits.has(lit)));
+            const actions = selected(pathStr);
+            const joined = actions.map((action) => namespace + '_' + action);
+            if ('' === namespace || joined.some((action) => taken.has(action)))
+                continue;
+            const gpath = entity.path[pathStr];
+            gpath.action = { ...gpath.action };
+            actions.forEach((action, i) => {
+                gpath.action[action] = { ...gpath.action[action], active: false, why_inactive: 'deprecated-twin' };
+                gpath.action[joined[i]] = { why_action: ['ent', ename, 'deprecated-twin', plain] };
+                taken.add(joined[i]);
+            });
+            moved.push(pathStr);
+        }
+        if (0 < moved.length) {
+            separated.push(...moved);
+            log?.info?.({
+                point: 'deprecated-twin-actions', entity: ename, plain, paths: moved,
+                note: `deprecated routes of ${ename} shared a selector with ${plain}; each takes ` +
+                    'the literals that set it apart joined to its action.'
             });
         }
     }
@@ -401,6 +632,54 @@ function movePath(entity, targetEntity, pathStr) {
         }
     }
     delete entity.path[pathStr];
+}
+// A path, or the collection path its item route ends beneath, with each
+// parameter written `{}`: the methods of one unit land on one entity.
+function pathUnit(pathStr, item = true) {
+    const key = pathStr.replace(/\{[^}]*\}/g, '{}');
+    const m = item ? key.match(/^(.*[^}\/])\/\{\}$/) : null;
+    return null == m ? key : m[1];
+}
+// Join one path's methods to the target. A route the target already holds
+// keeps its actions; those it lacks arrive switched off.
+function joinPath(entity, targetEntity, pathStr) {
+    const held = targetEntity.path?.[pathStr];
+    if (null == held) {
+        movePath(entity, targetEntity, pathStr);
+        return;
+    }
+    const src = entity.path[pathStr];
+    held.op = held.op ?? {};
+    for (const opname of Object.keys(src.op ?? {}).sort(refcount_1.byCodePoint)) {
+        const op = src.op[opname];
+        const key = null == held.op[opname] ? opname : String(op?.method ?? '').toLowerCase();
+        if (null == held.op[key]) {
+            held.op[key] = op;
+        }
+    }
+    for (const [param, rename] of Object.entries(src.rename?.param ?? {})) {
+        held.rename = held.rename ?? {};
+        held.rename.param = held.rename.param ?? {};
+        held.rename.param[param] = held.rename.param[param] ?? rename;
+    }
+    for (const [action, desc] of Object.entries(src.action ?? {})) {
+        held.action = held.action ?? {};
+        held.action[action] = held.action[action] ??
+            (false === desc?.active ? desc : { ...desc, active: false, why_inactive: 'same-path' });
+    }
+    delete entity.path[pathStr];
+}
+// A route that lands on an entity and carries an action named for it is that
+// entity's own collection, so the action is switched off.
+function withdrawNamedAction(entity, ename, pathStr) {
+    const pathDesc = entity?.path?.[pathStr];
+    if (null == pathDesc?.action?.[ename] || false === pathDesc.action[ename].active) {
+        return;
+    }
+    pathDesc.action[ename] = {
+        ...pathDesc.action[ename], active: false, why_inactive: 'own-collection',
+    };
+    pathDesc.why_path = [...(pathDesc.why_path ?? []), 'own-collection=' + ename];
 }
 function onlyBeneath(entity, root) {
     return Object.keys(entity?.path ?? {}).map(utility_1.guidePath).every((pathStr) => root === pathStr || pathStr.startsWith(root + '/'));

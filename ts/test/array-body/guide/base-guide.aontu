@@ -4,7 +4,7 @@
 #   guide.aontu
 
 guide: {
-  metrics: count: entity: 59
+  metrics: count: entity: 64
   metrics: count: path: 71
   metrics: count: method: 72
 
@@ -44,6 +44,24 @@ guide: {
     }
   }
 
+  entity: board: {
+    path: "/boards/{board_id}/drums": {
+      action: "drums": {}
+      rename: param: "board_id": *"id"
+      op: create: method: *POST
+    }
+    path: "/boards/{board_id}/marks": {
+      action: "marks": {}
+      rename: param: "board_id": *"id"
+      op: create: method: *POST
+    }
+    path: "/boards/{board_id}/notes": {
+      action: "notes": {}
+      rename: param: "board_id": *"id"
+      op: create: method: *POST
+    }
+  }
+
   entity: broadcast: {
     path: "/broadcasts": {
       op: create: method: *POST
@@ -52,6 +70,14 @@ guide: {
 
   entity: chip: {
     path: "/chips": {
+      op: create: method: *POST
+    }
+  }
+
+  entity: class: {
+    path: "/classes/{class_id}/grades": {
+      action: "grades": {}
+      rename: param: "class_id": *"id"
       op: create: method: *POST
     }
   }
@@ -86,6 +112,14 @@ guide: {
     }
   }
 
+  entity: desk: {
+    path: "/desks/{desk_id}/memos": {
+      action: "memos": {}
+      rename: param: "desk_id": *"id"
+      op: create: method: *POST
+    }
+  }
+
   entity: doc: {
     path: "/docs/{doc_id}": {
       rename: param: "doc_id": *"id"
@@ -99,9 +133,6 @@ guide: {
   }
 
   entity: drum: {
-    path: "/boards/{board_id}/drums": {
-      op: create: method: *POST
-    }
     path: "/drums": {
       op: create: method: *POST
     }
@@ -137,10 +168,15 @@ guide: {
     }
   }
 
-  entity: grade: {
-    path: "/classes/{class_id}/grades": {
+  entity: game: {
+    path: "/games/{game_id}/scores": {
+      action: "scores": {}
+      rename: param: "game_id": *"id"
       op: create: method: *POST
     }
+  }
+
+  entity: grade: {
     path: "/grades": {
       op: create: method: *POST
     }
@@ -194,6 +230,14 @@ guide: {
     }
   }
 
+  entity: list: {
+    path: "/lists/{list_id}/todos": {
+      action: "todos": {}
+      rename: param: "list_id": *"id"
+      op: create: method: *POST
+    }
+  }
+
   entity: lookup: {
     path: "/lookups": {
       op: list: method: *QUERY
@@ -207,18 +251,12 @@ guide: {
   }
 
   entity: mark: {
-    path: "/boards/{board_id}/marks": {
-      op: create: method: *POST
-    }
     path: "/marks": {
       op: create: method: *POST
     }
   }
 
   entity: memo: {
-    path: "/desks/{desk_id}/memos": {
-      op: create: method: *POST
-    }
     path: "/memos": {
       op: create: method: *POST
     }
@@ -231,9 +269,6 @@ guide: {
   }
 
   entity: note: {
-    path: "/boards/{board_id}/notes": {
-      op: create: method: *POST
-    }
     path: "/notes": {
       op: create: method: *POST
     }
@@ -288,9 +323,6 @@ guide: {
   }
 
   entity: score: {
-    path: "/games/{game_id}/scores": {
-      op: create: method: *POST
-    }
     path: "/scores": {
       op: create: method: *POST
     }
@@ -347,9 +379,6 @@ guide: {
   }
 
   entity: todo: {
-    path: "/lists/{list_id}/todos": {
-      op: create: method: *POST
-    }
     path: "/todos": {
       op: create: method: *POST
     }

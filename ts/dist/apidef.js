@@ -194,6 +194,18 @@ function ApiDef(opts) {
                     version: model.main?.[types_1.KIT]?.info?.version,
                 },
             });
+            if ('OpenAPI' === opts.kind) {
+                const cut = (0, utility_1.cutOffProblem)(defsrc);
+                if (null != cut) {
+                    throw new Error('@voxgig/apidef: definition ' + cut +
+                        ': the file looks cut off (' + (0, utility_1.relativizePath)(defpath) + ')');
+                }
+                const problem = (0, utility_1.pathsProblem)(def);
+                if (null != problem) {
+                    throw new Error('@voxgig/apidef: definition has no paths: ' + problem +
+                        ' (' + (0, utility_1.relativizePath)(defpath) + ')');
+                }
+            }
             const defkeys = Object.keys(def);
             log.info({
                 point: 'root-keys',
