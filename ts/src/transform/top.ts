@@ -561,8 +561,9 @@ function definedScheme(def: any, name: string): Record<string, any> | undefined 
 
 
 // A guide scheme marked primary comes first, then the definition's sets, then
-// every other guide scheme in key order. A definition scheme only a guide
-// server names follows, so the model describes every scheme a server names.
+// every other guide scheme in key order. A server's set follows when it holds
+// a definition scheme no set holds, so the model describes every scheme a
+// server names.
 function withGuideSecurity(security: Security | null, guide: any, def: any): Security | null {
   const declared = isObject(guide?.security) ? guide.security : {}
   const names = sortedKeys(declared).filter((name) => isObject(declared[name]))
@@ -595,10 +596,11 @@ function withGuideSecurity(security: Security | null, guide: any, def: any): Sec
     add([name], fromGuide)
   }
 
-  for (const name of serverSchemes(guide)) {
-    const scheme = definedScheme(def, name)
-    if (null != scheme && !hasOwn(out.scheme, name)) {
-      add([name], () => describeScheme(def, scheme))
+  const described = (name: string) => hasOwn(out.scheme, name)
+  for (const set of serverSets(guide, def)) {
+    if (!set.every(described) &&
+      set.every((name) => described(name) || null != definedScheme(def, name))) {
+      add(set, (name) => describeScheme(def, definedScheme(def, name)))
     }
   }
 
@@ -618,12 +620,29 @@ function guideScheme(def: any, entry: any): Record<string, any> {
 }
 
 
-function serverSchemes(guide: any): string[] {
+function serverSets(guide: any, def: any): string[][] {
   const servers = isObject(guide?.server) ? guide.server : {}
-  return [...new Set(sortedKeys(servers)
+  const declared = guideDeclares(guide, def)
+  return ([...new Set(sortedKeys(servers)
     .map((name) => servers[name]?.scheme)
-    .filter((scheme) => 'string' === typeof scheme))] as string[]
+    .filter((scheme) => 'string' === typeof scheme))] as string[])
+    .map((scheme) => setNames(scheme, declared))
 }
+
+
+function guideDeclares(guide: any, def: any): (name: string) => boolean {
+  const security = isObject(guide?.security) ? guide.security : {}
+  return (name: string) => null != definedScheme(def, name) || hasOwn(security, name)
+}
+
+
+// A name the definition or the guide declares is one scheme, even holding `+`.
+function setNames(scheme: string, declared: (name: string) => boolean): string[] {
+  return declared(scheme) ? [scheme] : [...new Set(scheme.split(SET_JOIN))].sort()
+}
+
+
+const SET_JOIN = '+'
 
 
 // The scheme a declared client-credentials flow names gets that exchange; the
@@ -730,6 +749,7 @@ function guideDeclarationErrors(guide: any, def: any): string[] {
   const errs: string[] = []
   const security = isObject(guide?.security) ? guide.security : {}
   const servers = isObject(guide?.server) ? guide.server : {}
+  const declared = guideDeclares(guide, def)
 
   const names = sortedKeys(security)
   for (const name of names) {
@@ -769,23 +789,47 @@ function guideDeclarationErrors(guide: any, def: any): string[] {
       }
     }
 
-    const scheme = entry?.scheme
-    if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
-      !Object.prototype.hasOwnProperty.call(security, scheme)) {
-      errs.push(guideError(where, 'scheme ' + tick(scheme) +
-        ' is not a security scheme the definition or the guide declares'))
+    if ('string' === typeof entry?.scheme) {
+      errs.push(...serverSchemeErrors(where, entry.scheme, declared))
     }
   }
 
   const held = guide?.leave?.credential?.except
   for (const scheme of new Set(Array.isArray(held) ? held : [])) {
-    if ('string' === typeof scheme && null == definedScheme(def, scheme) &&
-      !Object.prototype.hasOwnProperty.call(security, scheme)) {
+    if ('string' === typeof scheme && !declared(scheme)) {
       errs.push(guideError('leave', 'credential', 'scheme ' + tick(scheme) +
         ' is not a security scheme the definition or the guide declares'))
     }
   }
 
+  return errs
+}
+
+
+function serverSchemeErrors(
+  where: string, scheme: string, declared: (name: string) => boolean): string[] {
+  if (declared(scheme)) {
+    return []
+  }
+  if (!scheme.includes(SET_JOIN)) {
+    return [guideError(where, 'scheme ' + tick(scheme) +
+      ' is not a security scheme the definition or the guide declares')]
+  }
+  const given = scheme.split(SET_JOIN)
+  const errs: string[] = []
+  for (const name of new Set(given)) {
+    if ('' === name) {
+      errs.push(guideError(where, 'scheme ' + tick(scheme) + ' joins an empty name'))
+    }
+    else if (given.indexOf(name) !== given.lastIndexOf(name)) {
+      errs.push(guideError(where, 'scheme ' + tick(scheme) + ' names ' + tick(name) +
+        ' more than once'))
+    }
+    else if (!declared(name)) {
+      errs.push(guideError(where, 'scheme ' + tick(scheme) + ' names ' + tick(name) +
+        ', which is not a security scheme the definition or the guide declares'))
+    }
+  }
   return errs
 }
 

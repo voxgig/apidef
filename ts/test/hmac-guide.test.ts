@@ -195,6 +195,16 @@ describe('hmac-guide', () => {
   })
 
 
+  test('a server may name a set of schemes, joined by +', async () => {
+    const bres = await build(PAYCONEX_GUIDE +
+      "guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n")
+    assert.strictEqual(bres.ok, true, String(bres.err?.message))
+    const info = bres.apimodel.main.kit.info
+    assert.strictEqual(info.servers[2].scheme, 'hmac+basicAuth')
+    assert.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']])
+  })
+
+
   test('a value outside the guide schema fails as aontu reports it', async () => {
     for (const [line, path] of [
       ["guide: security: hmac: hmac: digest: 'md5'\n", '$.guide.security.hmac.hmac.digest'],

@@ -213,6 +213,16 @@ func TestHmacGuideUndeclaredServerSchemeFails(t *testing.T) {
 	}
 }
 
+func TestHmacGuideServerNamesSchemeSet(t *testing.T) {
+	info := hmacGuideInfo(t, hmacGuidePayConex+
+		"guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n")
+	servers, _ := info["servers"].([]any)
+	if len(servers) != 3 || servers[2].(map[string]any)["scheme"] != "hmac+basicAuth" {
+		t.Errorf("servers: %s", asJSON(info["servers"]))
+	}
+	wantJSON(t, "requirement", info["requirement"], `[["hmac"],["basicAuth"]]`)
+}
+
 func TestHmacGuideSchemaViolationFails(t *testing.T) {
 	for _, c := range []struct{ line, path string }{
 		{"guide: security: hmac: hmac: digest: 'md5'\n", "$.guide.security.hmac.hmac.digest"},

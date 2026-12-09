@@ -189,6 +189,14 @@ function messages(bres) {
                 ' the definition or the guide declares',
         ]);
     });
+    (0, node_test_1.test)('a server may name a set of schemes, joined by +', async () => {
+        const bres = await build(PAYCONEX_GUIDE +
+            "guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n");
+        node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
+        const info = bres.apimodel.main.kit.info;
+        node_assert_1.default.strictEqual(info.servers[2].scheme, 'hmac+basicAuth');
+        node_assert_1.default.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']]);
+    });
     (0, node_test_1.test)('a value outside the guide schema fails as aontu reports it', async () => {
         for (const [line, path] of [
             ["guide: security: hmac: hmac: digest: 'md5'\n", '$.guide.security.hmac.hmac.digest'],

@@ -25,7 +25,7 @@ main: kit: info: { # API metadata.
     description?: string # What the server is for.
     variables?: top # Server variables by name, each with its default.
     name?: string # Server name, from the guide.
-    scheme?: string # Security scheme the server uses by default, from the guide.
+    scheme?: string # Scheme the server uses by default, or a set of them joined by +, from the guide.
   } ]
 }
 

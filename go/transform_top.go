@@ -408,11 +408,17 @@ func withGuideSecurity(security *securityInfo, guide map[string]any, def map[str
 		add([]string{name}, fromGuide)
 	}
 
-	for _, name := range serverSchemes(guide) {
-		scheme := definedScheme(def, name)
-		if _, held := out.scheme[name]; scheme != nil && !held {
-			add([]string{name}, func(string) map[string]any {
-				return describeScheme(def, scheme)
+	for _, set := range serverSets(guide, def) {
+		held, describable := true, true
+		for _, name := range set {
+			if _, ok := out.scheme[name]; !ok {
+				held = false
+				describable = describable && definedScheme(def, name) != nil
+			}
+		}
+		if !held && describable {
+			add(set, func(name string) map[string]any {
+				return describeScheme(def, definedScheme(def, name))
 			})
 		}
 	}
@@ -434,16 +440,44 @@ func guideScheme(def map[string]any, entry map[string]any) map[string]any {
 	return out
 }
 
-func serverSchemes(guide map[string]any) []string {
+func serverSets(guide map[string]any, def map[string]any) [][]string {
 	servers, _ := guide["server"].(map[string]any)
-	out := []string{}
+	declared := guideDeclares(guide, def)
+	seen := []string{}
+	out := [][]string{}
 	for _, name := range sortedKeys(servers) {
 		entry, _ := servers[name].(map[string]any)
-		if scheme, ok := entry["scheme"].(string); ok && !slices.Contains(out, scheme) {
-			out = append(out, scheme)
+		if scheme, ok := entry["scheme"].(string); ok && !slices.Contains(seen, scheme) {
+			seen = append(seen, scheme)
+			out = append(out, setNames(scheme, declared))
 		}
 	}
 	return out
+}
+
+func guideDeclares(guide map[string]any, def map[string]any) func(string) bool {
+	security, _ := guide["security"].(map[string]any)
+	return func(name string) bool {
+		_, guided := security[name]
+		return definedScheme(def, name) != nil || guided
+	}
+}
+
+const setJoin = "+"
+
+// setNames mirrors ts/src/transform/top.ts.
+func setNames(scheme string, declared func(string) bool) []string {
+	if declared(scheme) {
+		return []string{scheme}
+	}
+	names := []string{}
+	for _, name := range strings.Split(scheme, setJoin) {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	sortUTF16(names)
+	return names
 }
 
 // withExchanges mirrors ts/src/transform/top.ts.
@@ -561,6 +595,7 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
 	errs := []string{}
 	security, _ := guide["security"].(map[string]any)
 	servers, _ := guide["server"].(map[string]any)
+	declared := guideDeclares(guide, def)
 
 	names := sortedKeys(security)
 	for _, name := range names {
@@ -601,10 +636,8 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
 			urls[serverURLKey(withScheme(given))] = name
 		}
 
-		scheme, ok := entry["scheme"].(string)
-		if _, guided := security[scheme]; ok && definedScheme(def, scheme) == nil && !guided {
-			errs = append(errs, guideError(where, "scheme "+tick(scheme)+
-				" is not a security scheme the definition or the guide declares"))
+		if scheme, ok := entry["scheme"].(string); ok {
+			errs = append(errs, serverSchemeErrors(where, scheme, declared)...)
 		}
 	}
 
@@ -618,12 +651,49 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any) []string {
 			continue
 		}
 		seen[scheme] = true
-		if _, guided := security[scheme]; definedScheme(def, scheme) == nil && !guided {
+		if !declared(scheme) {
 			errs = append(errs, guideError("leave", "credential", "scheme "+tick(scheme)+
 				" is not a security scheme the definition or the guide declares"))
 		}
 	}
 
+	return errs
+}
+
+// serverSchemeErrors mirrors ts/src/transform/top.ts.
+func serverSchemeErrors(where string, scheme string, declared func(string) bool) []string {
+	if declared(scheme) {
+		return []string{}
+	}
+	if !strings.Contains(scheme, setJoin) {
+		return []string{guideError(where, "scheme "+tick(scheme)+
+			" is not a security scheme the definition or the guide declares")}
+	}
+	given := strings.Split(scheme, setJoin)
+	errs := []string{}
+	seen := map[string]bool{}
+	for _, name := range given {
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		count := 0
+		for _, part := range given {
+			if part == name {
+				count++
+			}
+		}
+		switch {
+		case "" == name:
+			errs = append(errs, guideError(where, "scheme "+tick(scheme)+" joins an empty name"))
+		case 1 < count:
+			errs = append(errs, guideError(where, "scheme "+tick(scheme)+" names "+tick(name)+
+				" more than once"))
+		case !declared(name):
+			errs = append(errs, guideError(where, "scheme "+tick(scheme)+" names "+tick(name)+
+				", which is not a security scheme the definition or the guide declares"))
+		}
+	}
 	return errs
 }
 
