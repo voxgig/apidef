@@ -237,9 +237,11 @@ result.apimodel.main.kit.entity   // { pet: { op, fields, id, relations, … } }
 ## Security: a declared scheme is not a required credential
 
 What apidef publishes about security says a scheme is DECLARED, never that
-an operation REQUIRES a credential. `main.kit.info.security` is the primary
-scheme `resolveSecurity` picks (`ts/src/transform/top.ts`), falling back to
-the first declared scheme, which may be one no operation uses.
+an operation REQUIRES a credential. `main.kit.info.requirement` lists the
+sets of schemes the operations' lists accept, whatever its name says, and
+`main.kit.info.scheme` describes each scheme a set names (`resolveSecurity`,
+`ts/src/transform/top.ts`). With no set, the requirement falls back to the
+first declared scheme, which may be one no operation uses.
 `main.kit.info.auth` is only ever written `false`, when `specDeclaresAuth`
 finds nothing declared; that test is true for a scheme no operation uses,
 and for a `security` list whose one entry is `{}`.
