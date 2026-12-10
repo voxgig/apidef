@@ -28,5 +28,15 @@ const clean_1 = require("../../dist/transform/clean");
             populated: { name: 'populated', fields: { id: { n: 'id', h: 'Id' } } },
         });
     });
+    (0, node_test_1.test)('keeps a key named __proto__ as data', async () => {
+        const ctx = {
+            apimodel: JSON.parse('{"main":{"kit":{"info":{"scheme":{"__proto__":{"type":"apiKey"}}}}}}'),
+        };
+        await (0, clean_1.cleanTransform)(ctx);
+        const scheme = ctx.apimodel.main.kit.info.scheme;
+        node_assert_1.default.deepStrictEqual(Object.keys(scheme), ['__proto__']);
+        node_assert_1.default.deepStrictEqual(Object.getPrototypeOf(scheme), Object.prototype);
+        node_assert_1.default.deepStrictEqual(scheme['__proto__'], { type: 'apiKey' });
+    });
 });
 //# sourceMappingURL=clean.test.js.map

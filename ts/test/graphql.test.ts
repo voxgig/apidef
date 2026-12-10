@@ -196,8 +196,9 @@ describe('graphql', () => {
     const info = bres.apimodel.main.kit.info
     assert.equal(info.servers[0].url, ENDPOINT)
     assert.notEqual(info.auth, false)
-    assert.equal(info.security.prefix, '')
-    assert.equal(info.security.name, 'Authorization')
+    assert.deepStrictEqual(info.requirement, [['apikey']])
+    assert.equal(info.scheme.apikey.prefix, '')
+    assert.equal(info.scheme.apikey.name, 'Authorization')
   })
 
 

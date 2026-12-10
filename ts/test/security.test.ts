@@ -1,17 +1,23 @@
 /* Copyright (c) 2026 Voxgig Ltd, MIT License */
 
-// Spec-derived security description (info.security): the top transform
-// resolves the primary security scheme so generators emit the API's actual
-// credential format (e.g. Statuspage's `Authorization: OAuth <key>`)
-// instead of assuming `Bearer`.
+// Spec-derived security description (info.scheme): the top transform
+// describes each scheme so generators emit the API's actual credential
+// format (e.g. Statuspage's `Authorization: OAuth <key>`) instead of
+// assuming `Bearer`.
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert'
 
 import {
   resolveSecurity,
+  primaryScheme,
   findAuthPrefix,
 } from '../dist/transform/top'
+
+
+function described(def: any, name: string): any {
+  return resolveSecurity(def)?.scheme[name]
+}
 
 
 describe('security', () => {
@@ -31,8 +37,10 @@ describe('security', () => {
       },
     }
     assert.deepStrictEqual(resolveSecurity(def), {
-      scheme: 'api_key', type: 'apiKey', in: 'header',
-      name: 'Authorization', prefix: 'OAuth',
+      scheme: {
+        api_key: { type: 'apiKey', in: 'header', name: 'Authorization', prefix: 'OAuth' },
+      },
+      requirement: [['api_key']],
     })
   })
 
@@ -47,7 +55,7 @@ describe('security', () => {
         },
       },
     }
-    assert.strictEqual(resolveSecurity(def)?.prefix, '')
+    assert.strictEqual(described(def, 'JWT')?.prefix, '')
   })
 
   test('apiKey in a custom header is a raw credential (no prefix)', () => {
@@ -59,8 +67,8 @@ describe('security', () => {
       },
     }
     assert.deepStrictEqual(resolveSecurity(def), {
-      scheme: 'key', type: 'apiKey', in: 'header',
-      name: 'X-API-Key', prefix: '',
+      scheme: { key: { type: 'apiKey', in: 'header', name: 'X-API-Key', prefix: '' } },
+      requirement: [['key']],
     })
   })
 
@@ -72,7 +80,7 @@ describe('security', () => {
         },
       },
     }
-    assert.strictEqual(resolveSecurity(def)?.prefix, '')
+    assert.strictEqual(described(def, 'key')?.prefix, '')
   })
 
   test('http bearer and basic map to their standard prefixes', () => {
@@ -82,15 +90,26 @@ describe('security', () => {
     const basic = {
       components: { securitySchemes: { a: { type: 'http', scheme: 'basic' } } },
     }
-    assert.strictEqual(resolveSecurity(bearer)?.prefix, 'Bearer')
-    assert.strictEqual(resolveSecurity(basic)?.prefix, 'Basic')
+    assert.strictEqual(described(bearer, 'a')?.prefix, 'Bearer')
+    assert.strictEqual(described(basic, 'a')?.prefix, 'Basic')
+    assert.strictEqual(described(bearer, 'a')?.http, 'bearer')
+    assert.strictEqual(described(basic, 'a')?.http, 'basic')
+  })
+
+  test('an http scheme word other than basic keeps the Bearer prefix, and says which', () => {
+    const digest = {
+      components: { securitySchemes: { a: { type: 'http', scheme: 'Digest' } } },
+    }
+    assert.strictEqual(described(digest, 'a')?.prefix, 'Bearer')
+    assert.strictEqual(described(digest, 'a')?.http, 'digest')
   })
 
   test('swagger 2 basic type and securityDefinitions are understood', () => {
     const def = {
       securityDefinitions: { auth: { type: 'basic' } },
     }
-    assert.strictEqual(resolveSecurity(def)?.prefix, 'Basic')
+    assert.strictEqual(described(def, 'auth')?.prefix, 'Basic')
+    assert.strictEqual(described(def, 'auth')?.http, undefined)
   })
 
   test('oauth2 and openIdConnect use a Bearer access token', () => {
@@ -100,12 +119,12 @@ describe('security', () => {
     const oidc = {
       components: { securitySchemes: { o: { type: 'openIdConnect' } } },
     }
-    assert.strictEqual(resolveSecurity(oauth)?.prefix, 'Bearer')
-    assert.strictEqual(resolveSecurity(oidc)?.prefix, 'Bearer')
-    assert.strictEqual(resolveSecurity(oauth)?.name, 'Authorization')
+    assert.strictEqual(described(oauth, 'o')?.prefix, 'Bearer')
+    assert.strictEqual(described(oidc, 'o')?.prefix, 'Bearer')
+    assert.strictEqual(described(oauth, 'o')?.name, 'Authorization')
   })
 
-  test('the top-level security requirement picks the primary scheme', () => {
+  test('the definition\'s security list gives the sets and the primary scheme', () => {
     const def = {
       security: [{ second: [] }],
       components: {
@@ -115,7 +134,9 @@ describe('security', () => {
         },
       },
     }
-    assert.strictEqual(resolveSecurity(def)?.scheme, 'second')
+    assert.deepStrictEqual(resolveSecurity(def)?.requirement, [['second']])
+    assert.deepStrictEqual(Object.keys(resolveSecurity(def)?.scheme ?? {}), ['second'])
+    assert.strictEqual(primaryScheme(def), 'second')
   })
 
   test('no declared schemes yields null', () => {
@@ -169,7 +190,7 @@ describe('security', () => {
         },
       },
     }
-    assert.strictEqual(resolveSecurity(def)?.prefix, 'Bearer')
+    assert.strictEqual(described(def, 'Bearer')?.prefix, 'Bearer')
   })
 
 })

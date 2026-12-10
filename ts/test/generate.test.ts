@@ -352,13 +352,15 @@ describe('generate', () => {
     assert.strictEqual(res.ok, true, String(res.err?.message))
     const info = read(folder, 'api/' + PREFIX + 'api-info.aontu')
     assert.ok(info.includes([
-      '        exchange: {',
-      '          grant: "client_credentials"',
-      '          method: "POST"',
-      '          path: "oauth/token"',
-      '          response: "access_token"',
-      '          scope: "planets:read"',
-      '        }',
+      '      scheme: {',
+      '        oauth: {',
+      '          exchange: {',
+      '            grant: "client_credentials"',
+      '            method: "POST"',
+      '            path: "oauth/token"',
+      '            response: "access_token"',
+      '            scope: "planets:read"',
+      '          }',
     ].join('\n')), info)
   })
 

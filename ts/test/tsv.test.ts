@@ -82,8 +82,8 @@ import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
 import { buildRelations, resolvePathList } from '../dist/transform/entity'
 import {
-  resolveSecurity, findAuthPrefix, topTransform, resolveSummary, resolveWebsite, tokenTarget,
-  guideDeclarationErrors, templateTokens, declaresScheme,
+  resolveSecurity, primaryScheme, findAuthPrefix, topTransform, resolveSummary, resolveWebsite,
+  tokenTarget, guideDeclarationErrors, templateTokens, declaresScheme,
 } from '../dist/transform/top'
 import { leftOut } from '../dist/leave'
 
@@ -1635,7 +1635,10 @@ describe('tsv-security', () => {
   for (const row of rows) {
     test(row.name, async () => {
       const def = await parse('OpenAPI', row.spec, { file: row.name })
-      assert.deepStrictEqual(resolveSecurity(def), JSON.parse(row.expected))
+      const security = resolveSecurity(def)
+      assert.deepStrictEqual(security?.scheme ?? null, JSON.parse(row.scheme))
+      assert.deepStrictEqual(security?.requirement ?? null, JSON.parse(row.requirement))
+      assert.deepStrictEqual(primaryScheme(def) ?? null, JSON.parse(row.primary))
     })
   }
 })
@@ -1684,8 +1687,10 @@ describe('tsv-client-credentials', () => {
         def: await parse('OpenAPI', row.spec, { file: row.name }),
         warn: (warning: any) => warnings.push(warning),
       })
-      assert.deepStrictEqual(
-        apimodel.main.kit.info.security?.exchange ?? null, JSON.parse(row.exchange))
+      const exchanges = Object.fromEntries(Object.entries<any>(apimodel.main.kit.info.scheme ?? {})
+        .filter(([, scheme]) => null != scheme.exchange)
+        .map(([name, scheme]) => [name, scheme.exchange]))
+      assert.deepStrictEqual(exchanges, JSON.parse(row.exchanges))
       assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
     })
   }
@@ -2270,7 +2275,8 @@ describe('tsv-guide-security', () => {
       const def = await parse('OpenAPI', row.spec, { file: row.name })
       const apimodel: any = { main: { kit: {} } }
       await topTransform({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined })
-      assert.deepStrictEqual(apimodel.main.kit.info.security ?? null, JSON.parse(row.security))
+      assert.deepStrictEqual(apimodel.main.kit.info.scheme ?? null, JSON.parse(row.scheme))
+      assert.deepStrictEqual(apimodel.main.kit.info.requirement ?? null, JSON.parse(row.requirement))
       assert.deepStrictEqual(apimodel.main.kit.info.auth ?? null,
         '' === row.auth ? null : JSON.parse(row.auth))
     })

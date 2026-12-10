@@ -29,7 +29,7 @@ const hmacGuideBlock = `{"header":"authorization",` +
 	`"body":{"digest":"sha256","output":"hex"},"nonce":{"bytes":32,"output":"hex"},` +
 	`"time":"unix","path":"path"}`
 
-const hmacGuideBasic = `{"scheme":"basicAuth","type":"http","in":"header","name":"Authorization","prefix":"Basic"}`
+const hmacGuideBasic = `{"type":"http","http":"basic","in":"header","name":"Authorization","prefix":"Basic"}`
 
 const hmacGuideTokens = "method, path, query, host, contenttype, nonce, timestamp, bodyhash, id and signature"
 
@@ -97,8 +97,9 @@ func wantJSON(t *testing.T, label string, got any, want string) {
 
 func TestHmacGuideDeclaresWhatTheDefinitionOmits(t *testing.T) {
 	info := hmacGuideInfo(t, hmacGuidePayConex)
-	wantJSON(t, "security", info["security"],
-		`{"scheme":"hmac","type":"hmac","hmac":`+hmacGuideBlock+`,"alternatives":[[`+hmacGuideBasic+`]]}`)
+	wantJSON(t, "scheme", info["scheme"],
+		`{"hmac":{"type":"hmac","hmac":`+hmacGuideBlock+`},"basicAuth":`+hmacGuideBasic+`}`)
+	wantJSON(t, "requirement", info["requirement"], `[["hmac"],["basicAuth"]]`)
 	wantJSON(t, "servers", info["servers"],
 		`[{"url":"https://api.payconex.net/","name":"prod","scheme":"hmac"},`+
 			`{"url":"https://api-cert.payconex.net","name":"cert","scheme":"basicAuth"}]`)
@@ -119,17 +120,17 @@ func TestHmacGuideModelSchemaDeclaresIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	unified := out.(map[string]any)["main"].(map[string]any)[KIT].(map[string]any)["info"].(map[string]any)
-	for _, key := range []string{"security", "servers"} {
+	for _, key := range []string{"scheme", "requirement", "servers"} {
 		if !jsonEqual(unified[key], info[key]) {
 			t.Errorf("%s\ngot  %s\nwant %s", key, asJSON(unified[key]), asJSON(info[key]))
 		}
 	}
 
-	wrong := strings.Replace(asJSON(info["security"]), `"digest":"sha256","header"`, `"digest":"md5","header"`, 1)
+	wrong := strings.Replace(asJSON(info["scheme"]), `"digest":"sha256","header"`, `"digest":"md5","header"`, 1)
 	if !strings.Contains(wrong, `"md5"`) {
 		t.Fatalf("digest not replaced: %s", wrong)
 	}
-	if _, err := aontu.New().Generate(string(schema) + "\nmain: kit: info: security: " + wrong); err == nil ||
+	if _, err := aontu.New().Generate(string(schema) + "\nmain: kit: info: scheme: " + wrong); err == nil ||
 		!strings.Contains(err.Error(), "hmac.digest") {
 		t.Errorf("a wrong digest unified: %v", err)
 	}
@@ -156,12 +157,12 @@ func TestHmacGuideWrittenModelReadsBack(t *testing.T) {
 	read := out.(map[string]any)["main"].(map[string]any)[KIT].(map[string]any)["info"].(map[string]any)
 	kit, _ := res.ApiModel["main"].(map[string]any)[KIT].(map[string]any)
 	info, _ := kit["info"].(map[string]any)
-	for _, key := range []string{"security", "servers"} {
+	for _, key := range []string{"scheme", "requirement", "servers"} {
 		if !jsonEqual(read[key], info[key]) {
 			t.Errorf("%s\ngot  %s\nwant %s", key, asJSON(read[key]), asJSON(info[key]))
 		}
 	}
-	sign := read["security"].(map[string]any)["hmac"].(map[string]any)["sign"]
+	sign := read["scheme"].(map[string]any)["hmac"].(map[string]any)["hmac"].(map[string]any)["sign"]
 	if "{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}" != sign {
 		t.Errorf("sign: %q", sign)
 	}
@@ -170,15 +171,16 @@ func TestHmacGuideWrittenModelReadsBack(t *testing.T) {
 func TestHmacGuideBlockKeepsDefaults(t *testing.T) {
 	info := hmacGuideInfo(t, hmacGuidePayConex+
 		"guide: security: hmac: hmac: { digest: 'sha512', path: 'path+query', nonce: bytes: 16 }\n")
-	security, _ := info["security"].(map[string]any)
+	hmac, _ := info["scheme"].(map[string]any)["hmac"].(map[string]any)
 	want := strings.NewReplacer(`"digest":"sha256","key"`, `"digest":"sha512","key"`,
 		`"bytes":32`, `"bytes":16`, `"path":"path"}`, `"path":"path+query"}`).Replace(hmacGuideBlock)
-	wantJSON(t, "hmac", security["hmac"], want)
+	wantJSON(t, "hmac", hmac["hmac"], want)
 }
 
 func TestHmacGuideWithoutSection(t *testing.T) {
 	info := hmacGuideInfo(t, "")
-	wantJSON(t, "security", info["security"], hmacGuideBasic)
+	wantJSON(t, "scheme", info["scheme"], `{"basicAuth":`+hmacGuideBasic+`}`)
+	wantJSON(t, "requirement", info["requirement"], `[["basicAuth"]]`)
 	wantJSON(t, "servers", info["servers"], `[{"url":"https://api.payconex.net/"}]`)
 }
 
@@ -209,6 +211,16 @@ func TestHmacGuideUndeclaredServerSchemeFails(t *testing.T) {
 	if got := hmacGuideMessages(t, err); !reflect.DeepEqual(got, want) {
 		t.Errorf("errors\ngot  %q\nwant %q", got, want)
 	}
+}
+
+func TestHmacGuideServerNamesSchemeSet(t *testing.T) {
+	info := hmacGuideInfo(t, hmacGuidePayConex+
+		"guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n")
+	servers, _ := info["servers"].([]any)
+	if len(servers) != 3 || servers[2].(map[string]any)["scheme"] != "hmac+basicAuth" {
+		t.Errorf("servers: %s", asJSON(info["servers"]))
+	}
+	wantJSON(t, "requirement", info["requirement"], `[["hmac"],["basicAuth"]]`)
 }
 
 func TestHmacGuideSchemaViolationFails(t *testing.T) {
@@ -251,14 +263,17 @@ func TestHmacGuideGraphQLMergesWithAuthOption(t *testing.T) {
 	guide := map[string]any{"security": map[string]any{
 		"hmac": map[string]any{"type": "hmac", "primary": true, "hmac": block},
 	}}
-	key := `{"scheme":"apikey","type":"apiKey","in":"header","name":"Authorization","prefix":""}`
+	key := `{"type":"apiKey","in":"header","name":"Authorization","prefix":""}`
 	off := false
 
-	wantJSON(t, "merged", info(&ApiDefAuthOption{}, guide)["security"],
-		`{"scheme":"hmac","type":"hmac","hmac":`+hmacGuideBlock+`,"alternatives":[[`+key+`]]}`)
+	merged := info(&ApiDefAuthOption{}, guide)
+	wantJSON(t, "merged", merged["scheme"],
+		`{"hmac":{"type":"hmac","hmac":`+hmacGuideBlock+`},"apikey":`+key+`}`)
+	wantJSON(t, "merged", merged["requirement"], `[["hmac"],["apikey"]]`)
 
 	open := info(&ApiDefAuthOption{Active: &off}, guide)
-	wantJSON(t, "open", open["security"], `{"scheme":"hmac","type":"hmac","hmac":`+hmacGuideBlock+`}`)
+	wantJSON(t, "open", open["scheme"], `{"hmac":{"type":"hmac","hmac":`+hmacGuideBlock+`}}`)
+	wantJSON(t, "open", open["requirement"], `[["hmac"]]`)
 	if _, ok := open["auth"]; ok {
 		t.Errorf("auth: %v", open["auth"])
 	}

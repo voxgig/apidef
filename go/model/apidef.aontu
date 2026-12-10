@@ -7,9 +7,8 @@ main: kit: info: { # API metadata.
   summary?: string # One-line API summary from the source description.
   website?: string # API website URL.
   auth?: boolean # Whether the API declares authentication.
-  security?: %security-scheme & { # Authentication scheme the client sends.
-    alternatives?: [ &: [ &: %security-scheme ] ] # Other accepted credentials; each inner list is sent together.
-  }
+  scheme?: { &: %security-scheme } # Each scheme a set names, keyed by its declared name.
+  requirement?: [ &: [ &: string ] ] # Sets of scheme names, each sent together, in declared order.
   credential?: { # The definition's operations, counted by what the source says about their credential.
     required: number # Operations whose every alternative names a scheme.
     optional: number # Operations that list an alternative naming no scheme.
@@ -26,7 +25,7 @@ main: kit: info: { # API metadata.
     description?: string # What the server is for.
     variables?: top # Server variables by name, each with its default.
     name?: string # Server name, from the guide.
-    scheme?: string # Security scheme the server uses by default, from the guide.
+    scheme?: string # Scheme the server uses by default, or a set of them joined by +, from the guide.
   } ]
 }
 
@@ -73,8 +72,8 @@ main: kit: flow: &: { # Flows indexed by name.
 
 main: kit: type: type({ # Reusable model types.
   %security-scheme: { # One credential and where it is sent.
-    scheme?: string # Scheme name, as the definition or the guide declares it.
-    type?: string # Authentication mechanism: an OpenAPI security scheme type, or hmac.
+    type: string # Authentication mechanism: an OpenAPI security scheme type, or hmac.
+    http?: string # Scheme word of an http type, in lower case.
     in?: string # Request location of the credential, for an OpenAPI type.
     name?: string # Credential parameter or header name, for an OpenAPI type.
     prefix?: string # Prefix placed before the credential value, for an OpenAPI type.
@@ -95,6 +94,15 @@ main: kit: type: type({ # Reusable model types.
       }
       time: 'unix' | 'unixms' | 'iso' # Form of the timestamp.
       path: 'path' | 'path+query' # Whether the signed path carries the query.
+    }
+    exchange?: { # How a client buys an access token for this scheme.
+      grant?: string # Grant type, when the definition declares the flow.
+      method: string # Method of the token request.
+      response: string # Response field that holds the token.
+      request?: string # Request field that carries the credential traded.
+      scope?: string # Scopes requested, separated by spaces.
+      path?: string # Token endpoint, relative to the server URL.
+      url?: string # Token endpoint, as an absolute URL.
     }
   }
 

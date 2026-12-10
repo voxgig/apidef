@@ -34,4 +34,15 @@ describe('transform-clean', () => {
       populated: { name: 'populated', fields: { id: { n: 'id', h: 'Id' } } },
     })
   })
+
+  test('keeps a key named __proto__ as data', async () => {
+    const ctx: any = {
+      apimodel: JSON.parse('{"main":{"kit":{"info":{"scheme":{"__proto__":{"type":"apiKey"}}}}}}'),
+    }
+    await cleanTransform(ctx)
+    const scheme = ctx.apimodel.main.kit.info.scheme
+    assert.deepStrictEqual(Object.keys(scheme), ['__proto__'])
+    assert.deepStrictEqual(Object.getPrototypeOf(scheme), Object.prototype)
+    assert.deepStrictEqual(scheme['__proto__'], { type: 'apiKey' })
+  })
 })

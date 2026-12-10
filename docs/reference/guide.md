@@ -1250,17 +1250,18 @@ guide: server: prod: { url: 'https://api.payconex.net/', scheme: 'hmac' }
 guide: server: cert: { url: 'https://api-cert.payconex.net', scheme: 'basicAuth' }
 ```
 
-The model's `info.security` is then the `hmac` scheme with every signing
-default, its `alternatives` hold `basicAuth`, and `info.servers` names
-both servers with the scheme each one uses. The
-[model reference](./model.md#infosecurity) shows the result.
+The model's `info.scheme` then describes the `hmac` scheme, with every
+signing default, beside `basicAuth`; `info.requirement` lists `hmac`
+before `basicAuth`; and `info.servers` names both servers with the scheme
+each one uses. The [model reference](./model.md#infoscheme) shows the
+result.
 
 A `security` entry is a `GuideSecurity`:
 
 | field | type | meaning |
 |-------|------|---------|
 | `type` | `string` | `hmac`, or an OpenAPI type: `http`, `apiKey`, `oauth2` or `openIdConnect` |
-| `primary` | `boolean?` | `true` makes it the scheme the client sends |
+| `primary` | `boolean?` | `true` puts it first in `info.requirement`, before the definition's sets |
 | `hmac` | `object` | how an `hmac` scheme signs each request; every field has a default |
 
 An OpenAPI type is described as the same scheme in a definition is, from
@@ -1293,13 +1294,13 @@ literal braces. The rows of
 [`test/template-tokens.tsv`](../../test/template-tokens.tsv) pin how a
 template is read.
 
-A guide scheme with `primary: true` becomes the scheme the client sends,
-and the definition's own primary moves to the front of `alternatives`.
-Every other guide scheme is appended to `alternatives` on its own, in
-code point order of the names. Where neither side has a primary, as in a
-definition that declares no security, the first guide scheme in that order
-is the primary. Any guide scheme makes the API one that authenticates, so
-`auth` is never `false` beside one.
+A guide scheme with `primary: true` comes first in `info.requirement`, as
+a set of its own, before the definition's sets. Every other guide scheme
+follows them, each a set of its own, in code point order of the names, so
+in a definition that declares no security the first guide scheme in that
+order comes first. A token exchange stays on the definition's scheme it
+belongs to, even where a guide scheme comes first. Any guide scheme makes
+the API one that authenticates, so `auth` is never `false` beside one.
 
 A `server` entry is a `GuideServer`:
 
@@ -1307,7 +1308,7 @@ A `server` entry is a `GuideServer`:
 |-------|------|---------|
 | `url` | `string` | a server the definition declares, whatever trailing slash either has; any other URL adds a server |
 | `description` | `string?` | replaces the server's description |
-| `scheme` | `string?` | the scheme the server uses by default, by name: one the definition or the guide declares |
+| `scheme` | `string?` | the scheme the server uses by default, by name, or the set of schemes it sends together, their names joined by `+` |
 
 The server whose URL matches takes the entry's name, as `name`, and its
 `scheme` and `description`. A URL that matches none adds a server after
@@ -1315,9 +1316,19 @@ the definition's own, in code point order of the names. A URL is read as
 a definition's server URL is, so `api.example.com` gains `https://`. A
 definition that names no server takes the guide's servers as its list,
 and the `server` build option and the `base` variable apply only when
-neither one names a server. A scheme of the definition that no operation
-uses, but a server names, joins `alternatives`, so the model describes
-every scheme a server names.
+neither one names a server.
+
+A server's `scheme` names one scheme, or a set of them joined by `+`, as
+`api_email+api_key`, each one a scheme the definition or the guide
+declares. A set's names may come in any order, since apidef sorts them
+before it compares them, and the server keeps the value as written. A
+name the definition or the guide declares is read as one scheme before it
+is read as a set, so a Swagger 2.0 scheme whose name holds a `+` still
+names itself. A scheme of the definition that no operation uses, but
+a server names, joins `info.requirement` in the set the server names, so
+the model describes every scheme a server names. A set whose schemes the
+model already describes adds no set, so the set a server names is not
+always one that `info.requirement` holds.
 
 The build fails in the guide stage, as it does on an aontu error, with a
 message naming the entry, when the guide:
@@ -1328,7 +1339,9 @@ message naming the entry, when the guide:
 - marks more than one scheme primary;
 - gives a server no `url`, or two servers one URL;
 - names, as a server's `scheme`, a scheme neither the definition nor the
-  guide declares;
+  guide declares, or a set that holds one;
+- names, as a server's `scheme`, a set that joins an empty name, as
+  `hmac+` does, or that names one scheme twice;
 - names, in `leave.credential.except`, a scheme neither the definition nor
   the guide declares.
 

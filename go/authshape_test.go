@@ -142,8 +142,9 @@ func TestAuthShapeGuideSchemeOverOpenDefinition(t *testing.T) {
 	if _, ok := info["auth"]; ok {
 		t.Errorf("auth: %v", info["auth"])
 	}
-	wantJSON(t, "security", info["security"],
-		`{"scheme":"token","type":"http","in":"header","name":"Authorization","prefix":"Bearer"}`)
+	wantJSON(t, "scheme", info["scheme"],
+		`{"token":{"type":"http","in":"header","name":"Authorization","prefix":"Bearer"}}`)
+	wantJSON(t, "requirement", info["requirement"], `[["token"]]`)
 }
 
 func TestAuthShapeGuideSchemeListedForOperation(t *testing.T) {

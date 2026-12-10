@@ -302,13 +302,15 @@ function meta(folder) {
         node_assert_1.default.strictEqual(res.ok, true, String(res.err?.message));
         const info = read(folder, 'api/' + PREFIX + 'api-info.aontu');
         node_assert_1.default.ok(info.includes([
-            '        exchange: {',
-            '          grant: "client_credentials"',
-            '          method: "POST"',
-            '          path: "oauth/token"',
-            '          response: "access_token"',
-            '          scope: "planets:read"',
-            '        }',
+            '      scheme: {',
+            '        oauth: {',
+            '          exchange: {',
+            '            grant: "client_credentials"',
+            '            method: "POST"',
+            '            path: "oauth/token"',
+            '            response: "access_token"',
+            '            scope: "planets:read"',
+            '          }',
         ].join('\n')), info);
     });
     (0, node_test_1.test)('guide-failure-writes-warnings', async () => {

@@ -2478,15 +2478,23 @@ func TestTsvSecurity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var want any
-			unmarshalCol(t, row, "expected", &want)
-			var got any
+			var scheme, requirement, primary any
 			if found := resolveSecurity(def); found != nil {
-				got = found
+				scheme, requirement = found.scheme, found.requirement
 			}
-			if !jsonEqual(got, want) {
-				b, _ := json.Marshal(got)
-				t.Errorf("got  %s\nwant %s", b, row["expected"])
+			if name, ok := primaryScheme(def); ok {
+				primary = name
+			}
+			for _, col := range []struct {
+				name string
+				got  any
+			}{{"scheme", scheme}, {"requirement", requirement}, {"primary", primary}} {
+				var want any
+				unmarshalCol(t, row, col.name, &want)
+				if !jsonEqual(col.got, want) {
+					b, _ := json.Marshal(col.got)
+					t.Errorf("%s\ngot  %s\nwant %s", col.name, b, row[col.name])
+				}
 			}
 		})
 	}
@@ -2537,12 +2545,18 @@ func TestTsvClientCredentials(t *testing.T) {
 				t.Fatal(err)
 			}
 			info, _ := getKit(ctx)["info"].(map[string]any)
-			security, _ := info["security"].(map[string]any)
+			schemes, _ := info["scheme"].(map[string]any)
+			exchanges := map[string]any{}
+			for name, scheme := range schemes {
+				if exchange, ok := scheme.(map[string]any)["exchange"]; ok {
+					exchanges[name] = exchange
+				}
+			}
 			var want any
-			unmarshalCol(t, row, "exchange", &want)
-			if !jsonEqual(security["exchange"], want) {
-				got, _ := json.Marshal(security["exchange"])
-				t.Errorf("exchange\ngot  %s\nwant %s", got, row["exchange"])
+			unmarshalCol(t, row, "exchanges", &want)
+			if !jsonEqual(exchanges, want) {
+				got, _ := json.Marshal(exchanges)
+				t.Errorf("exchanges\ngot  %s\nwant %s", got, row["exchanges"])
 			}
 			notes := []any{}
 			for _, w := range warn.History() {
@@ -2624,11 +2638,13 @@ func TestTsvGuideSecurity(t *testing.T) {
 				t.Fatal(err)
 			}
 			info, _ := getKit(ctx)["info"].(map[string]any)
-			var want any
-			unmarshalCol(t, row, "security", &want)
-			if !jsonEqual(info["security"], want) {
-				got, _ := json.Marshal(info["security"])
-				t.Errorf("security\ngot  %s\nwant %s", got, row["security"])
+			for _, key := range []string{"scheme", "requirement"} {
+				var want any
+				unmarshalCol(t, row, key, &want)
+				if !jsonEqual(info[key], want) {
+					got, _ := json.Marshal(info[key])
+					t.Errorf("%s\ngot  %s\nwant %s", key, got, row[key])
+				}
 			}
 			var wantAuth any
 			if row["auth"] != "" {

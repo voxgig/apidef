@@ -22,8 +22,9 @@ const cleanTransform = async function (ctx) {
                 vi = cur[ancestors.length] = (0, struct_1.ismap)(v) ? {} : [];
             }
         }
+        // Defined, not assigned, so a key named __proto__ stays data.
         if (undefined !== vi && !k.endsWith('$')) {
-            cur[ancestors.length - 1][k] = vi;
+            Object.defineProperty(cur[ancestors.length - 1], k, { value: vi, writable: true, enumerable: true, configurable: true });
         }
         return v;
     }, (k, v, _p, ancestors) => {
