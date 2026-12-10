@@ -20,7 +20,8 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 | `version` | `string` | from `spec.info.version` |
 | `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
 | `auth` | `false` | present only when neither the spec nor the guide declares security |
-| `security` | `{ scheme, type, in, name, prefix }` or `{ scheme, type, hmac }` | the credential the client sends, with `alternatives` and `exchange` when they apply |
+| `scheme` | `{ <name>: { type, http?, in, name, prefix, exchange? } }`, or `{ <name>: { type, hmac } }` for an `hmac` scheme | each scheme a set of `requirement` names, keyed by its declared name |
+| `requirement` | `string[][]` | the sets of schemes a call can send, each one sent together; present with `scheme` |
 | `credential` | `{ required, optional, none, unspecified }` | how many of the spec's operations take each [credential value](#what-a-point-says-about-its-credential); always present |
 | `leave` | `{ deprecated?, internal?, credential? }` | how many operations each guide [leave switch](./guide.md#leaving-operations-out) that is set leaves out; present only when one is set |
 
@@ -52,39 +53,68 @@ or `{{base-url}}`, stays as written, and so does a variable already in
 single braces. Each case is a row in `test/servers.tsv`.
 
 A server the guide declares adds `name`, its key in the guide, and
-`scheme`, the security scheme the server uses by default. The guide names
+`scheme`, the security scheme the server uses by default, or the set of
+schemes it sends together, their names joined by `+`. The guide names
 a server of the spec by its URL, whatever trailing slash either has, and
 adds a server for a URL the spec lacks, after the spec's own; the
 [guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
 gives the rules, and each case is a row in `test/guide-servers.tsv`.
 
-### `info.security`
+### `info.requirement`
 
-A generated client sends one credential, so `scheme` names a single scheme.
-Each operation's `security` list counts, or the spec's own list when the
-operation has none, and an entry that needs several schemes together is
-skipped. The scheme is the first of:
+Each entry is a set of schemes that a call can send, an array of their
+declared names in code point order, sent together. A pair such as
+`X-Auth-Email` with `X-Auth-Key` is one set, beside a set that holds a
+bearer token alone. The sets come from each operation's `security` list,
+or the spec's own list when the operation has none, reading the paths in
+code point order and each path's methods in the order OpenAPI lists them.
+The first set is the one that holds the primary scheme: the scheme that
+every operation accepting a scheme alone lists first, else the first
+scheme the spec's own list accepts alone, else the first scheme the spec
+declares. A set that holds the primary alone comes before one that pairs
+it with another. Every other set keeps the place where it first appears,
+and where no set holds the primary, every set keeps its place. No place
+counts how many operations accept a set.
 
-1. the scheme that every secured operation lists first;
-2. the first single-scheme entry in the spec's top-level `security`;
-3. the first scheme the spec declares, even one no operation applies.
+An entry that names no scheme, as `{}` does, makes a credential optional
+rather than naming a set, so it is left out, and
+[the operation's `cr`](#what-a-point-says-about-its-credential) records
+it. So is an entry that names a scheme the spec does not declare. When no
+list names a declared scheme, as in a spec that declares a scheme and
+applies it nowhere, `requirement` holds the first scheme the spec
+declares, alone. Each case is a row in `test/security.tsv`.
 
-`alternatives` lists every other entry the operations accept, each one an
-array of the schemes sent together, so a pair such as `X-Auth-Email` with
-`X-Auth-Key` sits there beside a bearer token. Each case is a row in
-`test/security.tsv`. `exchange` says how the client buys an access token,
-as the next section describes.
+### `info.scheme`
 
-### `info.security.exchange`
+Each scheme that a set names, keyed by the name the spec or the guide
+declares it under. A GraphQL schema declares none, so there the `auth`
+build option describes one, keyed by its own `scheme` or else `apikey`.
+`type` is the OpenAPI type, such as `apiKey`, `http` or `oauth2`, or
+`hmac`, a type only the guide declares. An `http` scheme also carries
+`http`, its scheme word in lower case, such as `bearer`, `basic` or
+`digest`.
 
-An exchange comes from the spec's own declaration when it makes one, and
+`in`, `name` and `prefix` say where an OpenAPI type's credential goes.
+`prefix` is `Basic` for HTTP Basic, a Swagger 2.0 `basic` scheme included,
+and `Bearer` for any other `http` scheme and for `oauth2` and
+`openIdConnect`, so `http` is the field that distinguishes a `digest`
+scheme from a bearer token. An `apiKey` sent in the `Authorization`
+header takes a prefix only when the scheme's or the API's description
+shows one. An `hmac` scheme carries an `hmac` block instead, as the guide
+merge below describes.
+
+#### `exchange`
+
+A scheme the client can buy an access token for carries `exchange`. An
+exchange comes from the spec's own declaration when it makes one, and
 otherwise from an operation that looks like a token endpoint.
 
-When the scheme is `oauth2` and declares a client-credentials flow (an
+When a scheme is `oauth2` and declares a client-credentials flow (an
 OpenAPI `flows.clientCredentials`, beside any other flow, or a Swagger 2.0
-scheme with `flow: application`), the exchange is that grant. The solar
-spec, given such a flow with `tokenUrl: /oauth/token` and a top-level
-`security` entry that names the `planets:read` scope, writes:
+scheme with `flow: application`), its exchange is that grant, and each
+such scheme that a set names carries its own. The solar spec, given such a
+flow with `tokenUrl: /oauth/token` and a top-level `security` entry that
+names the `planets:read` scope, writes:
 
 ```jsonic
 exchange: {
@@ -98,10 +128,10 @@ exchange: {
 
 `scope` holds the sorted scope names that the `security` lists give the
 scheme and that the client-credentials flow declares, separated by spaces.
-Those are the lists that choose the scheme, so an operation the guide
-switches off still counts, and the spec's own list counts when there is no
-operation. A scope the flow declares and no list names is not requested.
-Neither is a scope a list names and the flow does not declare, even one
+Those are the lists that `requirement` is read from, so an operation the
+guide switches off still counts, and the spec's own list counts when there
+is no operation. A scope the flow declares and no list names is not
+requested. Neither is a scope a list names and the flow does not declare, even one
 another flow of the scheme declares, because an authorization server may
 answer a request for it with `invalid_scope`, as section 5.2 of RFC 6749
 provides: a warning names each such scope. When no list names a scope the
@@ -134,43 +164,56 @@ neither form: a warning names the scheme and the token URL, and the
 operation rule below still applies. Each case is a row in
 `test/token-target.tsv` or `test/client-credentials.tsv`.
 
-Without a declared flow, `exchange` names an operation that trades a
-credential for an access token: a `POST` that clears the spec's `security`
-and answers with a token field, in a spec whose own `security` requires a
-credential. It is written as `{ path, method, response, request }`, with
-`request` only when the operation takes a credential field apidef looks
-for. Each case is a row in `test/auth-exchange.tsv`.
+Without a declared flow, an operation that trades a credential for an
+access token gives the exchange: a `POST` that clears the spec's
+`security` and answers with a token field, in a spec whose own `security`
+requires a credential. It is written as
+`{ path, method, response, request }`, with `request` only when the
+operation takes a credential field apidef looks for, and each case is a
+row in `test/auth-exchange.tsv`. It goes to the scheme a client would
+send alone. An entry that names several schemes together is skipped, and
+the scheme is the first of:
+
+1. the scheme that every secured operation lists first;
+2. the first scheme in the spec's top-level `security`;
+3. the first scheme the spec declares, even one no operation applies.
+
+That scheme keeps the exchange its own flow declares, if it declares one.
+When no set names it, a warning names the operation and the scheme, and
+no exchange is written. Each case is a row in
+`test/client-credentials.tsv`.
 
 The guide can declare schemes the spec omits. A guide scheme marked
-`primary` takes the spec's place, and the spec's primary moves to the
-front of `alternatives`, while `exchange` stays on `info.security`. Each
-scheme carries `scheme`, its name, and `type`. `in`, `name` and `prefix`
-describe an OpenAPI type only. An `hmac` scheme carries instead an `hmac`
-block, every field filled, which says how each request is signed. A
-PayConex guide, as the
+`primary` comes first in `requirement`, as a set of its own, and every
+other guide scheme follows the spec's sets, each a set of its own, in code
+point order of the names. A guide scheme takes no exchange: an exchange
+stays on the scheme it belongs to. `in`, `name` and `prefix` describe an
+OpenAPI type only. An `hmac` scheme carries instead an `hmac` block, every
+field filled, which says how each request is signed. A PayConex guide, as
+the
 [guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
 writes it, gives:
 
 ```jsonic
-security: {
-  scheme: "hmac"
-  type: "hmac"
+scheme: {
+  basicAuth: { type: "http", http: "basic", in: "header", name: "Authorization", prefix: "Basic" }
   hmac: {
-    header: "authorization"
-    value: "Hmac id=\"{id}\", nonce=\"{nonce}\", timestamp=\"{timestamp}\", response=\"{signature}\""
-    sign: "{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}"
-    digest: "sha256"
-    key: "utf8"
-    output: "hex"
-    body: { digest: "sha256", output: "hex" }
-    nonce: { bytes: 32, output: "hex" }
-    time: "unix"
-    path: "path"
+    type: "hmac"
+    hmac: {
+      header: "authorization"
+      value: "Hmac id=\"{id}\", nonce=\"{nonce}\", timestamp=\"{timestamp}\", response=\"{signature}\""
+      sign: "{method} {path}\n{nonce}\n{timestamp}\n\n{bodyhash}"
+      digest: "sha256"
+      key: "utf8"
+      output: "hex"
+      body: { digest: "sha256", output: "hex" }
+      nonce: { bytes: 32, output: "hex" }
+      time: "unix"
+      path: "path"
+    }
   }
-  alternatives: [
-    [ { scheme: "basicAuth", type: "http", in: "header", name: "Authorization", prefix: "Basic" } ]
-  ]
 }
+requirement: [ [ "hmac" ], [ "basicAuth" ] ]
 servers: [
   { url: "https://api.payconex.net/", name: "prod", scheme: "hmac" }
   { url: "https://api-cert.payconex.net", name: "cert", scheme: "basicAuth" }
@@ -179,6 +222,22 @@ servers: [
 
 Each case of the merge is a row in `test/guide-security.tsv`, and
 [`model/apidef.aontu`](../../model/apidef.aontu) declares both shapes.
+
+### `info.security`, before 9.0.0
+
+Before 9.0.0, `info.security` described one scheme, with its name as
+`scheme`; its `alternatives` held every other set, each an array of
+described schemes; and its `exchange` sat beside them, on a guide's
+`primary` scheme where one displaced the spec's. 9.0.0 writes
+`info.scheme` and `info.requirement` instead, and the schema no longer
+declares the old keys. A consumer that read them reads:
+
+| before 9.0.0 | from 9.0.0 |
+|--------------|------------|
+| `security`, the scheme a client sends alone | `scheme`, keyed by `requirement`'s names; the set that holds that scheme comes first in `requirement`, where a set holds it |
+| `security.alternatives` | `requirement`'s other sets, each in the order it first appears |
+| `security.exchange` | the `exchange` of the scheme it belongs to |
+| `prefix: "Bearer"` on any `http` scheme but Basic | the same `prefix`, beside `http`, the scheme word |
 
 ### `info.credential`
 
@@ -192,8 +251,9 @@ entry corrects that route; otherwise the count reads the spec's own list.
 
 When `info.auth` is `false`, every operation is `none`. The converse does
 not hold: a spec that declares a scheme and gives every operation
-`security: []` counts only `none`, while `info.security` still describes
-the scheme. Each case is a row in `test/credential.tsv`.
+`security: []` counts only `none`, while `info.scheme` still describes
+the scheme and `info.requirement` names it. Each case is a row in
+`test/credential.tsv`.
 
 ### `info.leave`
 

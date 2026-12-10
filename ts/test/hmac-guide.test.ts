@@ -41,7 +41,7 @@ const HMAC = {
 }
 
 const BASIC = {
-  scheme: 'basicAuth', type: 'http', in: 'header', name: 'Authorization', prefix: 'Basic',
+  type: 'http', http: 'basic', in: 'header', name: 'Authorization', prefix: 'Basic',
 }
 
 const TOKENS = 'method, path, query, host, contenttype, nonce, timestamp, bodyhash, id and signature'
@@ -115,9 +115,8 @@ describe('hmac-guide', () => {
     assert.strictEqual(bres.ok, true, String(bres.err?.message))
 
     const info = bres.apimodel.main.kit.info
-    assert.deepStrictEqual(info.security, {
-      scheme: 'hmac', type: 'hmac', hmac: HMAC, alternatives: [[BASIC]],
-    })
+    assert.deepStrictEqual(info.scheme, { hmac: { type: 'hmac', hmac: HMAC }, basicAuth: BASIC })
+    assert.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']])
     assert.deepStrictEqual(info.servers, [
       { url: 'https://api.payconex.net/', name: 'prod', scheme: 'hmac' },
       { url: 'https://api-cert.payconex.net', name: 'cert', scheme: 'basicAuth' },
@@ -130,12 +129,13 @@ describe('hmac-guide', () => {
   test('the model schema declares what the guide adds', async () => {
     const info = (await build(PAYCONEX_GUIDE)).apimodel.main.kit.info
     const unified = new Aontu().generate(SCHEMA + '\nmain: kit: info: ' + JSON.stringify(info))
-    assert.deepStrictEqual(unified.main.kit.info.security, info.security)
+    assert.deepStrictEqual(unified.main.kit.info.scheme, info.scheme)
+    assert.deepStrictEqual(unified.main.kit.info.requirement, info.requirement)
     assert.deepStrictEqual(unified.main.kit.info.servers, info.servers)
 
-    const wrong = { ...info.security, hmac: { ...HMAC, digest: 'md5' } }
+    const wrong = { ...info.scheme, hmac: { type: 'hmac', hmac: { ...HMAC, digest: 'md5' } } }
     assert.throws(() => new Aontu().generate(
-      SCHEMA + '\nmain: kit: info: security: ' + JSON.stringify(wrong)), /hmac\.digest/)
+      SCHEMA + '\nmain: kit: info: scheme: ' + JSON.stringify(wrong)), /hmac\.digest/)
   })
 
 
@@ -144,9 +144,10 @@ describe('hmac-guide', () => {
     assert.strictEqual(bres.ok, true, String(bres.err?.message))
     const text = Fs.readFileSync(Path.join(bres.folder, 'api', 'api-info.aontu'), 'utf8')
     const read = new Aontu().generate(SCHEMA + '\n' + text).main.kit.info
-    assert.deepStrictEqual(read.security, bres.apimodel.main.kit.info.security)
+    assert.deepStrictEqual(read.scheme, bres.apimodel.main.kit.info.scheme)
+    assert.deepStrictEqual(read.requirement, bres.apimodel.main.kit.info.requirement)
     assert.deepStrictEqual(read.servers, bres.apimodel.main.kit.info.servers)
-    assert.strictEqual(read.security.hmac.sign, HMAC.sign)
+    assert.strictEqual(read.scheme.hmac.hmac.sign, HMAC.sign)
   })
 
 
@@ -154,7 +155,7 @@ describe('hmac-guide', () => {
     const bres = await build(PAYCONEX_GUIDE +
       "guide: security: hmac: hmac: { digest: 'sha512', path: 'path+query', nonce: bytes: 16 }\n")
     assert.strictEqual(bres.ok, true, String(bres.err?.message))
-    assert.deepStrictEqual(bres.apimodel.main.kit.info.security.hmac, {
+    assert.deepStrictEqual(bres.apimodel.main.kit.info.scheme.hmac.hmac, {
       ...HMAC, digest: 'sha512', path: 'path+query', nonce: { bytes: 16, output: 'hex' },
     })
   })
@@ -163,7 +164,8 @@ describe('hmac-guide', () => {
   test('without a guide section the definition keeps its own scheme and server', async () => {
     const bres = await build('')
     assert.strictEqual(bres.ok, true, String(bres.err?.message))
-    assert.deepStrictEqual(bres.apimodel.main.kit.info.security, BASIC)
+    assert.deepStrictEqual(bres.apimodel.main.kit.info.scheme, { basicAuth: BASIC })
+    assert.deepStrictEqual(bres.apimodel.main.kit.info.requirement, [['basicAuth']])
     assert.deepStrictEqual(bres.apimodel.main.kit.info.servers,
       [{ url: 'https://api.payconex.net/' }])
   })
@@ -190,6 +192,16 @@ describe('hmac-guide', () => {
       '@voxgig/apidef: guide: server `sandbox`: scheme `basic` is not a security scheme' +
       ' the definition or the guide declares',
     ])
+  })
+
+
+  test('a server may name a set of schemes, joined by +', async () => {
+    const bres = await build(PAYCONEX_GUIDE +
+      "guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n")
+    assert.strictEqual(bres.ok, true, String(bres.err?.message))
+    const info = bres.apimodel.main.kit.info
+    assert.strictEqual(info.servers[2].scheme, 'hmac+basicAuth')
+    assert.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']])
   })
 
 
@@ -220,16 +232,16 @@ describe('hmac-guide', () => {
       })
       return apimodel.main.kit.info
     }
-    const key = { scheme: 'apikey', type: 'apiKey', in: 'header', name: 'Authorization', prefix: '' }
+    const key = { type: 'apiKey', in: 'header', name: 'Authorization', prefix: '' }
     const guide = { security: { hmac: { type: 'hmac', primary: true, hmac: HMAC } } }
 
     const merged = await info({}, guide)
-    assert.deepStrictEqual(merged.security, {
-      scheme: 'hmac', type: 'hmac', hmac: HMAC, alternatives: [[key]],
-    })
+    assert.deepStrictEqual(merged.scheme, { hmac: { type: 'hmac', hmac: HMAC }, apikey: key })
+    assert.deepStrictEqual(merged.requirement, [['hmac'], ['apikey']])
 
     const open = await info({ active: false }, guide)
-    assert.deepStrictEqual(open.security, { scheme: 'hmac', type: 'hmac', hmac: HMAC })
+    assert.deepStrictEqual(open.scheme, { hmac: { type: 'hmac', hmac: HMAC } })
+    assert.deepStrictEqual(open.requirement, [['hmac']])
     assert.strictEqual(open.auth, undefined)
 
     assert.strictEqual((await info({ active: false }, {})).auth, false)

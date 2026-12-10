@@ -154,9 +154,10 @@ function eachRoute(routes) {
         node_assert_1.default.deepStrictEqual(points(apimodel), { 'GET /floof': ['unspecified'] });
         node_assert_1.default.deepStrictEqual(info.credential, counts(0, 0, 0, 1));
         node_assert_1.default.strictEqual(info.auth, undefined);
-        node_assert_1.default.deepStrictEqual(info.security, {
-            scheme: 'token', type: 'http', in: 'header', name: 'Authorization', prefix: 'Bearer',
+        node_assert_1.default.deepStrictEqual(info.scheme, {
+            token: { type: 'http', in: 'header', name: 'Authorization', prefix: 'Bearer' },
         });
+        node_assert_1.default.deepStrictEqual(info.requirement, [['token']]);
     });
     (0, node_test_1.test)('the model schema refuses any other value', async () => {
         const { apimodel } = await build('mixed.ip-intelligence.json');

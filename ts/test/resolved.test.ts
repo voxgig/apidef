@@ -43,8 +43,8 @@ describe('resolved', () => {
     assert.deepEqual(get.security, [{ apiKeyAuth: [] }])
     assert.equal(get.securitySource, 'definition')
 
-    // An operation that overrides with [] needs NO auth — a distinction the
-    // model's single resolved `kit.info.security` cannot express.
+    // An operation that overrides with [] needs NO auth — a distinction no
+    // API-wide key of `kit.info` can express.
     const del: any = operationFacts(SPEC, { m: 'DELETE', o: '/things/{id}' })
     assert.deepEqual(del.security, [])
     assert.equal(del.securitySource, 'operation')

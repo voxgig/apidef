@@ -246,8 +246,8 @@ that issues credentials is not a resource, and `authExchangeOp()`
 recognises it from four signals together — a secured spec, a
 per-operation `security: []` clearing that requirement, a POST, and a
 token-shaped success response. The entity is emitted deactivated, and
-the exchange survives into the model as facts on
-`info.security.exchange` for sdkgen's `secrets` feature to drive.
+the exchange survives into the model as facts on the `exchange` of its
+scheme in `info.scheme`, for sdkgen's `secrets` feature to drive.
 
 ### Consequences we accept
 

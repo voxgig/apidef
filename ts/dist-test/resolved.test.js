@@ -36,8 +36,8 @@ const SPEC = {
         const get = (0, resolved_1.operationFacts)(SPEC, { m: 'GET', o: '/things/{id}' });
         node_assert_1.default.deepEqual(get.security, [{ apiKeyAuth: [] }]);
         node_assert_1.default.equal(get.securitySource, 'definition');
-        // An operation that overrides with [] needs NO auth — a distinction the
-        // model's single resolved `kit.info.security` cannot express.
+        // An operation that overrides with [] needs NO auth — a distinction no
+        // API-wide key of `kit.info` can express.
         const del = (0, resolved_1.operationFacts)(SPEC, { m: 'DELETE', o: '/things/{id}' });
         node_assert_1.default.deepEqual(del.security, []);
         node_assert_1.default.equal(del.securitySource, 'operation');

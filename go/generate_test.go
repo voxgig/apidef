@@ -526,13 +526,15 @@ func TestGenerateClientCredentialsFlowReachesApiInfo(t *testing.T) {
 		t.Fatalf("generate failed: err=%v res=%+v", err, res)
 	}
 	want := strings.Join([]string{
-		"        exchange: {",
-		"          grant: \"client_credentials\"",
-		"          method: \"POST\"",
-		"          path: \"oauth/token\"",
-		"          response: \"access_token\"",
-		"          scope: \"planets:read\"",
-		"        }",
+		"      scheme: {",
+		"        oauth: {",
+		"          exchange: {",
+		"            grant: \"client_credentials\"",
+		"            method: \"POST\"",
+		"            path: \"oauth/token\"",
+		"            response: \"access_token\"",
+		"            scope: \"planets:read\"",
+		"          }",
 	}, "\n")
 	if info := readGenerated(t, folder, "api/"+generatePrefix+"api-info.aontu"); !strings.Contains(info, want) {
 		t.Errorf("api-info.aontu:\n%s", info)

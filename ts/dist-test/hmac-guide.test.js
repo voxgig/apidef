@@ -69,7 +69,7 @@ const HMAC = {
     path: 'path',
 };
 const BASIC = {
-    scheme: 'basicAuth', type: 'http', in: 'header', name: 'Authorization', prefix: 'Basic',
+    type: 'http', http: 'basic', in: 'header', name: 'Authorization', prefix: 'Basic',
 };
 const TOKENS = 'method, path, query, host, contenttype, nonce, timestamp, bodyhash, id and signature';
 const SCHEMA = Fs.readFileSync(Path.join(__dirname, '..', '..', 'model', 'apidef.aontu'), 'utf8');
@@ -126,9 +126,8 @@ function messages(bres) {
         const bres = await build(PAYCONEX_GUIDE);
         node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
         const info = bres.apimodel.main.kit.info;
-        node_assert_1.default.deepStrictEqual(info.security, {
-            scheme: 'hmac', type: 'hmac', hmac: HMAC, alternatives: [[BASIC]],
-        });
+        node_assert_1.default.deepStrictEqual(info.scheme, { hmac: { type: 'hmac', hmac: HMAC }, basicAuth: BASIC });
+        node_assert_1.default.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']]);
         node_assert_1.default.deepStrictEqual(info.servers, [
             { url: 'https://api.payconex.net/', name: 'prod', scheme: 'hmac' },
             { url: 'https://api-cert.payconex.net', name: 'cert', scheme: 'basicAuth' },
@@ -139,32 +138,35 @@ function messages(bres) {
     (0, node_test_1.test)('the model schema declares what the guide adds', async () => {
         const info = (await build(PAYCONEX_GUIDE)).apimodel.main.kit.info;
         const unified = new aontu_1.Aontu().generate(SCHEMA + '\nmain: kit: info: ' + JSON.stringify(info));
-        node_assert_1.default.deepStrictEqual(unified.main.kit.info.security, info.security);
+        node_assert_1.default.deepStrictEqual(unified.main.kit.info.scheme, info.scheme);
+        node_assert_1.default.deepStrictEqual(unified.main.kit.info.requirement, info.requirement);
         node_assert_1.default.deepStrictEqual(unified.main.kit.info.servers, info.servers);
-        const wrong = { ...info.security, hmac: { ...HMAC, digest: 'md5' } };
-        node_assert_1.default.throws(() => new aontu_1.Aontu().generate(SCHEMA + '\nmain: kit: info: security: ' + JSON.stringify(wrong)), /hmac\.digest/);
+        const wrong = { ...info.scheme, hmac: { type: 'hmac', hmac: { ...HMAC, digest: 'md5' } } };
+        node_assert_1.default.throws(() => new aontu_1.Aontu().generate(SCHEMA + '\nmain: kit: info: scheme: ' + JSON.stringify(wrong)), /hmac\.digest/);
     });
     (0, node_test_1.test)('the written model reads back the same scheme and servers', async () => {
         const bres = await build(PAYCONEX_GUIDE, true);
         node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
         const text = Fs.readFileSync(Path.join(bres.folder, 'api', 'api-info.aontu'), 'utf8');
         const read = new aontu_1.Aontu().generate(SCHEMA + '\n' + text).main.kit.info;
-        node_assert_1.default.deepStrictEqual(read.security, bres.apimodel.main.kit.info.security);
+        node_assert_1.default.deepStrictEqual(read.scheme, bres.apimodel.main.kit.info.scheme);
+        node_assert_1.default.deepStrictEqual(read.requirement, bres.apimodel.main.kit.info.requirement);
         node_assert_1.default.deepStrictEqual(read.servers, bres.apimodel.main.kit.info.servers);
-        node_assert_1.default.strictEqual(read.security.hmac.sign, HMAC.sign);
+        node_assert_1.default.strictEqual(read.scheme.hmac.hmac.sign, HMAC.sign);
     });
     (0, node_test_1.test)('an hmac block in the guide keeps the defaults it does not replace', async () => {
         const bres = await build(PAYCONEX_GUIDE +
             "guide: security: hmac: hmac: { digest: 'sha512', path: 'path+query', nonce: bytes: 16 }\n");
         node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
-        node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.security.hmac, {
+        node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.scheme.hmac.hmac, {
             ...HMAC, digest: 'sha512', path: 'path+query', nonce: { bytes: 16, output: 'hex' },
         });
     });
     (0, node_test_1.test)('without a guide section the definition keeps its own scheme and server', async () => {
         const bres = await build('');
         node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
-        node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.security, BASIC);
+        node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.scheme, { basicAuth: BASIC });
+        node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.requirement, [['basicAuth']]);
         node_assert_1.default.deepStrictEqual(bres.apimodel.main.kit.info.servers, [{ url: 'https://api.payconex.net/' }]);
     });
     (0, node_test_1.test)('an unknown template token fails the guide stage', async () => {
@@ -186,6 +188,14 @@ function messages(bres) {
             '@voxgig/apidef: guide: server `sandbox`: scheme `basic` is not a security scheme' +
                 ' the definition or the guide declares',
         ]);
+    });
+    (0, node_test_1.test)('a server may name a set of schemes, joined by +', async () => {
+        const bres = await build(PAYCONEX_GUIDE +
+            "guide: server: sandbox: { url: 'https://sandbox.payconex.net', scheme: 'hmac+basicAuth' }\n");
+        node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
+        const info = bres.apimodel.main.kit.info;
+        node_assert_1.default.strictEqual(info.servers[2].scheme, 'hmac+basicAuth');
+        node_assert_1.default.deepStrictEqual(info.requirement, [['hmac'], ['basicAuth']]);
     });
     (0, node_test_1.test)('a value outside the guide schema fails as aontu reports it', async () => {
         for (const [line, path] of [
@@ -212,14 +222,14 @@ function messages(bres) {
             });
             return apimodel.main.kit.info;
         };
-        const key = { scheme: 'apikey', type: 'apiKey', in: 'header', name: 'Authorization', prefix: '' };
+        const key = { type: 'apiKey', in: 'header', name: 'Authorization', prefix: '' };
         const guide = { security: { hmac: { type: 'hmac', primary: true, hmac: HMAC } } };
         const merged = await info({}, guide);
-        node_assert_1.default.deepStrictEqual(merged.security, {
-            scheme: 'hmac', type: 'hmac', hmac: HMAC, alternatives: [[key]],
-        });
+        node_assert_1.default.deepStrictEqual(merged.scheme, { hmac: { type: 'hmac', hmac: HMAC }, apikey: key });
+        node_assert_1.default.deepStrictEqual(merged.requirement, [['hmac'], ['apikey']]);
         const open = await info({ active: false }, guide);
-        node_assert_1.default.deepStrictEqual(open.security, { scheme: 'hmac', type: 'hmac', hmac: HMAC });
+        node_assert_1.default.deepStrictEqual(open.scheme, { hmac: { type: 'hmac', hmac: HMAC } });
+        node_assert_1.default.deepStrictEqual(open.requirement, [['hmac']]);
         node_assert_1.default.strictEqual(open.auth, undefined);
         node_assert_1.default.strictEqual((await info({ active: false }, {})).auth, false);
     });
