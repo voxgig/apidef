@@ -109,7 +109,7 @@ describe('transform-top security', () => {
     api_token: { type: 'http', scheme: 'bearer' },
   }
 
-  test('a first entry needing a scheme set keeps its place', async () => {
+  test('the primary leads a first entry needing a scheme set', async () => {
     const ctx = makeCtx({
       info: {},
       security: [{ api_email: [], api_key: [] }, { api_token: [] }],
@@ -118,9 +118,9 @@ describe('transform-top security', () => {
     })
     await topTransform(ctx)
     const info = ctx.apimodel.main[KIT].info
-    assert.deepStrictEqual(info.requirement, [['api_email', 'api_key'], ['api_token']])
+    assert.deepStrictEqual(info.requirement, [['api_token'], ['api_email', 'api_key']])
     assert.deepStrictEqual(
-      info.requirement[0].map((name: string) => info.scheme[name].name),
+      info.requirement[1].map((name: string) => info.scheme[name].name),
       ['X-Auth-Email', 'X-Auth-Key'])
     const token = info.scheme.api_token
     assert.deepStrictEqual(

@@ -69,7 +69,7 @@ function makeCtx(def) {
         api_key: { type: 'apiKey', in: 'header', name: 'X-Auth-Key' },
         api_token: { type: 'http', scheme: 'bearer' },
     };
-    (0, node_test_1.test)('a first entry needing a scheme set keeps its place', async () => {
+    (0, node_test_1.test)('the primary leads a first entry needing a scheme set', async () => {
         const ctx = makeCtx({
             info: {},
             security: [{ api_email: [], api_key: [] }, { api_token: [] }],
@@ -78,8 +78,8 @@ function makeCtx(def) {
         });
         await (0, top_1.topTransform)(ctx);
         const info = ctx.apimodel.main[types_1.KIT].info;
-        node_assert_1.default.deepStrictEqual(info.requirement, [['api_email', 'api_key'], ['api_token']]);
-        node_assert_1.default.deepStrictEqual(info.requirement[0].map((name) => info.scheme[name].name), ['X-Auth-Email', 'X-Auth-Key']);
+        node_assert_1.default.deepStrictEqual(info.requirement, [['api_token'], ['api_email', 'api_key']]);
+        node_assert_1.default.deepStrictEqual(info.requirement[1].map((name) => info.scheme[name].name), ['X-Auth-Email', 'X-Auth-Key']);
         const token = info.scheme.api_token;
         node_assert_1.default.deepStrictEqual([token.http, token.in, token.name, token.prefix], ['bearer', 'header', 'Authorization', 'Bearer']);
         node_assert_1.default.strictEqual((0, top_1.primaryScheme)(ctx.def), 'api_token');

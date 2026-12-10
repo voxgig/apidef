@@ -68,8 +68,13 @@ declared names in code point order, sent together. A pair such as
 bearer token alone. The sets come from each operation's `security` list,
 or the spec's own list when the operation has none, reading the paths in
 code point order and each path's methods in the order OpenAPI lists them.
-A set keeps the place where it first appears, so the first set is not
-always the one most operations accept.
+The first set is the one that holds the primary scheme: the scheme that
+every operation accepting a scheme alone lists first, else the first
+scheme the spec's own list accepts alone, else the first scheme the spec
+declares. A set that holds the primary alone comes before one that pairs
+it with another. Every other set keeps the place where it first appears,
+and where no set holds the primary, every set keeps its place. No place
+counts how many operations accept a set.
 
 An entry that names no scheme, as `{}` does, makes a credential optional
 rather than naming a set, so it is left out, and
@@ -229,8 +234,8 @@ declares the old keys. A consumer that read them reads:
 
 | before 9.0.0 | from 9.0.0 |
 |--------------|------------|
-| `security`, the scheme a client sends alone | `scheme`, keyed by `requirement`'s names; no scheme is marked as the one to send |
-| `security.alternatives` | `requirement`, every set in the order it first appears |
+| `security`, the scheme a client sends alone | `scheme`, keyed by `requirement`'s names; the set that holds that scheme comes first in `requirement`, where a set holds it |
+| `security.alternatives` | `requirement`'s other sets, each in the order it first appears |
 | `security.exchange` | the `exchange` of the scheme it belongs to |
 | `prefix: "Bearer"` on any `http` scheme but Basic | the same `prefix`, beside `http`, the scheme word |
 

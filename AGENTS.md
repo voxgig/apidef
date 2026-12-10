@@ -240,8 +240,11 @@ What apidef publishes about security says a scheme is DECLARED, never that
 an operation REQUIRES a credential. `main.kit.info.requirement` lists the
 sets of schemes the operations' lists accept, whatever its name says, and
 `main.kit.info.scheme` describes each scheme a set names (`resolveSecurity`,
-`ts/src/transform/top.ts`). With no set, the requirement falls back to the
-first declared scheme, which may be one no operation uses.
+`ts/src/transform/top.ts`). The set that holds the primary scheme
+(`primaryScheme`), the one scheme apidef 8 described, comes first, so a
+consumer that falls back to the first set sends what it sent before; the
+rest keep the order they first appear in. With no set, the requirement
+falls back to the primary scheme, which may be one no operation uses.
 `main.kit.info.auth` is only ever written `false`, when `specDeclaresAuth`
 finds nothing declared; that test is true for a scheme no operation uses,
 and for a `security` list whose one entry is `{}`.

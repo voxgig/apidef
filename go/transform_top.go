@@ -146,9 +146,12 @@ func resolveSecurity(def map[string]any) *securityInfo {
 		}
 	}
 
+	primary, ok := primaryScheme(def)
 	requirement := schemeSets(lists, declaredIn(schemes))
+	if ok {
+		requirement = primaryFirst(requirement, primary)
+	}
 	if 0 == len(requirement) {
-		primary, ok := primaryScheme(def)
 		if !ok {
 			return nil
 		}
@@ -164,6 +167,31 @@ func resolveSecurity(def map[string]any) *securityInfo {
 		}
 	}
 	return &securityInfo{scheme: scheme, requirement: requirement}
+}
+
+// primaryFirst mirrors ts/src/transform/top.ts.
+func primaryFirst(sets [][]string, primary string) [][]string {
+	at := -1
+	for i, set := range sets {
+		if 1 == len(set) && primary == set[0] {
+			at = i
+			break
+		}
+	}
+	if -1 == at {
+		for i, set := range sets {
+			if slices.Contains(set, primary) {
+				at = i
+				break
+			}
+		}
+	}
+	if 0 >= at {
+		return sets
+	}
+	out := [][]string{sets[at]}
+	out = append(out, sets[:at]...)
+	return append(out, sets[at+1:]...)
 }
 
 // primaryScheme mirrors ts/src/transform/top.ts.

@@ -46,11 +46,11 @@ const cfSchemes = `"components":{"securitySchemes":{
 	"api_key":{"type":"apiKey","in":"header","name":"X-Auth-Key"},
 	"api_token":{"type":"http","scheme":"bearer"}}}`
 
-func TestTopSecuritySchemeSetKeepsItsPlace(t *testing.T) {
+func TestTopSecurityPrimaryLeadsSchemeSet(t *testing.T) {
 	info, def := topInfo(t, `{"info":{},
 		"security":[{"api_email":[],"api_key":[]},{"api_token":[]}],
 		"paths":{"/zones":{"get":{}}},`+cfSchemes+`}`)
-	requirement := [][]string{{"api_email", "api_key"}, {"api_token"}}
+	requirement := [][]string{{"api_token"}, {"api_email", "api_key"}}
 	if !reflect.DeepEqual(info["requirement"], requirement) {
 		t.Errorf("requirement = %v, want %v", info["requirement"], requirement)
 	}

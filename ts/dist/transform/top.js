@@ -330,14 +330,15 @@ function isHttpUrl(v) {
     return 'string' === typeof v && /^https?:\/\//i.test(v.trim());
 }
 // Each set of schemes the operations accept, read from each operation's list,
-// else the definition's, a set's first appearance deciding its place. A
-// definition that applies no scheme falls back to its primary one, alone.
+// else the definition's: the primary's set first, the rest as they first
+// appear. A definition that applies no scheme falls back to its primary one,
+// alone.
 function resolveSecurity(def) {
     const schemes = securitySchemes(def);
     const opsecurity = operationSecurity(def);
-    let requirement = schemeSets(0 < opsecurity.length ? opsecurity : [def.security], declaredIn(schemes));
+    const primary = primaryScheme(def);
+    let requirement = primaryFirst(schemeSets(0 < opsecurity.length ? opsecurity : [def.security], declaredIn(schemes)), primary);
     if (0 === requirement.length) {
-        const primary = primaryScheme(def);
         if (null == primary) {
             return null;
         }
@@ -350,6 +351,18 @@ function resolveSecurity(def) {
         }
     }
     return { scheme, requirement };
+}
+// The set holding the primary leads: the primary alone, else the first set
+// that holds it.
+function primaryFirst(sets, primary) {
+    if (null == primary) {
+        return sets;
+    }
+    let at = sets.findIndex((set) => 1 === set.length && primary === set[0]);
+    if (-1 === at) {
+        at = sets.findIndex((set) => set.includes(primary));
+    }
+    return 0 < at ? [sets[at], ...sets.slice(0, at), ...sets.slice(at + 1)] : sets;
 }
 // The scheme a client would send alone: the one every secured operation lists
 // first, else the definition's first, else the first declared scheme.
