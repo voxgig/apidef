@@ -347,7 +347,7 @@ function resolveSecurity(def) {
     const scheme = {};
     for (const name of requirement.flat()) {
         if (!hasOwn(scheme, name)) {
-            scheme[name] = describeScheme(def, schemes[name]);
+            putOwn(scheme, name, describeScheme(def, schemes[name]));
         }
     }
     return { scheme, requirement };
@@ -385,6 +385,10 @@ function declaredIn(schemes) {
 }
 function hasOwn(obj, key) {
     return Object.prototype.hasOwnProperty.call(obj, key);
+}
+// Defined, not assigned, so a scheme named __proto__ stays data.
+function putOwn(obj, key, value) {
+    Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true });
 }
 function isObject(v) {
     return null != v && 'object' === typeof v && !Array.isArray(v);
@@ -501,7 +505,7 @@ function withGuideSecurity(security, guide, def) {
         out.requirement.push(set);
         for (const name of set) {
             if (!hasOwn(out.scheme, name)) {
-                out.scheme[name] = describe(name);
+                putOwn(out.scheme, name, describe(name));
             }
         }
     };

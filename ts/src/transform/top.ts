@@ -412,7 +412,7 @@ function resolveSecurity(def: any): Security | null {
   const scheme: Record<string, Record<string, any>> = {}
   for (const name of requirement.flat()) {
     if (!hasOwn(scheme, name)) {
-      scheme[name] = describeScheme(def, schemes[name])
+      putOwn(scheme, name, describeScheme(def, schemes[name]))
     }
   }
   return { scheme, requirement }
@@ -464,6 +464,12 @@ function declaredIn(schemes: Record<string, any>): (name: string) => boolean {
 
 function hasOwn(obj: any, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key)
+}
+
+
+// Defined, not assigned, so a scheme named __proto__ stays data.
+function putOwn(obj: Record<string, any>, key: string, value: any): void {
+  Object.defineProperty(obj, key, { value, writable: true, enumerable: true, configurable: true })
 }
 
 
@@ -595,7 +601,7 @@ function withGuideSecurity(security: Security | null, guide: any, def: any): Sec
     out.requirement.push(set)
     for (const name of set) {
       if (!hasOwn(out.scheme, name)) {
-        out.scheme[name] = describe(name)
+        putOwn(out.scheme, name, describe(name))
       }
     }
   }

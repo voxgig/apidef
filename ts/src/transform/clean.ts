@@ -34,8 +34,10 @@ const cleanTransform: Transform = async function(
 
       }
 
+      // Defined, not assigned, so a key named __proto__ stays data.
       if (undefined !== vi && !k.endsWith('$')) {
-        cur[ancestors.length - 1][k] = vi
+        Object.defineProperty(cur[ancestors.length - 1], k,
+          { value: vi, writable: true, enumerable: true, configurable: true })
       }
 
       return v
