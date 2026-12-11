@@ -1,6 +1,6 @@
 {
   "name": "@voxgig/apidef",
-  "version": "9.0.0",
+  "version": "10.0.0",
   "main": "dist/apidef.js",
   "type": "commonjs",
   "types": "dist/apidef.d.ts",
