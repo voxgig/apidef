@@ -8,8 +8,7 @@ guide: entity: &: {
     sep?: string
     composite?: boolean
 
-    # Corrects WHERE A PART LIVES in a response, per part, so a spec can fix
-    # one mapping without restating the others.
+    # Corrects WHERE A PART LIVES in a response, per part, so a spec can fix one mapping without restating the others.
     from?: &: string
 
   }
@@ -27,12 +26,21 @@ guide: entity: &: {
     }
   }
 
+  # Links to other entities, keyed by the other entity's name: switches off one that was read, or declares one that was not.
+  relation?: &: {
+    active?: boolean
+    kind?: 'param' | 'segment' | 'query' | 'body' | 'field'
+    via?: string
+  }
+
+  # The entity's area, or false for none, in place of the one read from its paths.
+  area?: string | false
+
   path: &: {
     active?: boolean
 
-     # A non-CRUD verb on the path (`action: merge: {}`), declared beside a
-     # CRUD op; the op's points then carry `select.$action`. The heuristic
-     # emits these for trailing verbs, and guide.aontu may add them.
+     # A non-CRUD verb on the path (`action: merge: {}`), declared beside a CRUD op; the op's points then carry
+     # `select.$action`. The heuristic emits these for trailing verbs, and guide.aontu may add them.
      action?: &: {
        active?: boolean
 
@@ -127,6 +135,12 @@ guide: server: &: {
   url?: string
   description?: string
   scheme?: string
+}
+
+
+# Areas by name: active: false leaves one out of the model.
+guide: area?: &: {
+  active?: boolean
 }
 
 

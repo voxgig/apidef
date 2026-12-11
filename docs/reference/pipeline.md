@@ -1,7 +1,7 @@
 # Reference: pipeline stages
 
 The pipeline is driven from [`ts/src/apidef.ts`](../../ts/src/apidef.ts). It
-has five gated stages; the third stage (`transformers`) is itself thirteen
+has five gated stages; the third stage (`transformers`) is itself fourteen
 ordered passes. Each stage reads and enriches the shared `ctx`.
 
 ## Stage 1 — `parse`
@@ -82,13 +82,13 @@ works in one pass provided the guide entry file exists. Output: `ctx.guide`
 
 ## Stage 3 — `transformers`
 
-Thirteen passes run in this fixed order; each is a file under
+Fourteen passes run in this fixed order; each is a file under
 [`ts/src/transform/`](../../ts/src/transform/):
 
 | # | pass | builds |
 |---|------|--------|
 | 1 | `top` | `kit.info` — title, version, `scheme` and `requirement` with the schemes the guide declares, `credential` counts over every operation, and `servers[]` with the guide's (a URL with no scheme and no leading server variable gets `https://`, and Postman's `{{name}}` becomes `{name}`) |
-| 2 | `entity` | `kit.entity[name]` skeletons; ancestor relations; the source path list (`paths$`) |
+| 2 | `entity` | `kit.entity[name]` skeletons; the source path list (`paths$`) |
 | 3 | `operation` | each entity's `op` map (`load`/`list`/`create`/`update`/`remove`/`patch`) and its `points[]`, carrying the guide's transforms in `t` |
 | 4 | `graphql` | for a GraphQL definition, each point's `k: graphql` and its `gq` document, variables, and pagination |
 | 5 | `contract` | each point's `co` identity, its `cr` credential, and `li` from the guide's `live` entry |
@@ -97,9 +97,10 @@ Thirteen passes run in this fixed order; each is a file under
 | 8 | `select` | each point's `select` — `exist[]` identifiers and `$action` markers |
 | 9 | `field` | each entity's `fields[]` from request/response schemas, with inferred types and per-op `req` overrides |
 | 10 | `casecollide` | for a pair the guide stage could not merge, drops an entity without operations whose name differs only by case from one with them, since both would generate to one file, and warns when both carry operations |
-| 11 | `flow` | basic CRUD `flow` definitions per entity, and a file flow for each entity that moves files or text bodies |
-| 12 | `flowstep` | the ordered `step[]` of each flow |
-| 13 | `clean` | prune inactive nodes and finalize the model |
+| 11 | `relation` | each entity's `relations`: its links to other entities, read from its paths, query arguments, request-body fields and fields, and its area, each as the guide corrects it; `kit.area`, the areas some entity links to |
+| 12 | `flow` | basic CRUD `flow` definitions per entity, and a file flow for each entity that moves files or text bodies |
+| 13 | `flowstep` | the ordered `step[]` of each flow |
+| 14 | `clean` | prune inactive nodes and finalize the model |
 
 Where a stage orders names, it compares them by UTF-16 code unit, as
 JavaScript's `sort()` does, so an emoji sorts before `U+E000` to `U+FFFF`
@@ -114,8 +115,8 @@ Source: [`ts/src/builder/entity.ts`](../../ts/src/builder/entity.ts),
 [`ts/src/builder/flow.ts`](../../ts/src/builder/flow.ts).
 
 Render the apimodel to in-memory `jsonic` file descriptors: an **entity
-builder** (entity files + an index barrel + `api-info`) and a **flow builder**.
-Nothing is written yet.
+builder** (entity files + an index barrel + `api-info`, and the area file
+when the model has areas) and a **flow builder**. Nothing is written yet.
 
 ## Stage 5 — `generate`
 
@@ -127,11 +128,12 @@ entry file. Warnings collected during the run are
 written to `apidef-warnings.txt`, and `result.reload` reports whether anything
 changed on disk.
 
-Then the entity and flow files of an earlier run that this run did not write
-are removed. A file in `entity/` or `flow/` goes when its name carries the
-output prefix and ends in `.aontu` or `.aon`, and its text opens with the head
-apidef writes there: `# Entity: ` for an entity, and for a flow a `# <name>`
-line, a blank line and `main: <namespace>: flow: <name>:`
+Then the entity, area and flow files of an earlier run that this run did not
+write are removed. A file in `entity/`, `area/` or `flow/` goes when its name
+carries the output prefix and ends in `.aontu` or `.aon`, and its text opens
+with the head apidef writes there: `# Entity: ` for an entity; `# Areas`, a
+blank line and `main: <namespace>: area: {` for the areas; and for a flow a
+`# <name>` line, a blank line and `main: <namespace>: flow: <name>:`
 (`test/own-model-file.tsv`). A file without that head stays. So does a name
 that resolves to a file this run wrote. When a run writes
 `BasicIframeInstanceFlow.aontu` where an earlier one wrote

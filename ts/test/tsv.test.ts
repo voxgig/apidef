@@ -75,12 +75,17 @@ import { stringifyInfoScalars } from '../dist/transform/top'
 import { selectTransform } from '../dist/transform/select'
 import { bodyFields, bodyTransform, requestBody, responseBody } from '../dist/transform/body'
 import type {
-  ModelPoint, ModelBody, ModelBodyField, BodyKind,
+  ModelPoint, ModelBody, ModelBodyField, BodyKind, ModelRelationLink, RelationKind,
 } from '../dist/apidef'
+import type { PathSegment } from '../dist/desc'
 import { Aontu } from 'aontu'
 import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
-import { buildRelations, resolvePathList } from '../dist/transform/entity'
+import { resolvePathList } from '../dist/transform/entity'
+import {
+  areaCandidates, areaPath, entityArea, entityChains, idTarget, leadingRun, pathChains, readAreas,
+  versionLiteral,
+} from '../dist/transform/relation'
 import {
   resolveSecurity, primaryScheme, findAuthPrefix, topTransform, resolveSummary, resolveWebsite,
   tokenTarget, guideDeclarationErrors, templateTokens, declaresScheme,
@@ -1509,15 +1514,89 @@ describe('tsv-info-website', () => {
   }
 })
 
-describe('tsv-build-relations', () => {
-  const rows = loadTsv('build-relations')
-  for (const row of rows) {
-    test(`buildRelations(${row.paths.slice(0, 60)})`, () => {
-      const paths = JSON.parse(row.paths).map((path: string) => ({
-        segments: path.split('/').filter((part) => '' !== part).map((part) =>
-          part.startsWith('{') ? { var: part.slice(1, -1) } : { lit: part }),
-      }))
-      assert.deepStrictEqual(buildRelations({}, paths).ancestors, JSON.parse(row.expected))
+function relationSegments(path: string): PathSegment[] {
+  return path.split('/').filter((part) => '' !== part).map((part) =>
+    part.startsWith('{') && part.endsWith('}') ? { var: part.slice(1, -1) } : { lit: part })
+}
+
+// A link is written `kind entity`, with its `via` after it when it has one.
+function relationLink(text: string): ModelRelationLink {
+  const [kind, entity, via] = text.split(' ')
+  return { kind: kind as RelationKind, ...(null == via ? {} : { via }), entity }
+}
+
+function relationText(chains: ModelRelationLink[][]): string[][] {
+  return chains.map((chain) => chain.map((link) =>
+    [link.kind, link.entity, ...(null == link.via ? [] : [link.via])].join(' ')))
+}
+
+describe('tsv-relation-path', () => {
+  for (const row of loadTsv('relation-path')) {
+    const entities = new Set<string>(JSON.parse(row.entities))
+    const run: string[] = JSON.parse(row.run)
+    const paths: PathSegment[][] = JSON.parse(row.paths).map(relationSegments)
+
+    test('pathChains: ' + row.name, () => {
+      assert.deepStrictEqual(relationText(pathChains(row.entity, entities, paths)),
+        JSON.parse(row.chains))
+    })
+
+    test('areaCandidates: ' + row.name, () => {
+      assert.deepStrictEqual(
+        paths.map((segments) => areaCandidates(segments, row.entity, entities, run)),
+        JSON.parse(row.candidates))
+    })
+
+    test('entityArea: ' + row.name, () => {
+      assert.strictEqual(
+        entityArea(paths.map((segments) => areaPath(segments, row.entity, entities, run))) ?? null,
+        JSON.parse(row.area))
+    })
+  }
+})
+
+describe('tsv-relation-area', () => {
+  for (const row of loadTsv('relation-area')) {
+    test('readAreas: ' + row.name, () => {
+      const paths = new Map<string, PathSegment[][]>(Object.entries(JSON.parse(row.paths))
+        .map(([entity, list]) => [entity, (list as string[]).map(relationSegments)]))
+      const got = readAreas(paths)
+      assert.deepStrictEqual(leadingRun(paths), JSON.parse(row.run))
+      assert.deepStrictEqual(got.run, JSON.parse(row.run))
+      assert.deepStrictEqual({ ...got.area }, JSON.parse(row.areas))
+      assert.deepStrictEqual({ ...got.segment }, JSON.parse(row.segments))
+    })
+  }
+})
+
+describe('tsv-relation-version', () => {
+  for (const row of loadTsv('relation-version')) {
+    test(`versionLiteral(${row.segment})`, () => {
+      assert.strictEqual(versionLiteral(row.segment), JSON.parse(row.expected))
+    })
+  }
+})
+
+describe('tsv-relation-id-target', () => {
+  for (const row of loadTsv('relation-id-target')) {
+    test(`idTarget(${row.name}, ${row.entities})`, () => {
+      assert.strictEqual(idTarget(row.name, new Set<string>(JSON.parse(row.entities))) ?? null,
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+describe('tsv-relation-reason', () => {
+  for (const row of loadTsv('relation-reason')) {
+    test('entityChains: ' + row.name, () => {
+      const chains = new Map<string, ModelRelationLink[][]>(Object.entries(JSON.parse(row.chains))
+        .map(([entity, list]) =>
+          [entity, (list as string[][]).map((chain) => chain.map(relationLink))]))
+      const found = (col: string) => (JSON.parse(col) as string[][])
+        .map(([entity, via]) => ({ entity, via }))
+      assert.deepStrictEqual(relationText(entityChains(row.entity, chains, {
+        query: found(row.query), body: found(row.body), field: found(row.field),
+      })), JSON.parse(row.expected))
     })
   }
 })

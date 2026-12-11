@@ -1,12 +1,20 @@
 {
-  "entities": {
-    "galaxy": {},
-    "planet": {"relations":{"ancestors":[["planet"],["missing"],["galaxy"]]}},
-    "moon": {"relations":{"ancestors":[["missing","planet"],["galaxy","planet","moon"],["toString"]]}}
-  },
-  "expected": {
-    "galaxy": {},
-    "planet": {"relations":{"ancestors":[["galaxy"]]}},
-    "moon": {"relations":{"ancestors":[["planet"],["galaxy","planet"]]}}
-  }
+  "entities": ["galaxy", "planet", "moon"],
+  "cases": [
+    {
+      "entity": "galaxy",
+      "paths": ["/galaxies/{id}"],
+      "expected": []
+    },
+    {
+      "entity": "planet",
+      "paths": ["/planets/{planet_id}/planets/{id}", "/missing/{missing_id}/planets/{id}", "/galaxies/{galaxy_id}/planets/{id}"],
+      "expected": [[{"kind":"param","entity":"galaxy"}]]
+    },
+    {
+      "entity": "moon",
+      "paths": ["/missing/{missing_id}/planets/{planet_id}/moons/{id}", "/galaxies/{galaxy_id}/planets/moons/{moon_id}/moons/{id}", "/constructor/{name}/moons/{id}"],
+      "expected": [[{"kind":"param","entity":"planet"}], [{"kind":"param","entity":"galaxy"},{"kind":"segment","entity":"planet"}]]
+    }
+  ]
 }

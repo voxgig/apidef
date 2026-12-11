@@ -39,6 +39,7 @@ type Model = NamesCluster & {
       config: any
       entity: Record<string, ModelEntity>
       feature: Record<string, any>
+      area?: Record<string, ModelArea>
       flow: Record<string, ModelEntityFlow>
       target: Record<string, any>
       option?: Record<string, any>
@@ -47,8 +48,27 @@ type Model = NamesCluster & {
 }
 
 
+type RelationKind = 'param' | 'segment' | 'query' | 'body' | 'field'
+
+
+// `entity` is the ancestor's name while apidef builds the model, and its model
+// path once the model files are unified.
+type ModelRelationLink = {
+  kind: RelationKind
+  via?: string
+  entity: string
+}
+
+
 type ModelEntityRelations = {
-  ancestors: string[][]
+  ancestors: ModelRelationLink[][]
+  area?: string
+}
+
+
+type ModelArea = {
+  name: string
+  segment: string
 }
 
 
@@ -316,7 +336,10 @@ export type {
   ModelGraphqlPage,
   NamesCluster,
   Model,
+  RelationKind,
+  ModelRelationLink,
   ModelEntityRelations,
+  ModelArea,
   ModelOpMap,
   ModelFieldOp,
   ModelField,

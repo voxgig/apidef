@@ -57,23 +57,5 @@ const entity_1 = require("../../dist/transform/entity");
         ]);
     });
     // A placeholder beside other text in its element: test/path-segments.tsv.
-    (0, node_test_1.test)('buildRelations', () => {
-        node_assert_1.default.ok(entity_1.buildRelations);
-        const r0 = (0, entity_1.buildRelations)({}, [
-            { segments: [{ lit: 'a' }] },
-            { segments: [{ lit: 'b' }, { var: 'id' }] },
-            { segments: [{ lit: 'd' }, { lit: 'c' }, { var: 'id' }] },
-            { segments: [{ lit: 'f' }, { var: 'f_id' }, { lit: 'e' }, { var: 'id' }] },
-            { segments: [{ lit: 'i' }, { lit: 'h' }, { var: 'h_id' }, { lit: 'g' }, { var: 'id' }] },
-            { segments: [{ lit: 'ii' }, { lit: 'h' }, { var: 'h_id' }, { lit: 'g' }, { var: 'id' }] },
-            { segments: [{ lit: 'l' }, { var: 'l_id' }, { lit: 'k' }, { var: 'k_id' }, { lit: 'j' }, { var: 'id' }] },
-            { segments: [{ lit: 'p' }, { var: 'p_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-            { segments: [{ lit: 'q' }, { var: 'q_id' }, { lit: 'o' }, { var: 'o_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-            { segments: [{ lit: 'oo' }, { lit: 'o' }, { var: 'o_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-        ]);
-        node_assert_1.default.deepStrictEqual(r0, {
-            ancestors: [['f'], ['h'], ['l', 'k'], ['p', 'n'], ['q', 'o', 'n']]
-        });
-    });
 });
 //# sourceMappingURL=entity.test.js.map

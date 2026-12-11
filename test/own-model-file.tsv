@@ -21,6 +21,12 @@ head without its line end	flow	"# BasicPlanetFlow\n\nmain: kit: flow: BasicPlane
 byte order mark	flow	"\ufeff# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:\n{\n  entity: \"planet\",\n  kind: \"basic\",\n  name: \"BasicPlanetFlow\"\n}"	false
 entity file in the flow folder	flow	"# Entity: planet\n\nmain: kit: entity: planet: {\n"	false
 flow file in the entity folder	entity	"# BasicPlanetFlow\n\nmain: kit: flow: BasicPlanetFlow:\n{\n  entity: \"planet\",\n  kind: \"basic\",\n  name: \"BasicPlanetFlow\"\n}"	false
+area file	area	"# Areas\n\nmain: kit: area: {\n  issuing: { segment: \"issuing\" }\n}\n"	true
+area file in crlf	area	"# Areas\r\n\r\nmain: kit: area: {\r\n  issuing: { segment: \"issuing\" }\r\n}\r\n"	true
+hand-written area fragment	area	"# My areas\n\nmain: kit: area: {\n  issuing: { segment: \"issuing\" }\n}\n"	false
+area body on the key line	area	"# Areas\n\nmain: kit: area: { issuing: { segment: \"issuing\" } }\n"	false
+entity file in the area folder	area	"# Entity: planet\n\nmain: kit: entity: planet: {\n"	false
+area file in the entity folder	entity	"# Areas\n\nmain: kit: area: {\n}\n"	false
 legacy placeholder	flow	"# old\n"	false
 empty file	flow	""	false
 kind with no head	api	"# API Information\n\nmain: kit: info: {}\n"	false

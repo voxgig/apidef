@@ -8,7 +8,6 @@ import assert from 'node:assert'
 
 import {
   resolvePathList,
-  buildRelations,
 } from '../../dist/transform/entity'
 
 
@@ -75,28 +74,6 @@ describe('transform-entity', () => {
 
 
   // A placeholder beside other text in its element: test/path-segments.tsv.
-
-
-  test('buildRelations', () => {
-    assert.ok(buildRelations)
-
-    const r0 = buildRelations({}, [
-      { segments: [{ lit: 'a' }] },
-      { segments: [{ lit: 'b' }, { var: 'id' }] },
-      { segments: [{ lit: 'd' }, { lit: 'c' }, { var: 'id' }] },
-      { segments: [{ lit: 'f' }, { var: 'f_id' }, { lit: 'e' }, { var: 'id' }] },
-      { segments: [{ lit: 'i' }, { lit: 'h' }, { var: 'h_id' }, { lit: 'g' }, { var: 'id' }] },
-      { segments: [{ lit: 'ii' }, { lit: 'h' }, { var: 'h_id' }, { lit: 'g' }, { var: 'id' }] },
-      { segments: [{ lit: 'l' }, { var: 'l_id' }, { lit: 'k' }, { var: 'k_id' }, { lit: 'j' }, { var: 'id' }] },
-      { segments: [{ lit: 'p' }, { var: 'p_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-      { segments: [{ lit: 'q' }, { var: 'q_id' }, { lit: 'o' }, { var: 'o_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-      { segments: [{ lit: 'oo' }, { lit: 'o' }, { var: 'o_id' }, { lit: 'n' }, { var: 'n_id' }, { lit: 'm' }, { var: 'id' }] },
-    ] as any)
-
-    assert.deepStrictEqual(r0, {
-      ancestors: [['f'], ['h'], ['l', 'k'], ['p', 'n'], ['q', 'o', 'n']]
-    })
-  })
 
 
 })

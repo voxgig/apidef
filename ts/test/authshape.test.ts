@@ -118,6 +118,15 @@ function points(apimodel: any): Record<string, string[]> {
 }
 
 
+// The model in memory names its links and area, and the file builder writes
+// the paths the schema reads.
+function schemaKit(apimodel: any): string {
+  const entity = Object.fromEntries(Object.entries(apimodel.main.kit.entity)
+    .map(([name, ent]: [string, any]) => [name, { ...ent, relations: undefined }]))
+  return JSON.stringify({ info: apimodel.main.kit.info, entity })
+}
+
+
 function eachRoute(routes: Record<string, string>): Record<string, string[]> {
   return Object.fromEntries(Object.entries(routes).map(([route, cr]) => [route, [cr]]))
 }
@@ -140,8 +149,7 @@ describe('authshape', () => {
       assert.deepStrictEqual(info.credential, shape.counts)
       assert.strictEqual(info.auth, shape.auth)
 
-      const read = new Aontu().generate(SCHEMA + '\nmain: kit: ' +
-        JSON.stringify({ info, entity: apimodel.main.kit.entity }))
+      const read = new Aontu().generate(SCHEMA + '\nmain: kit: ' + schemaKit(apimodel))
       assert.deepStrictEqual(read.main.kit.info.credential, shape.counts)
       assert.deepStrictEqual(points(read), eachRoute(shape.routes))
     })
@@ -165,7 +173,7 @@ describe('authshape', () => {
 
   test('the model schema refuses any other value', async () => {
     const { apimodel } = await build('mixed.ip-intelligence.json')
-    const src = JSON.stringify({ info: apimodel.main.kit.info, entity: apimodel.main.kit.entity })
+    const src = schemaKit(apimodel)
     for (const [wrong, path] of [
       [src.replace(/"cr":"[a-z]+"/g, '"cr":"maybe"'), /\.cr\b/],
       [src.replace('"none":0', '"none":"0"'), /info\.credential\.none/],

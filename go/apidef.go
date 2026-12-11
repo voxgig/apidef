@@ -61,6 +61,7 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 			KIT: map[string]any{
 				"info":   map[string]any{},
 				"entity": map[string]any{},
+				"area":   map[string]any{},
 				"flow":   map[string]any{},
 			},
 		},
@@ -195,6 +196,7 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 		BodyTransform,
 		SelectTransform,
 		FieldTransform,
+		RelationTransform,
 		FlowTransform,
 		FlowstepTransform,
 		CleanTransform,
@@ -262,6 +264,8 @@ func (a *apiDefInstance) Generate(spec map[string]any) (*ApiDefResult, error) {
 
 	kitEntity, _ := getKit(ctx)["entity"].(map[string]any)
 	GcEntityFiles(ctx.Log, a.opts.Folder, a.opts.OutPrefix, sortedKeys(kitEntity))
+	kitArea, _ := getKit(ctx)["area"].(map[string]any)
+	GcAreaFiles(ctx.Log, a.opts.Folder, a.opts.OutPrefix, kitArea)
 	GcFlowFiles(ctx.Log, a.opts.Folder, a.opts.OutPrefix, kitFlowNames(ctx))
 
 	for _, file := range ownModelFiles(ctx, a.opts.OutPrefix) {
