@@ -2472,27 +2472,6 @@ func TestPointSegmentsEmitted(t *testing.T) {
 	}
 }
 
-func TestBuildRelations(t *testing.T) {
-	pathsDesc := []map[string]any{
-		{"segments": []map[string]any{{"lit": "a"}}},
-		{"segments": []map[string]any{{"lit": "b"}, {"var": "id"}}},
-		{"segments": []map[string]any{{"lit": "d"}, {"lit": "c"}, {"var": "id"}}},
-		{"segments": []map[string]any{
-			{"lit": "f"}, {"var": "f_id"}, {"lit": "e"}, {"var": "id"}}},
-		{"segments": []map[string]any{
-			{"lit": "i"}, {"lit": "h"}, {"var": "h_id"}, {"lit": "g"}, {"var": "id"}}},
-	}
-
-	result := BuildRelations(nil, pathsDesc)
-	ancestors, _ := result["ancestors"].([][]string)
-	if len(ancestors) == 0 {
-		t.Error("expected ancestors")
-	}
-	if ancestors[0][0] != "f" {
-		t.Errorf("expected first ancestor to be 'f', got %q", ancestors[0][0])
-	}
-}
-
 func TestGetModelPath(t *testing.T) {
 	model := map[string]any{
 		"a": map[string]any{

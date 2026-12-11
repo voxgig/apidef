@@ -2239,36 +2239,213 @@ func TestTsvInfoSummary(t *testing.T) {
 	}
 }
 
-func TestTsvBuildRelations(t *testing.T) {
-	rows := loadTsv(t, "build-relations")
+func relationSegments(path string) []map[string]any {
+	segments := []map[string]any{}
+	for _, part := range strings.Split(path, "/") {
+		if part == "" {
+			continue
+		}
+		if strings.HasPrefix(part, "{") && strings.HasSuffix(part, "}") {
+			segments = append(segments, map[string]any{"var": part[1 : len(part)-1]})
+		} else {
+			segments = append(segments, map[string]any{"lit": part})
+		}
+	}
+	return segments
+}
+
+func relationPaths(paths []string) [][]map[string]any {
+	out := [][]map[string]any{}
+	for _, path := range paths {
+		out = append(out, relationSegments(path))
+	}
+	return out
+}
+
+func relationSet(names []string) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
+}
+
+// A link is written `kind entity`, with its `via` after it when it has one.
+func relationLink(text string) ModelRelationLink {
+	parts := strings.Split(text, " ")
+	link := ModelRelationLink{Kind: parts[0], Entity: parts[1]}
+	if 2 < len(parts) {
+		link.Via = parts[2]
+	}
+	return link
+}
+
+func relationText(chains [][]ModelRelationLink) [][]string {
+	out := [][]string{}
+	for _, chain := range chains {
+		links := []string{}
+		for _, link := range chain {
+			text := link.Kind + " " + link.Entity
+			if link.Via != "" {
+				text += " " + link.Via
+			}
+			links = append(links, text)
+		}
+		out = append(out, links)
+	}
+	return out
+}
+
+func relationJSON(t *testing.T, value any) string {
+	t.Helper()
+	data, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+func TestTsvRelationPath(t *testing.T) {
+	rows := loadTsv(t, "relation-path")
 	if len(rows) == 0 {
-		t.Fatal("no build-relations rows loaded")
+		t.Fatal("no relation-path rows loaded")
 	}
 	for _, row := range rows {
-		pathsSrc, wantSrc := row["paths"], row["expected"]
-		t.Run(pathsSrc, func(t *testing.T) {
-			var paths []string
-			if err := json.Unmarshal([]byte(pathsSrc), &paths); err != nil {
-				t.Fatalf("bad paths %q: %v", pathsSrc, err)
+		t.Run(row["name"], func(t *testing.T) {
+			var names, run, pathSrcs []string
+			var area *string
+			unmarshalCol(t, row, "entities", &names)
+			unmarshalCol(t, row, "run", &run)
+			unmarshalCol(t, row, "paths", &pathSrcs)
+			unmarshalCol(t, row, "area", &area)
+			entity, entities, paths := row["entity"], relationSet(names), relationPaths(pathSrcs)
+
+			if got := relationJSON(t, relationText(pathChains(entity, entities, paths))); got != row["chains"] {
+				t.Errorf("pathChains = %s, want %s", got, row["chains"])
 			}
-			var descs []map[string]any
-			for _, path := range paths {
-				segments := []map[string]any{}
-				for _, part := range strings.Split(path, "/") {
-					if part == "" {
-						continue
+
+			candidates := [][]string{}
+			read := []areaPath{}
+			for _, segments := range paths {
+				candidates = append(candidates, areaCandidates(segments, entity, entities, run))
+				read = append(read, areaPathOf(segments, entity, entities, run))
+			}
+			if got := relationJSON(t, candidates); got != row["candidates"] {
+				t.Errorf("areaCandidates = %s, want %s", got, row["candidates"])
+			}
+
+			got, ok := entityArea(read)
+			if (area == nil && ok) || (area != nil && (!ok || got != *area)) {
+				t.Errorf("entityArea = %q (%v), want %s", got, ok, row["area"])
+			}
+		})
+	}
+}
+
+func TestTsvRelationArea(t *testing.T) {
+	rows := loadTsv(t, "relation-area")
+	if len(rows) == 0 {
+		t.Fatal("no relation-area rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var pathSrcs map[string][]string
+			var run []string
+			var areas, segments map[string]string
+			unmarshalCol(t, row, "paths", &pathSrcs)
+			unmarshalCol(t, row, "run", &run)
+			unmarshalCol(t, row, "areas", &areas)
+			unmarshalCol(t, row, "segments", &segments)
+			paths := map[string][][]map[string]any{}
+			for entity, list := range pathSrcs {
+				paths[entity] = relationPaths(list)
+			}
+
+			got := readAreas(paths)
+			if lead := leadingRun(paths); !reflect.DeepEqual(lead, run) && (0 < len(lead) || 0 < len(run)) {
+				t.Errorf("leadingRun = %v, want %v", lead, run)
+			}
+			if !reflect.DeepEqual(got.run, run) && (0 < len(got.run) || 0 < len(run)) {
+				t.Errorf("run = %v, want %v", got.run, run)
+			}
+			if !reflect.DeepEqual(got.area, areas) {
+				t.Errorf("areas = %v, want %v", got.area, areas)
+			}
+			if !reflect.DeepEqual(got.segment, segments) {
+				t.Errorf("segments = %v, want %v", got.segment, segments)
+			}
+		})
+	}
+}
+
+func TestTsvRelationVersion(t *testing.T) {
+	rows := loadTsv(t, "relation-version")
+	if len(rows) == 0 {
+		t.Fatal("no relation-version rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["segment"], func(t *testing.T) {
+			var want bool
+			unmarshalCol(t, row, "expected", &want)
+			if got := versionLiteral(row["segment"]); got != want {
+				t.Errorf("versionLiteral(%q) = %v, want %v", row["segment"], got, want)
+			}
+		})
+	}
+}
+
+func TestTsvRelationIdTarget(t *testing.T) {
+	rows := loadTsv(t, "relation-id-target")
+	if len(rows) == 0 {
+		t.Fatal("no relation-id-target rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"]+" "+row["entities"], func(t *testing.T) {
+			var names []string
+			var want *string
+			unmarshalCol(t, row, "entities", &names)
+			unmarshalCol(t, row, "expected", &want)
+			got, ok := idTarget(row["name"], relationSet(names))
+			if (want == nil && ok) || (want != nil && (!ok || got != *want)) {
+				t.Errorf("idTarget(%q) = %q (%v), want %s", row["name"], got, ok, row["expected"])
+			}
+		})
+	}
+}
+
+func TestTsvRelationReason(t *testing.T) {
+	rows := loadTsv(t, "relation-reason")
+	if len(rows) == 0 {
+		t.Fatal("no relation-reason rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var chainSrcs map[string][][]string
+			unmarshalCol(t, row, "chains", &chainSrcs)
+			chains := map[string][][]ModelRelationLink{}
+			for entity, list := range chainSrcs {
+				for _, chain := range list {
+					links := []ModelRelationLink{}
+					for _, text := range chain {
+						links = append(links, relationLink(text))
 					}
-					if strings.HasPrefix(part, "{") {
-						segments = append(segments, map[string]any{"var": part[1 : len(part)-1]})
-					} else {
-						segments = append(segments, map[string]any{"lit": part})
-					}
+					chains[entity] = append(chains[entity], links)
 				}
-				descs = append(descs, map[string]any{"segments": segments})
 			}
-			got, _ := json.Marshal(BuildRelations(map[string]any{}, descs)["ancestors"])
-			if string(got) != wantSrc {
-				t.Errorf("BuildRelations(%s) = %s, want %s", pathsSrc, got, wantSrc)
+			found := func(col string) []relationReference {
+				var pairs [][]string
+				unmarshalCol(t, row, col, &pairs)
+				refs := []relationReference{}
+				for _, pair := range pairs {
+					refs = append(refs, relationReference{entity: pair[0], via: pair[1]})
+				}
+				return refs
+			}
+			got := relationJSON(t, relationText(entityChains(row["entity"], chains, relationReferences{
+				query: found("query"), body: found("body"), field: found("field"),
+			})))
+			if got != row["expected"] {
+				t.Errorf("entityChains = %s, want %s", got, row["expected"])
 			}
 		})
 	}

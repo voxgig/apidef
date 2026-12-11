@@ -51,6 +51,14 @@ func resolveEntity(ctx *ApiDefContext) Builder {
 	}
 
 	indexFile := prefix + "entity-index.aontu"
+
+	// A project's model file includes the entity index, so the index brings in the areas.
+	areaFile := prefix + "area.aontu"
+	areas, _ := kit["area"].(map[string]any)
+	areaSrc := areaSource(areas)
+	if areaSrc != "" {
+		barrel = append(barrel, `@"../area/`+areaFile+`"`)
+	}
 	indexSrc := strings.Join(barrel, "\n")
 
 	return func(j *jostraca.J) {
@@ -60,7 +68,31 @@ func resolveEntity(ctx *ApiDefContext) Builder {
 			}
 			j.File(indexFile, func(j *jostraca.J) { j.Content(indexSrc) })
 		})
+		if areaSrc != "" {
+			j.Folder("area", func(j *jostraca.J) {
+				j.File(areaFile, func(j *jostraca.J) { j.Content(areaSrc) })
+			})
+		}
 	}
+}
+
+// areaSource is the text of the area model file; empty when the model has no
+// area.
+func areaSource(areas map[string]any) string {
+	names := sortedKeys(areas)
+	if 0 == len(names) {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# Areas\n\n")
+	b.WriteString(fmt.Sprintf("main: %s: area: {\n", KIT))
+	for _, name := range names {
+		area, _ := areas[name].(map[string]any)
+		segment, _ := area["segment"].(string)
+		b.WriteString("  " + quoteKey(name) + ": { segment: " + jsonStringify(segment) + " }\n")
+	}
+	b.WriteString("}\n")
+	return b.String()
 }
 
 // entitySource is the text of one entity's model file. Empty fields come
@@ -107,6 +139,18 @@ func GcEntityFiles(log Logger, modelFolder string, outprefix string, entityNames
 	return gcModelFiles(log, modelFolder, "entity", outprefix, append(keep, outprefix+"entity-index.aontu"))
 }
 
+// GcAreaFiles removes an area file the run did not write, as its areas are
+// gone, and returns the names removed. Mirrors gcAreaFiles in
+// ts/src/builder/entity/entity.ts.
+func GcAreaFiles(log Logger, modelFolder string, outprefix string, areas map[string]any) []string {
+	keep := []string{}
+	if 0 < len(areas) {
+		keep = append(keep, outprefix+"area.aontu")
+	}
+	return gcModelFiles(log, modelFolder, "area", outprefix, keep)
+}
+
+// The links are written as model paths, which the JSONIC of the rest cannot hold.
 func entityAncestorSource(entity map[string]any) (map[string]any, string) {
 	model := make(map[string]any, len(entity))
 	for k, v := range entity {
@@ -118,7 +162,7 @@ func entityAncestorSource(entity map[string]any) (map[string]any, string) {
 	}
 	other := make(map[string]any, len(rel))
 	for k, v := range rel {
-		if k != "ancestors" {
+		if k != "ancestors" && k != "area" {
 			other[k] = v
 		}
 	}
@@ -126,20 +170,37 @@ func entityAncestorSource(entity map[string]any) (map[string]any, string) {
 	if len(other) > 0 {
 		model["relations"] = other
 	}
+
+	lines := []string{}
 	data, _ := json.Marshal(rel["ancestors"])
-	var ancestors [][]string
-	if err := json.Unmarshal(data, &ancestors); err != nil || len(ancestors) == 0 {
+	var ancestors [][]ModelRelationLink
+	if err := json.Unmarshal(data, &ancestors); err == nil && 0 < len(ancestors) {
+		lines = append(lines, "    ancestors: [")
+		for _, chain := range ancestors {
+			links := make([]string, 0, len(chain))
+			for _, link := range chain {
+				links = append(links, linkSource(link))
+			}
+			lines = append(lines, "      ["+strings.Join(links, " ")+"]")
+		}
+		lines = append(lines, "    ]")
+	}
+	if area, ok := rel["area"].(string); ok {
+		lines = append(lines, "    area: path("+jsonStringify("$.main.kit.area."+area)+")")
+	}
+	if 0 == len(lines) {
 		return model, ""
 	}
-	chains := make([]string, 0, len(ancestors))
-	for _, chain := range ancestors {
-		links := make([]string, 0, len(chain))
-		for _, name := range chain {
-			links = append(links, "path("+jsonString("$.main.kit.entity."+name)+")")
-		}
-		chains = append(chains, "    ["+strings.Join(links, " ")+"]")
+	return model, "\n  relations: {\n" + strings.Join(lines, "\n") + "\n  }"
+}
+
+func linkSource(link ModelRelationLink) string {
+	via := ""
+	if link.Via != "" {
+		via = "via: " + jsonStringify(link.Via) + ", "
 	}
-	return model, "\n  relations: ancestors: [\n" + strings.Join(chains, "\n") + "\n  ]"
+	return "{ kind: " + jsonStringify(link.Kind) + ", " + via +
+		"entity: path(" + jsonStringify("$.main.kit.entity."+link.Entity) + ") }"
 }
 
 func stripEntityDefaults(entity any) any {
@@ -199,10 +260,8 @@ func copyTree(val any) any {
 	return val
 }
 
-// stripEmptyRelations removes the relations key if ancestors is empty.
-// TS only includes relations when ancestors exist.
-// stripEmptyRelations removes the relations key if ancestors is empty/nil.
-// TS only includes relations when ancestors exist.
+// stripEmptyRelations removes the relations key when it holds no chain and no
+// area, as the TS port's clean transform does.
 func stripEmptyRelations(val any) any {
 	m, ok := val.(map[string]any)
 	if !ok {
@@ -213,16 +272,10 @@ func stripEmptyRelations(val any) any {
 		return val
 	}
 
-	// Check if ancestors is non-empty (could be []any, [][]string, etc.)
-	hasAncestors := false
-	switch anc := rel["ancestors"].(type) {
-	case []any:
-		hasAncestors = len(anc) > 0
-	case [][]string:
-		hasAncestors = len(anc) > 0
-	}
+	chains, _ := rel["ancestors"].([]any)
+	_, hasArea := rel["area"].(string)
 
-	if !hasAncestors {
+	if 0 == len(chains) && !hasArea {
 		out := make(map[string]any, len(m))
 		for _, k := range sortedKeys(m) {
 			v := m[k]

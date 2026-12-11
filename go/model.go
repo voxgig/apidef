@@ -18,9 +18,23 @@ const (
 
 type MethodName = string
 
+// ModelRelationLink links an entity to an ancestor: Entity is the ancestor's
+// name while the model is built, its model path once the files are unified.
+type ModelRelationLink struct {
+	Kind   string `json:"kind"`
+	Via    string `json:"via,omitempty"`
+	Entity string `json:"entity"`
+}
+
 // ModelEntityRelations holds entity relationship information.
 type ModelEntityRelations struct {
-	Ancestors [][]string `json:"ancestors"`
+	Ancestors [][]ModelRelationLink `json:"ancestors"`
+	Area      string                `json:"area,omitempty"`
+}
+
+type ModelArea struct {
+	Name    string `json:"name"`
+	Segment string `json:"segment"`
 }
 
 // ModelOpMap maps operation names to their definitions.
