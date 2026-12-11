@@ -1,0 +1,34 @@
+name	entity	entities	run	paths	chains	candidates	area
+a variable after the collection is a param link	cargo	["cargo","repo"]	[]	["/repos/{owner}/{repo}/cargo/{id}"]	[["param repo"]]	[[]]	null
+a camel case collection names its entity	widget	["organization_member","widget"]	[]	["/organizationMembers/{org}/widget"]	[["param organization_member"]]	[[]]	null
+a chain another ends with is dropped	c	["a","b","c"]	[]	["/a/{a_id}/b/{b_id}/c","/b/{b_id}/c"]	[["param a","param b"]]	[[],[]]	null
+nothing after the own segment is read	x	["x","y"]	[]	["/x/{id}/y"]	[]	[[]]	null
+a collection alone has no link	x	["x"]	[]	["/x"]	[]	[[]]	null
+a literal after the id is not an ancestor	org	["member","org"]	[]	["/orgs/{id}/members/{username}"]	[]	[[]]	null
+the last literal naming the entity is its own segment	repo	["cargo","composer","conda","cran","dart","deb","docker","go","helm","hex","huggingface","maven","npm","nuget","python","repo","rpm","ruby","swift"]	[]	["/repos/","/repos/{owner}/","/repos/{owner}/{identifier}/","/repos/{owner}/{identifier}/geoip/disable/","/repos/{owner}/{identifier}/geoip/enable/","/repos/{owner}/{identifier}/privileges","/repos/{owner}/{identifier}/upstream/cargo/{slug_perm}/","/repos/{owner}/{identifier}/upstream/composer/{slug_perm}/","/repos/{owner}/{identifier}/upstream/conda/{slug_perm}/","/repos/{owner}/{identifier}/upstream/cran/{slug_perm}/","/repos/{owner}/{identifier}/upstream/dart/{slug_perm}/","/repos/{owner}/{identifier}/upstream/deb/{slug_perm}/","/repos/{owner}/{identifier}/upstream/docker/{slug_perm}/","/repos/{owner}/{identifier}/upstream/go/{slug_perm}/","/repos/{owner}/{identifier}/upstream/helm/{slug_perm}/","/repos/{owner}/{identifier}/upstream/hex/{slug_perm}/","/repos/{owner}/{identifier}/upstream/huggingface/{slug_perm}/","/repos/{owner}/{identifier}/upstream/maven/{slug_perm}/","/repos/{owner}/{identifier}/upstream/npm/{slug_perm}/","/repos/{owner}/{identifier}/upstream/nuget/{slug_perm}/","/repos/{owner}/{identifier}/upstream/python/{slug_perm}/","/repos/{owner}/{identifier}/upstream/rpm/{slug_perm}/","/repos/{owner}/{identifier}/upstream/ruby/{slug_perm}/","/repos/{owner}/{identifier}/upstream/swift/{slug_perm}/","/repos/{owner}/{repo}/transfer-region/"]	[]	[[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]]	null
+a literal before a literal is a segment link	normalized_meter_event	["normalized_meter_event","usage"]	[]	["/v1/usage/normalized-meter-events"]	[["segment usage"]]	[[]]	null
+param and segment links in path order	recording_url	["interaction","recording","recording_url"]	[]	["/interactions/{interaction_id}/recordings/urls"]	[["param interaction","segment recording"]]	[[]]	null
+the last literal is the own segment when none names the entity	interaction_variable	["interaction","interaction_variable","variable"]	[]	["/interactions/variables"]	[["segment interaction"]]	[[]]	null
+chains sort by length and keep path order	m	["m","n","o","p","q"]	[]	["/p/{p_id}/n/{n_id}/m/{id}","/q/{q_id}/o/{o_id}/n/{n_id}/m/{id}","/oo/o/{o_id}/n/{n_id}/m/{id}"]	[["param p","param n"],["param q","param o","param n"]]	[[],[],[]]	null
+the same entity by two kinds keeps both chains	member	["account","member"]	[]	["/accounts/{account_id}/members/{id}","/accounts/me/members/{id}"]	[["param account"],["segment account"]]	[[],["me"]]	null
+a chain ends another only when the kinds agree	c	["a","b","c"]	[]	["/a/{a_id}/b/c","/b/{b_id}/c"]	[["param b"],["param a","segment b"]]	[[],[]]	null
+a repeated chain is kept once	c	["a","c"]	[]	["/a/{a_id}/c","/a/{a_id}/c/{id}"]	[["param a"]]	[[],[]]	null
+a literal naming no entity is no link	c	["c"]	[]	["/a/{a_id}/c"]	[]	[["a"]]	"a"
+a literal naming the entity itself is no link	user	["user"]	[]	["/users/{user_id}/friends/{id}"]	[]	[[]]	null
+an inherited property name is no entity	c	["c"]	[]	["/toString/{x}/constructor/c"]	[]	[["toString","constructor"]]	"to_string"
+an id with no literal before it	thing	["thing"]	[]	["/{id}/things"]	[]	[[]]	null
+a path of variables alone	thing	["thing"]	[]	["/{id}"]	[]	[[]]	null
+the segment before the collection is the area	card	["card","cardholder"]	["v1"]	["/v1/issuing/cards","/v1/issuing/cards/{id}"]	[]	[["issuing"],["issuing"]]	"issuing"
+an area after an entity	alert	["alert","repo"]	[]	["/repos/{owner}/{repo}/code-scanning/alerts"]	[["param repo"]]	[["code-scanning"]]	"code_scanning"
+an entity above an area hides it	dispute	["card","dispute"]	[]	["/issuing/cards/{card_id}/disputes"]	[["param card"]]	[[]]	null
+an area between an entity and the collection	dispute	["card","dispute"]	[]	["/cards/{card_id}/issuing/disputes"]	[["param card"]]	[["issuing"]]	"issuing"
+a version literal is no area	card	["card"]	[]	["/v2/issuing/cards","/2026-09/issuing/cards/{id}"]	[]	[["issuing"],["issuing"]]	"issuing"
+a literal of the leading run is no area anywhere	card	["card"]	["api"]	["/x/api/cards"]	[]	[["x"]]	"x"
+the outermost candidate every path holds	settlement	["settlement"]	["v1"]	["/v1/issuing/settlements/{id}","/v1/test_helpers/issuing/settlements"]	[]	[["issuing"],["test_helpers","issuing"]]	"issuing"
+the first path leads whatever the order	settlement	["settlement"]	["v1"]	["/v1/test_helpers/issuing/settlements","/v1/issuing/settlements/{id}"]	[]	[["test_helpers","issuing"],["issuing"]]	"issuing"
+a path with no candidate leaves no area	token	["token"]	["v1"]	["/v1/issuing/tokens/{id}","/v1/tokens"]	[]	[["issuing"],[]]	null
+paths that disagree leave no area	card	["card"]	[]	["/issuing/cards","/treasury/cards/{id}"]	[]	[["issuing"],["treasury"]]	null
+plain paths decide when there are any	card	["card"]	[]	["/issuing/cards/{id}","/other/cards/{id}/activate"]	[]	[["issuing"],["other"]]	"issuing"
+every path counts when none is plain	card	["card"]	[]	["/issuing/cards/{id}/activate","/other/cards/{id}/block"]	[]	[["issuing"],["other"]]	null
+spellings that snakify alike agree	alert	["alert"]	[]	["/code-scanning/alerts","/code_scanning/alerts/{id}"]	[]	[["code-scanning"],["code_scanning"]]	"code_scanning"
+a segment no model key can spell is no area	config	["config"]	[]	["/.well-known/configs","/v{version}/configs/{id}"]	[]	[[],[]]	null

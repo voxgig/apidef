@@ -1,6 +1,7 @@
 import * as Fs from 'node:fs';
 import { Pino, prettyPino } from '@voxgig/util';
 import type { ResolvedSpec } from './resolved';
+import type { RelationKind } from './model';
 declare const KIT = "kit";
 type FsUtil = typeof Fs;
 type Log = ReturnType<typeof prettyPino>;
@@ -541,6 +542,7 @@ type ApiModel = {
         kit: {
             info: Record<string, any>;
             entity: Record<string, any>;
+            area?: Record<string, any>;
             flow: Record<string, any>;
         };
     };
@@ -548,6 +550,7 @@ type ApiModel = {
 type KitModel = {
     info: Record<string, any>;
     entity: Record<string, any>;
+    area?: Record<string, any>;
     flow: Record<string, any>;
 };
 type ApiDefResult = {
@@ -627,6 +630,9 @@ type Guide = {
     control: GuideControl;
     security?: Record<string, GuideSecurity>;
     server?: Record<string, GuideServer>;
+    area?: Record<string, {
+        active?: boolean;
+    }>;
     leave?: GuideLeave;
 };
 type GuideLeave = {
@@ -696,8 +702,15 @@ type GuideEntity = {
     active?: boolean;
     why_inactive?: string;
     session?: GuideSession;
+    relation?: Record<string, GuideRelation>;
+    area?: string | false;
     field?: Record<string, GuidePath>;
     path: Record<string, GuidePath>;
+};
+type GuideRelation = {
+    active?: boolean;
+    kind?: RelationKind;
+    via?: string;
 };
 type GuideSession = {
     active?: boolean;
@@ -756,6 +769,6 @@ type GuidePathOp = {
     };
 };
 export { KIT, OpenControlShape, OpenModelShape, OpenBuildShape, };
-export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuidePath, GuidePathAction, GuideBinary, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
+export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuideRelation, GuidePath, GuidePathAction, GuideBinary, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
 export type { CmpDesc, BasicMethodDesc, MethodDesc, MethodEntityDesc, EntityDesc, EntityPathDesc, PathDesc, OpDesc, } from './desc';
-export type { OpName, ModelEntityRelations, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, ModelOp, ModelEntity, } from './model';
+export type { OpName, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, ModelOp, ModelEntity, } from './model';

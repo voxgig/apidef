@@ -205,5 +205,22 @@
         }
       ]
     }
+  },
+  "relations": {
+    "ancestors": [
+      [
+        {
+          "entity": "store",
+          "kind": "segment"
+        }
+      ],
+      [
+        {
+          "entity": "pet",
+          "kind": "field",
+          "via": "petId"
+        }
+      ]
+    ]
   }
 }

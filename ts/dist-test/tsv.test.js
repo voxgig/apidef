@@ -54,6 +54,7 @@ const aontu_1 = require("aontu");
 const args_1 = require("../dist/transform/args");
 const file_1 = require("../dist/transform/file");
 const entity_1 = require("../dist/transform/entity");
+const relation_1 = require("../dist/transform/relation");
 const top_2 = require("../dist/transform/top");
 const leave_1 = require("../dist/leave");
 const jostraca_1 = require("jostraca");
@@ -1227,14 +1228,70 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
-(0, node_test_1.describe)('tsv-build-relations', () => {
-    const rows = loadTsv('build-relations');
-    for (const row of rows) {
-        (0, node_test_1.test)(`buildRelations(${row.paths.slice(0, 60)})`, () => {
-            const paths = JSON.parse(row.paths).map((path) => ({
-                segments: path.split('/').filter((part) => '' !== part).map((part) => part.startsWith('{') ? { var: part.slice(1, -1) } : { lit: part }),
-            }));
-            node_assert_1.default.deepStrictEqual((0, entity_1.buildRelations)({}, paths).ancestors, JSON.parse(row.expected));
+function relationSegments(path) {
+    return path.split('/').filter((part) => '' !== part).map((part) => part.startsWith('{') && part.endsWith('}') ? { var: part.slice(1, -1) } : { lit: part });
+}
+// A link is written `kind entity`, with its `via` after it when it has one.
+function relationLink(text) {
+    const [kind, entity, via] = text.split(' ');
+    return { kind: kind, ...(null == via ? {} : { via }), entity };
+}
+function relationText(chains) {
+    return chains.map((chain) => chain.map((link) => [link.kind, link.entity, ...(null == link.via ? [] : [link.via])].join(' ')));
+}
+(0, node_test_1.describe)('tsv-relation-path', () => {
+    for (const row of loadTsv('relation-path')) {
+        const entities = new Set(JSON.parse(row.entities));
+        const run = JSON.parse(row.run);
+        const paths = JSON.parse(row.paths).map(relationSegments);
+        (0, node_test_1.test)('pathChains: ' + row.name, () => {
+            node_assert_1.default.deepStrictEqual(relationText((0, relation_1.pathChains)(row.entity, entities, paths)), JSON.parse(row.chains));
+        });
+        (0, node_test_1.test)('areaCandidates: ' + row.name, () => {
+            node_assert_1.default.deepStrictEqual(paths.map((segments) => (0, relation_1.areaCandidates)(segments, row.entity, entities, run)), JSON.parse(row.candidates));
+        });
+        (0, node_test_1.test)('entityArea: ' + row.name, () => {
+            node_assert_1.default.strictEqual((0, relation_1.entityArea)(paths.map((segments) => (0, relation_1.areaPath)(segments, row.entity, entities, run))) ?? null, JSON.parse(row.area));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-relation-area', () => {
+    for (const row of loadTsv('relation-area')) {
+        (0, node_test_1.test)('readAreas: ' + row.name, () => {
+            const paths = new Map(Object.entries(JSON.parse(row.paths))
+                .map(([entity, list]) => [entity, list.map(relationSegments)]));
+            const got = (0, relation_1.readAreas)(paths);
+            node_assert_1.default.deepStrictEqual((0, relation_1.leadingRun)(paths), JSON.parse(row.run));
+            node_assert_1.default.deepStrictEqual(got.run, JSON.parse(row.run));
+            node_assert_1.default.deepStrictEqual({ ...got.area }, JSON.parse(row.areas));
+            node_assert_1.default.deepStrictEqual({ ...got.segment }, JSON.parse(row.segments));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-relation-version', () => {
+    for (const row of loadTsv('relation-version')) {
+        (0, node_test_1.test)(`versionLiteral(${row.segment})`, () => {
+            node_assert_1.default.strictEqual((0, relation_1.versionLiteral)(row.segment), JSON.parse(row.expected));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-relation-id-target', () => {
+    for (const row of loadTsv('relation-id-target')) {
+        (0, node_test_1.test)(`idTarget(${row.name}, ${row.entities})`, () => {
+            node_assert_1.default.strictEqual((0, relation_1.idTarget)(row.name, new Set(JSON.parse(row.entities))) ?? null, JSON.parse(row.expected));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-relation-reason', () => {
+    for (const row of loadTsv('relation-reason')) {
+        (0, node_test_1.test)('entityChains: ' + row.name, () => {
+            const chains = new Map(Object.entries(JSON.parse(row.chains))
+                .map(([entity, list]) => [entity, list.map((chain) => chain.map(relationLink))]));
+            const found = (col) => JSON.parse(col)
+                .map(([entity, via]) => ({ entity, via }));
+            node_assert_1.default.deepStrictEqual(relationText((0, relation_1.entityChains)(row.entity, chains, {
+                query: found(row.query), body: found(row.body), field: found(row.field),
+            })), JSON.parse(row.expected));
         });
     }
 });

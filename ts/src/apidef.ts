@@ -81,6 +81,7 @@ import { bodyTransform } from './transform/body'
 import { selectTransform } from './transform/select'
 import { fieldTransform } from './transform/field'
 import { casecollideTransform } from './transform/casecollide'
+import { relationTransform } from './transform/relation'
 import { flowTransform } from './transform/flow'
 import { flowstepTransform } from './transform/flowstep'
 import { cleanTransform } from './transform/clean'
@@ -92,7 +93,7 @@ import {
 import type { OperationFacts, OperationSelector, ResolvedSpec } from './resolved'
 
 import { makeEntityBuilder } from './builder/entity'
-import { gcEntityFiles } from './builder/entity/entity'
+import { gcAreaFiles, gcEntityFiles } from './builder/entity/entity'
 import { makeFlowBuilder, flowFiles, gcFlowFiles } from './builder/flow'
 
 // Log non-fatal wierdness.
@@ -172,6 +173,7 @@ function ApiDef(opts: ApiDefOptions) {
           [KIT]: {
             info: {},
             entity: {},
+            area: {},
             flow: {},
           },
         },
@@ -314,6 +316,8 @@ function ApiDef(opts: ApiDefOptions) {
       await fieldTransform(ctx)
       // Before flowTransform, so no flow is built for an entity it drops.
       await casecollideTransform(ctx)
+      // After casecollideTransform, so no link names an entity it drops.
+      await relationTransform(ctx)
       await flowTransform(ctx)
       await flowstepTransform(ctx)
       await cleanTransform(ctx)
@@ -382,6 +386,14 @@ function ApiDef(opts: ApiDefOptions) {
       }
       catch (err: any) {
         log.warn({ point: 'entity-gc-failed', err, note: String(err?.message) })
+      }
+
+      try {
+        gcAreaFiles(fs, log, opts.folder as string, opts.outprefix,
+          (ctx.apimodel?.main as any)?.[KIT]?.area)
+      }
+      catch (err: any) {
+        log.warn({ point: 'area-gc-failed', err, note: String(err?.message) })
       }
 
       try {
@@ -576,7 +588,10 @@ export type {
   OpName,
   ArgKind,
   NamesCluster,
+  RelationKind,
+  ModelRelationLink,
   ModelEntityRelations,
+  ModelArea,
   ModelOpMap,
   ModelFieldOp,
   ModelField,
@@ -606,6 +621,7 @@ export {
   KIT,
   ApiDef,
   gcEntityFiles,
+  gcAreaFiles,
   gcFlowFiles,
   warningsFileText,
   parse,

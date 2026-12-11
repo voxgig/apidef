@@ -365,7 +365,10 @@
   "relations": {
     "ancestors": [
       [
-        "planet"
+        {
+          "entity": "planet",
+          "kind": "param"
+        }
       ]
     ]
   }
