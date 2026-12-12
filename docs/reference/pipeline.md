@@ -12,7 +12,8 @@ Source: [`ts/src/parse.ts`](../../ts/src/parse.ts).
   ill-formed byte sequence reads as one `U+FFFD` per maximal ill-formed
   subsequence (`test/utf8-decode.tsv`).
 - Reject empty/comment-only source.
-- Parse YAML or JSON via `jsonic` / `@tabnas/yaml`.
+- Parse YAML or JSON with `parse` from `@tabnas/openapi`, under its base
+  reading. The values of a repeated key merge.
 - Replace each lone surrogate in a key or a string, such as an unpaired
   `\ud800` escape, with `U+FFFD`. Keys this makes equal merge as a repeated
   key does.
@@ -24,10 +25,10 @@ Source: [`ts/src/parse.ts`](../../ts/src/parse.ts).
   decoded as a JSON string where it is one; a single-quoted key reads `''` as
   `'`. A key whose new spelling another key already has, or would also get,
   keeps its quotes (`test/normalize-path-keys.tsv`).
-- Walk the tree: resolve every `$ref` JSON pointer **in place**, recording the
-  original pointer as `x-ref`. Repeated refs to one component share that
-  component's nested children — the inlined schema must be treated as
-  read-only downstream.
+- Resolve every `$ref` JSON pointer with `resolve` from `@tabnas/openapi`,
+  under its `apidef` preset, recording the original pointer as `x-ref`.
+  Repeated refs to one component share that component's nested children —
+  the inlined schema must be treated as read-only downstream.
 - Rewrite a colon path parameter to brace form, `/a/:id` to `/a/{id}`, where
   the path item or one of its operations declares `id` with `in: path`,
   directly or through a `$ref`. The rewrite runs after resolution, so a
