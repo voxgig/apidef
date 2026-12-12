@@ -37,7 +37,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.resolvedSpec = exports.operationIndex = exports.operationFacts = exports.CANON_ONE = exports.VALID_CANON = exports.nom = exports.getModelPath = exports.slugToPascalCase = exports.sanitizeSlug = exports.depluralize = exports.formatJSONIC = exports.parse = exports.gcFlowFiles = exports.gcEntityFiles = exports.KIT = void 0;
+exports.resolvedSpec = exports.operationIndex = exports.operationFacts = exports.CANON_ONE = exports.VALID_CANON = exports.nom = exports.getModelPath = exports.slugToPascalCase = exports.sanitizeSlug = exports.depluralize = exports.formatJSONIC = exports.parse = exports.gcFlowFiles = exports.gcAreaFiles = exports.gcEntityFiles = exports.KIT = void 0;
 exports.ApiDef = ApiDef;
 exports.warningsFileText = warningsFileText;
 const Fs = __importStar(require("node:fs"));
@@ -69,6 +69,7 @@ const body_1 = require("./transform/body");
 const select_1 = require("./transform/select");
 const field_1 = require("./transform/field");
 const casecollide_1 = require("./transform/casecollide");
+const relation_1 = require("./transform/relation");
 const flow_1 = require("./transform/flow");
 const flowstep_1 = require("./transform/flowstep");
 const clean_1 = require("./transform/clean");
@@ -78,6 +79,7 @@ Object.defineProperty(exports, "operationIndex", { enumerable: true, get: functi
 Object.defineProperty(exports, "resolvedSpec", { enumerable: true, get: function () { return resolved_1.resolvedSpec; } });
 const entity_2 = require("./builder/entity");
 const entity_3 = require("./builder/entity/entity");
+Object.defineProperty(exports, "gcAreaFiles", { enumerable: true, get: function () { return entity_3.gcAreaFiles; } });
 Object.defineProperty(exports, "gcEntityFiles", { enumerable: true, get: function () { return entity_3.gcEntityFiles; } });
 const flow_2 = require("./builder/flow");
 Object.defineProperty(exports, "gcFlowFiles", { enumerable: true, get: function () { return flow_2.gcFlowFiles; } });
@@ -140,6 +142,7 @@ function ApiDef(opts) {
                     [types_1.KIT]: {
                         info: {},
                         entity: {},
+                        area: {},
                         flow: {},
                     },
                 },
@@ -258,6 +261,8 @@ function ApiDef(opts) {
             await (0, field_1.fieldTransform)(ctx);
             // Before flowTransform, so no flow is built for an entity it drops.
             await (0, casecollide_1.casecollideTransform)(ctx);
+            // After casecollideTransform, so no link names an entity it drops.
+            await (0, relation_1.relationTransform)(ctx);
             await (0, flow_1.flowTransform)(ctx);
             await (0, flowstep_1.flowstepTransform)(ctx);
             await (0, clean_1.cleanTransform)(ctx);
@@ -311,6 +316,12 @@ function ApiDef(opts) {
             }
             catch (err) {
                 log.warn({ point: 'entity-gc-failed', err, note: String(err?.message) });
+            }
+            try {
+                (0, entity_3.gcAreaFiles)(fs, log, opts.folder, opts.outprefix, ctx.apimodel?.main?.[types_1.KIT]?.area);
+            }
+            catch (err) {
+                log.warn({ point: 'area-gc-failed', err, note: String(err?.message) });
             }
             try {
                 (0, flow_2.gcFlowFiles)(fs, log, opts.folder, opts.outprefix, flowNames(ctx.apimodel));

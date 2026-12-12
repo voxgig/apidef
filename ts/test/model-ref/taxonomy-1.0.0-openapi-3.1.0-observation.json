@@ -118,5 +118,16 @@
         }
       ]
     }
+  },
+  "relations": {
+    "ancestors": [
+      [
+        {
+          "entity": "taxon",
+          "kind": "field",
+          "via": "taxonId"
+        }
+      ]
+    ]
   }
 }

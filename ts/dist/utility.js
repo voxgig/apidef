@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PAGE_ROLES = exports.sortedEntries = exports.PARAM_NOUN_SUFFIX_RE = exports.sortedKeys = exports.READ_METHODS = exports.CMP_REF_RE = exports.CANON_ONE = exports.VALID_CANON = void 0;
+exports.PAGE_ROLES = exports.sortedEntries = exports.PARAM_NOUN_SUFFIX_RE = exports.quoteKey = exports.sortedKeys = exports.READ_METHODS = exports.CMP_REF_RE = exports.CANON_ONE = exports.VALID_CANON = void 0;
 exports.paramKey = paramKey;
 exports.pathsProblem = pathsProblem;
 exports.cutOffProblem = cutOffProblem;
@@ -115,6 +115,7 @@ exports.sortedEntries = sortedEntries;
 const RE_BARE_KEY = /^[A-Za-z_][_A-Za-z0-9]*$/;
 const isBareKey = (k) => RE_BARE_KEY.test(k);
 const quoteKey = (k) => (isBareKey(k) ? k : JSON.stringify(k));
+exports.quoteKey = quoteKey;
 function makeWarner(spec) {
     const { point, log } = spec;
     const history = [];
@@ -165,6 +166,7 @@ function removeLegacyAon(fs, log, file) {
 // Whitespace is listed, as JavaScript's \s matches more than Go's.
 const MODEL_FILE_HEAD = new Map([
     ['entity', /^# Entity: /],
+    ['area', /^# Areas\r?\n\r?\nmain: [^ \t\r\n:]+: area: \{\r?\n/],
     ['flow', /^# [^ \t\r\n:]+\r?\n\r?\nmain: [^ \t\r\n:]+: flow: [^ \t\r\n:]+:\r?\n/],
 ]);
 function ownModelFile(kind, src) {

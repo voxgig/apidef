@@ -91,6 +91,7 @@ function removeLegacyAon(fs: any, log: any, file: string): boolean {
 // Whitespace is listed, as JavaScript's \s matches more than Go's.
 const MODEL_FILE_HEAD = new Map<string, RegExp>([
   ['entity', /^# Entity: /],
+  ['area', /^# Areas\r?\n\r?\nmain: [^ \t\r\n:]+: area: \{\r?\n/],
   ['flow', /^# [^ \t\r\n:]+\r?\n\r?\nmain: [^ \t\r\n:]+: flow: [^ \t\r\n:]+:\r?\n/],
 ])
 
@@ -3336,6 +3337,7 @@ export {
   relativizePath,
   getModelPath,
   sortedKeys,
+  quoteKey,
   jsonContent,
   responseSchema,
   rangeResponse,

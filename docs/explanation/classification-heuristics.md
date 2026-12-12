@@ -142,7 +142,9 @@ for the same letters in a tag, an operation id or a component name:
 `zipcodes`, stays one word.
 
 Nested collections become nested entities with an **ancestor** relationship:
-`moon` records that it lives under `planet`.
+`moon` records that it lives under `planet`. The link says what in the
+definition makes it, a path parameter here, and the
+[model reference](../reference/model.md#relations) lists the other kinds.
 
 ## When a schema names the entity
 

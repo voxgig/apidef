@@ -280,6 +280,10 @@ scheme in `info.scheme`, for sdkgen's `secrets` feature to drive.
   the entity, operation, select and GraphQL passes. A file slot's `binary`
   entry and an entity's `session` are switched by it too. A new suppression
   must route through it rather than filtering a list somewhere.
+- An entity's links to other entities and its area are derived in the
+  relation pass, and nothing is emitted for them in `base-guide.aontu`. The
+  guide's `relation` and `area` keys are how an inferred link or area is
+  corrected, and each `active` among them is read through `guideActive()`.
 - The guide emitter (`ts/src/guide/guide.ts`) writes `active: *false` —
   the star is not decoration. A plain `active: false` there passes every
   test in this repo and breaks the override in the consumer's project,

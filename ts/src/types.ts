@@ -6,6 +6,7 @@ import { Pino, prettyPino } from '@voxgig/util'
 import { Shape, Open, Any } from 'shape'
 
 import type { ResolvedSpec } from './resolved'
+import type { RelationKind } from './model'
 
 
 const KIT = 'kit'
@@ -140,6 +141,7 @@ type ApiModel = {
     kit: {
       info: Record<string, any>
       entity: Record<string, any>
+      area?: Record<string, any>
       flow: Record<string, any>
     }
   }
@@ -149,6 +151,7 @@ type ApiModel = {
 type KitModel = {
   info: Record<string, any>
   entity: Record<string, any>
+  area?: Record<string, any>
   flow: Record<string, any>
 }
 
@@ -258,6 +261,7 @@ type Guide = {
   control: GuideControl
   security?: Record<string, GuideSecurity>
   server?: Record<string, GuideServer>
+  area?: Record<string, { active?: boolean }>
   leave?: GuideLeave
 }
 
@@ -337,8 +341,16 @@ type GuideEntity = {
   // decision rather than an unexplained `active: false`.
   why_inactive?: string
   session?: GuideSession
+  relation?: Record<string, GuideRelation>
+  area?: string | false
   field?: Record<string, GuidePath>
   path: Record<string, GuidePath>
+}
+
+type GuideRelation = {
+  active?: boolean
+  kind?: RelationKind
+  via?: string
 }
 
 type GuideSession = {
@@ -420,6 +432,7 @@ export type {
   GuideServer,
   GuideLeave,
   GuideEntity,
+  GuideRelation,
   GuidePath,
   GuidePathAction,
   GuideBinary,
@@ -461,7 +474,10 @@ export type {
 
 export type {
   OpName,
+  RelationKind,
+  ModelRelationLink,
   ModelEntityRelations,
+  ModelArea,
   ModelOpMap,
   ModelFieldOp,
   ModelField,

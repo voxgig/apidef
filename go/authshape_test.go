@@ -3,7 +3,6 @@
 package apidef
 
 import (
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -93,6 +92,24 @@ func authshapePoints(kit map[string]any) map[string][]any {
 	return out
 }
 
+// authshapeSource is the kit as the schema reads it. The model in memory names
+// its links and area, and the file builder writes the paths the schema reads.
+func authshapeSource(kit map[string]any) string {
+	entities := map[string]any{}
+	found, _ := kit["entity"].(map[string]any)
+	for name, value := range found {
+		entity := map[string]any{}
+		fields, _ := value.(map[string]any)
+		for key, field := range fields {
+			if key != "relations" {
+				entity[key] = field
+			}
+		}
+		entities[name] = entity
+	}
+	return asJSON(map[string]any{"info": kit["info"], "entity": entities})
+}
+
 func authshapeRoutes(routes map[string]string) map[string][]any {
 	out := map[string][]any{}
 	for route, cr := range routes {
@@ -118,8 +135,7 @@ func TestAuthShape(t *testing.T) {
 				t.Errorf("auth: got %v, want %v", info["auth"], shape.auth)
 			}
 
-			src, _ := json.Marshal(map[string]any{"info": info, "entity": kit["entity"]})
-			out, err := aontu.New().Generate(string(schema) + "\nmain: kit: " + string(src))
+			out, err := aontu.New().Generate(string(schema) + "\nmain: kit: " + authshapeSource(kit))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -165,7 +181,7 @@ func TestAuthShapeSchemaRejectsOtherValues(t *testing.T) {
 		t.Fatal(err)
 	}
 	kit := authshapeKit(t, "mixed.ip-intelligence.json", "")
-	src := asJSON(map[string]any{"info": kit["info"], "entity": kit["entity"]})
+	src := authshapeSource(kit)
 	for _, wrong := range []string{
 		authshapeCr.ReplaceAllString(src, `"cr":"maybe"`),
 		strings.Replace(src, `"none":0`, `"none":"0"`, 1),

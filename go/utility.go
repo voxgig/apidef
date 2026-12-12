@@ -2594,6 +2594,7 @@ func removeLegacyAon(log Logger, file string) bool {
 // its namespace. Whitespace is listed, as JavaScript's \s matches more than Go's.
 var modelFileHead = map[string]*regexp.Regexp{
 	"entity": regexp.MustCompile(`^# Entity: `),
+	"area":   regexp.MustCompile(`^# Areas\r?\n\r?\nmain: [^ \t\r\n:]+: area: \{\r?\n`),
 	"flow":   regexp.MustCompile(`^# [^ \t\r\n:]+\r?\n\r?\nmain: [^ \t\r\n:]+: flow: [^ \t\r\n:]+:\r?\n`),
 }
 

@@ -13,6 +13,7 @@ guide
 ├─ entity { <name>: GuideEntity }
 ├─ security { <name>: GuideSecurity }
 ├─ server { <name>: GuideServer }
+├─ area { <name>: { active? } }
 ├─ leave GuideLeave
 ├─ metrics GuideMetrics
 └─ control {}
@@ -23,7 +24,8 @@ sections are yours alone: they declare
 [security schemes and servers the definition omits](#security-schemes-and-servers-the-definition-omits).
 So is `leave`, whose switches
 [leave operations out](#leaving-operations-out) by what the definition says
-of them.
+of them, and so are `area` and an entity's `relation` and `area`, which
+correct [relations and areas](#relations-and-areas).
 
 ### `GuideEntity`
 
@@ -32,6 +34,8 @@ of them.
 | `name` | `string` | canonical entity name (singular) |
 | `orig` | `string` | original source name/component it derived from |
 | `session` | `GuideSession?` | present when the entity is a [transfer session](#transfer-sessions) |
+| `relation` | `{ [entity]: { active?, kind?, via? } }?` | corrections to the entity's [links to other entities](#relations-and-areas); never written by the heuristic |
+| `area` | `string` or `false` | the entity's [area](#relations-and-areas), or none, in place of the one read from its paths; never written by the heuristic |
 | `path` | `{ [pathStr]: GuidePath }` | the source paths assigned to this entity |
 
 ### `GuidePath`
@@ -1236,6 +1240,63 @@ guide: entity: upload: session: slot: { entity: "episode", action: "audio" }
 ```
 
 The model's `session` lists the dialects and the headers each one sends.
+
+### Relations and areas
+
+The model's [links between entities](./model.md#relations) and its
+[areas](./model.md#modelarea) are read from the definition after the guide
+is resolved, so the base guide writes nothing for them. Four entries in
+`guide.aontu` correct what is read:
+
+| entry | value | effect |
+|-------|-------|--------|
+| `entity: <e>: relation: <x>: active` | `false` | removes `<x>` from every chain of `<e>`; a chain left empty goes |
+| `entity: <e>: relation: <x>` | `{ kind, via? }` | declares a link to `<x>` |
+| `entity: <e>: area` | `false`, or a string | `false` leaves `<e>` in no area, and a string names its area |
+| `area: <n>: active` | `false` | drops area `<n>`: the model holds no such area, and no entity links to it |
+
+```jsonic
+# An agent_id on a ticket is a filter, and the agent no ancestor.
+guide: entity: ticket: relation: agent: active: false
+
+# A card belongs to an agent, by a field the definition names `owner`.
+guide: entity: card: relation: agent: { kind: "field", via: "owner" }
+
+# Tickets sit in an area no path gives, and cards in none.
+guide: entity: ticket: area: "support"
+guide: entity: card: area: false
+
+# The `issuing` segment groups nothing.
+guide: area: issuing: active: false
+```
+
+A declared link to an entity that no chain of `<e>` holds adds a chain of
+that one link. It stands after the path chains, among the `query`, `body`
+and `field` chains, in code point order of the entity's name. A declared
+link to an entity that a `query`, `body` or `field` link already names
+replaces that link's `kind` and `via`.
+
+Four declarations add nothing, and each is a warning: one that gives no
+`kind`, one that names an entity that is not active, one that names the
+entity itself, and one that names an entity the paths already link. An
+entry with neither `kind` nor `via`, for an entity that is already linked,
+declares nothing and is no warning.
+
+The corrections apply to the chains as they were read. An entity gets no
+`field` link to another whose path chains hold it, and still gets none
+when that other entity's guide switches the path link off. Declare the
+link to have it.
+
+A string names an area as a path segment does, in snake case, so
+`"code-scanning"` and `"code_scanning"` both name `code_scanning`. An area
+no path gives is created with the string as its `segment`, the first in
+code point order when two entities spell it differently. A string whose
+snake-case form holds anything but letters, digits and underscores is a
+warning, and the entity keeps the area read from its paths.
+
+[`ts/test/relation-cases.json`](../../ts/test/relation-cases.json) pins
+each correction on one small definition, and the TypeScript and Go suites
+both run it.
 
 ### Security schemes and servers the definition omits
 

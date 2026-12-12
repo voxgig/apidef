@@ -1,0 +1,208 @@
+{
+  "def": {"openapi":"3.0.0","info":{"title":"Support desk","version":"1.0.0"},"servers":[{"url":"https://api.example.com"}],"paths":{"/v1/agents":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Agent"}}}}}}}},"/v1/agents/{agent_id}":{"get":{"parameters":[{"name":"agent_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Agent"}}}}}}},"/v1/agents/{agent_id}/notes":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Note"}}}}}},"parameters":[{"name":"agent_id","in":"path","required":true,"schema":{"type":"string"}}]}},"/v1/agents/{agent_id}/notes/{note_id}":{"get":{"parameters":[{"name":"agent_id","in":"path","required":true,"schema":{"type":"string"}},{"name":"note_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Note"}}}}}}},"/v1/queues":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Queue"}}}}}}}},"/v1/queues/{queue_id}":{"get":{"parameters":[{"name":"queue_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Queue"}}}}}}},"/v1/tag-groups":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/TagGroup"}}}}}}}},"/v1/tag-groups/{tag_group_id}":{"get":{"parameters":[{"name":"tag_group_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/TagGroup"}}}}}}},"/v1/tickets":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Ticket"}}}}}},"parameters":[{"name":"agent_id","in":"query","required":true,"schema":{"type":"string"}},{"name":"queue_id","in":"query","required":false,"schema":{"type":"string"}},{"name":"card_id","in":"query","required":false,"schema":{"type":"string"}}]},"post":{"requestBody":{"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"queue_id":{"type":"string"},"subject":{"type":"string"},"tagGroupId":{"type":"string"}},"required":["queue_id","subject"]}}}},"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Ticket"}}}}}}},"/v1/tickets/{ticket_id}":{"get":{"parameters":[{"name":"ticket_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Ticket"}}}}}}},"/v1/issuing/cards":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Card"}}}}}}}},"/v1/issuing/cards/{card_id}":{"get":{"parameters":[{"name":"card_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Card"}}}}}}},"/v1/issuing/cardholders":{"get":{"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Cardholder"}}}}}}}},"/v1/issuing/cardholders/{cardholder_id}":{"get":{"parameters":[{"name":"cardholder_id","in":"path","required":true,"schema":{"type":"string"}}],"responses":{"200":{"description":"ok","content":{"application/json":{"schema":{"$ref":"#/components/schemas/Cardholder"}}}}}}}},"components":{"schemas":{"Agent":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"},"note_id":{"type":"string"}},"required":["id"]},"Note":{"type":"object","properties":{"id":{"type":"string"},"text":{"type":"string"}},"required":["id"]},"Queue":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id"]},"TagGroup":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id"]},"Ticket":{"type":"object","properties":{"id":{"type":"string"},"agent_id":{"type":"string"},"queue_id":{"type":"string"},"tagGroupId":{"type":"string"},"subject":{"type":"string"}},"required":["id"]},"Card":{"type":"object","properties":{"id":{"type":"string"},"brand":{"type":"string"},"cardholder_id":{"type":"string"}},"required":["id"]},"Cardholder":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}},"required":["id"]}}}},
+  "cases": [
+    {
+      "name": "each kind is read from the definition",
+      "guide": [],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a link read from the definition is switched off",
+      "guide": ["guide: entity: ticket: relation: agent: active: false"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a link read from a path is switched off",
+      "guide": ["guide: entity: note: relation: agent: active: false"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a link the paths give the other way round is declared",
+      "guide": ["guide: entity: note: relation: agent: active: false", "guide: entity: agent: relation: note: { kind: \"field\", via: \"note_id\" }"],
+      "relations": {
+        "agent": {"ancestors": [[{"kind": "field", "via": "note_id", "entity": "note"}]]},
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a link the definition does not give is declared",
+      "guide": ["guide: entity: card: relation: agent: { kind: \"field\", via: \"owner\" }"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "owner", "entity": "agent"}], [{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a declared link replaces the kind and via that were read",
+      "guide": ["guide: entity: card: relation: cardholder: { kind: \"body\", via: \"holder\" }", "guide: entity: ticket: relation: tag_group: kind: \"query\""],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "body", "via": "holder", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "query", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a declared link with an empty via has none",
+      "guide": ["guide: entity: card: relation: agent: { kind: \"field\", via: \"\" }"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "entity": "agent"}], [{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "a declared link to the entity itself adds nothing",
+      "guide": ["guide: entity: card: relation: card: { kind: \"field\", via: \"card_id\" }"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": ["guide relation `card` of entity `card` names the entity itself: no link is added"]
+    },
+    {
+      "name": "a declared link with no kind adds nothing",
+      "guide": ["guide: entity: card: relation: agent: via: \"owner\""],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": ["guide relation `agent` of entity `card` gives no kind: no link is added"]
+    },
+    {
+      "name": "a declared link to an entity that is not active adds nothing",
+      "guide": ["guide: entity: card: relation: vault: { kind: \"field\", via: \"vault_id\" }", "guide: entity: queue: active: false", "guide: entity: ticket: relation: queue: kind: \"body\""],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": ["guide relation `vault` of entity `card` names no active entity: no link is added", "guide relation `queue` of entity `ticket` names no active entity: no link is added"]
+    },
+    {
+      "name": "a link read from a path keeps its kind",
+      "guide": ["guide: entity: note: relation: agent: kind: \"segment\""],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": ["guide relation `agent` of entity `note` is already read from the paths of note: no link is added"]
+    },
+    {
+      "name": "an entry that only keeps a link declares nothing",
+      "guide": ["guide: entity: ticket: relation: agent: active: true"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "an area is cleared",
+      "guide": ["guide: entity: card: area: false"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]]},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": []
+    },
+    {
+      "name": "an area is set",
+      "guide": ["guide: entity: agent: area: \"issuing\"", "guide: entity: queue: area: \"Help-Desk\"", "guide: entity: ticket: area: \"support\""],
+      "relations": {
+        "agent": {"area": "issuing"},
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "queue": {"area": "help_desk"},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]], "area": "support"}
+      },
+      "area": {"help_desk": {"name": "help_desk", "segment": "Help-Desk"}, "issuing": {"name": "issuing", "segment": "issuing"}, "support": {"name": "support", "segment": "support"}},
+      "warnings": []
+    },
+    {
+      "name": "an area the guide cannot name is refused",
+      "guide": ["guide: entity: card: area: \"a.b\""],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]], "area": "issuing"},
+        "cardholder": {"area": "issuing"},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {"issuing": {"name": "issuing", "segment": "issuing"}},
+      "warnings": ["guide area `a.b` of entity `card` is not a name an area can take: the area read from its paths is kept"]
+    },
+    {
+      "name": "an area is dropped",
+      "guide": ["guide: area: issuing: active: false"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]]},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {},
+      "warnings": []
+    },
+    {
+      "name": "an area no entity links to is not written",
+      "guide": ["guide: entity: card: area: false", "guide: entity: cardholder: area: false"],
+      "relations": {
+        "card": {"ancestors": [[{"kind": "field", "via": "cardholder_id", "entity": "cardholder"}]]},
+        "note": {"ancestors": [[{"kind": "param", "entity": "agent"}]]},
+        "ticket": {"ancestors": [[{"kind": "query", "via": "agent_id", "entity": "agent"}], [{"kind": "body", "via": "queue_id", "entity": "queue"}], [{"kind": "field", "via": "tagGroupId", "entity": "tag_group"}]]}
+      },
+      "area": {},
+      "warnings": []
+    }
+  ]
+}

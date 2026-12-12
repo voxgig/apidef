@@ -41,11 +41,15 @@ main: kit: entity: &: { # Entities indexed by name.
   }
   fields: { &: %entity-field } # Fields indexed by their names.
   relations: { # Relationships to other entities.
-    ancestors: [ &: [ &: # Ordered chains of links to other entities.
-      rel() & path($.main.kit.entity) &
-      re("^\\$\\.main\\.kit\\.entity\\.[^.]+$") &
-      neq(path("$.main.kit.entity." + key(4)))
-    ] ]
+    ancestors: [ &: [ &: { # Ordered chains of links to other entities, root first.
+      kind: 'param' | 'segment' | 'query' | 'body' | 'field' # What in the definition makes the link.
+      via?: string # Parameter or field that holds the ancestor's id.
+      entity: rel() & path($.main.kit.entity) & # The ancestor.
+        neq(path("$.main.kit.entity." + key(5))) &
+        re("^\\$\\.main\\.kit\\.entity\\.[^.]+$")
+    } ] ]
+    area?: refer() & # Area the entity sits in.
+      re("^\\$\\.main\\.kit\\.area\\.[^.]+$")
   }
   session?: { # A resumable upload session: an entity whose append moves bytes.
     dialect: string # Wire dialect of the append: tus or ietf.
@@ -61,6 +65,11 @@ main: kit: entity: &: { # Entities indexed by name.
     input: *'data' # Default operation input slot.
     points: [ &: %op-points ] # Implementations of the operation.
   }
+}
+
+main: kit: area: &: { # Areas indexed by name.
+  name: key() # Area name from its map key.
+  segment: string # Path segment the area is read from.
 }
 
 main: kit: flow: &: { # Flows indexed by name.

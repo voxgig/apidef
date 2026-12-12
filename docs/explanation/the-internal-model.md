@@ -21,7 +21,7 @@ entity.pet
   ├─ fields[]      the data shape (from the schemas)
   ├─ op{}          load / list / create / update / remove / patch
   ├─ id            which field identifies an instance
-  └─ relations     ancestor entities (nesting)
+  └─ relations     links to other entities, and the area it sits in
 ```
 
 This is the structure an SDK mirrors directly: `client.pet.list()`,

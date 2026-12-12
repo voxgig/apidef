@@ -126,6 +126,13 @@ function points(apimodel) {
     }
     return out;
 }
+// The model in memory names its links and area, and the file builder writes
+// the paths the schema reads.
+function schemaKit(apimodel) {
+    const entity = Object.fromEntries(Object.entries(apimodel.main.kit.entity)
+        .map(([name, ent]) => [name, { ...ent, relations: undefined }]));
+    return JSON.stringify({ info: apimodel.main.kit.info, entity });
+}
 function eachRoute(routes) {
     return Object.fromEntries(Object.entries(routes).map(([route, cr]) => [route, [cr]]));
 }
@@ -142,8 +149,7 @@ function eachRoute(routes) {
             node_assert_1.default.deepStrictEqual(points(apimodel), eachRoute(shape.routes));
             node_assert_1.default.deepStrictEqual(info.credential, shape.counts);
             node_assert_1.default.strictEqual(info.auth, shape.auth);
-            const read = new aontu_1.Aontu().generate(SCHEMA + '\nmain: kit: ' +
-                JSON.stringify({ info, entity: apimodel.main.kit.entity }));
+            const read = new aontu_1.Aontu().generate(SCHEMA + '\nmain: kit: ' + schemaKit(apimodel));
             node_assert_1.default.deepStrictEqual(read.main.kit.info.credential, shape.counts);
             node_assert_1.default.deepStrictEqual(points(read), eachRoute(shape.routes));
         });
@@ -161,7 +167,7 @@ function eachRoute(routes) {
     });
     (0, node_test_1.test)('the model schema refuses any other value', async () => {
         const { apimodel } = await build('mixed.ip-intelligence.json');
-        const src = JSON.stringify({ info: apimodel.main.kit.info, entity: apimodel.main.kit.entity });
+        const src = schemaKit(apimodel);
         for (const [wrong, path] of [
             [src.replace(/"cr":"[a-z]+"/g, '"cr":"maybe"'), /\.cr\b/],
             [src.replace('"none":0', '"none":"0"'), /info\.credential\.none/],

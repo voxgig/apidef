@@ -1,12 +1,13 @@
 # Reference: the internal API model
 
 The model is `result.apimodel`. Its working tree is `main.kit` (the constant
-`KIT` is `'kit'`), with three collections:
+`KIT` is `'kit'`), with four collections:
 
 ```
 apimodel.main.kit
 ├─ info    { title, version, servers? }
 ├─ entity  { <name>: ModelEntity }
+├─ area    { <name>: ModelArea }
 └─ flow    { <FlowName>: ModelEntityFlow }
 ```
 
@@ -276,15 +277,126 @@ info: leave: { deprecated: 5, internal: 2, credential: 2 }
 | `fields` | `Record<string, ModelField>` | the data shape, keyed by each field's `n` |
 | `op` | `ModelOpMap` | `{ load, list, create, update, remove, patch }` (each `ModelOp` or `undefined`) |
 | `id` | `{ field, name }` | which field identifies an instance |
-| `relations` | `{ ancestors: string[][] }` | ancestor entity chains; generated model files use checked entity paths |
+| `relations` | `{ ancestors: ModelRelationLink[][], area?: string }` | the entity's [links to other entities](#relations), and the [area](#modelarea) it sits in |
 | `alias` | `{ field: {} }` | field-name aliases (reserved; currently empty) |
 | `active` | `boolean` | included in output |
 | `session` | `ModelSession?` | present when the entity is a [resumable upload session](#modelsession) |
 
-Generated ancestor links use `path("$.main.kit.entity.planet")`. The schema
-applies `rel()` to each link and rejects missing entities, self-links,
-entity children, and targets outside `main.kit.entity`. The in-memory
-compiler model retains entity names until the file builder renders them.
+### `relations`
+
+`ancestors` holds the entity's links to other entities as a list of chains,
+each chain a list of links, root first. `area` names the
+[area](#modelarea) the entity sits in, and is absent when it sits in none.
+A link is a `ModelRelationLink`:
+
+| field | type | meaning |
+|-------|------|---------|
+| `kind` | `string` | what in the definition makes the link: `param`, `segment`, `query`, `body` or `field` |
+| `via` | `string?` | on a `query`, `body` or `field` link, what holds the other entity's id: the query argument as the definition spells it, or the field's name |
+| `entity` | `string` | the other entity: its name in `result.apimodel`, and its model path, such as `$.main.kit.entity.planet`, once the model files are unified |
+
+Each kind is read for an entity towards another active entity, never
+towards itself:
+
+| kind | what the definition holds |
+|------|---------------------------|
+| `param` | one of the entity's paths has a literal that names the other entity's collection, followed by a path variable, as `planet` is in `/api/planet/{planet_id}/moon` |
+| `segment` | such a literal followed by another literal, as `usage` is in `/v1/usage/normalized-meter-events` |
+| `query` | an active `list` or `load` point that is no action has a required query argument named for the other entity's id |
+| `body` | an active `create`, `update` or `patch` point that is no action sends a required request-body field named for the other entity's id |
+| `field` | the entity has an active field named for the other entity's id |
+
+A literal names an entity's collection when its singular in snake case is
+the entity's name. A name is an entity's id name when its snake-case form
+is the entity's name followed by `_id`: `agent_id`, `agentId` and `AgentID`
+name `agent`, and `tagGroupId` names `tag_group`. A role before the name
+makes another name, so `source_account_id` names an entity
+`source_account` and never `account`. A plural such as `agent_ids` names
+nothing, and neither does a name without `_id`. Each case is a row in
+[`test/relation-id-target.tsv`](../../test/relation-id-target.tsv).
+
+A body field is required as the entity's field records it for the
+operation: `fields.<name>.op.<opname>.req` where the operation has one,
+else the field's `r`.
+
+#### Path chains
+
+A path gives links only from the literals before the entity's own segment.
+That segment is the nearest literal before the variable named `id`. In a
+path without one it is the last literal that names the entity, and
+failing that the path's last literal. Each literal before it that names
+another active entity is a link, `param` when a variable follows it and
+`segment` otherwise. The links of one path, in path order, are one chain.
+The chains below are written `kind entity`:
+
+| entity | paths | `ancestors` |
+|--------|-------|-------------|
+| `cargo` | `/repos/{owner}/{repo}/cargo/{id}` | `[[param repo]]` |
+| `recording_url` | `/interactions/{interaction_id}/recordings/urls` | `[[param interaction, segment recording]]` |
+| `org` | `/orgs/{id}/members/{username}` | `[]`, since `members` stands after the entity's own segment |
+| `c` | `/a/{a_id}/b/{b_id}/c`, `/b/{b_id}/c` | `[[param a, param b]]` |
+| `member` | `/accounts/{account_id}/members/{id}`, `/accounts/me/members/{id}` | `[[param account], [segment account]]` |
+
+The chains of an entity's paths are ordered shortest first, and chains of
+one length keep the order of their paths. A chain that a longer one ends
+with, link for link in both `kind` and `entity`, is dropped, and so is a
+repeat of another chain. Two chains through the same entities by
+different kinds both stay. Each case is a row in
+[`test/relation-path.tsv`](../../test/relation-path.tsv).
+
+#### One link for each ancestor
+
+An entity gets no `query`, `body` or `field` link to an entity that
+stands anywhere in one of its path chains, nor to an entity whose own
+path chains hold it. For any other entity it gets at most one such link,
+`query` before `body` before `field`. Each is a chain of one link, after
+the path chains, in code point order of the other entity's name. Each
+case is a row in
+[`test/relation-reason.tsv`](../../test/relation-reason.tsv).
+
+A GraphQL schema gets no links and no areas. The guide switches a link
+off, declares one, and sets, clears or drops an area: see
+[Relations and areas](./guide.md#relations-and-areas).
+
+#### In the model files
+
+An entity file writes each link as a record whose `entity` is a checked
+path, and the area as a path:
+
+```jsonic
+relations: {
+  ancestors: [
+    [{ kind: "param", entity: path("$.main.kit.entity.interaction") } { kind: "segment", entity: path("$.main.kit.entity.recording") }]
+    [{ kind: "field", via: "tagGroupId", entity: path("$.main.kit.entity.tag_group") }]
+  ]
+  area: path("$.main.kit.area.issuing")
+}
+```
+
+The schema applies `rel()` to each link's `entity` and rejects a missing
+entity, a link to the entity itself, an entity's child, and a target
+outside `main.kit.entity`. The `area` must be a node of `main.kit.area`.
+`result.apimodel` holds entity and area names, and the file builder
+writes the paths. An entity with no chain and no area has no `relations`,
+in `result.apimodel` or in its file, and the schema gives the unified
+model `ancestors: []`.
+
+### `relations.ancestors`, before 10.0.0
+
+Before 10.0.0, a link was the other entity alone: its name in
+`result.apimodel`, and `path("$.main.kit.entity.planet")` in a model
+file. A chain held one link for each literal followed by a path variable
+other than `id`, wherever in the path it stood, so
+`/orgs/{id}/members/{username}` made `member` an ancestor of `org`.
+10.0.0 writes a record for each link, reads a path only before the
+entity's own segment, and adds the other four kinds and the areas. A
+consumer that read the old chains reads:
+
+| before 10.0.0 | from 10.0.0 |
+|---------------|-------------|
+| a bare link, `planet` | a link whose `kind` is `param`, with the bare link as its `entity` |
+| chains of bare links alone | chains that can also hold `segment` links, followed by the chains of one `query`, `body` or `field` link; a path parameter fills each `param` link, and no other |
+| a link for a literal after the entity's own segment | no link |
 
 ### `ModelField`
 
@@ -838,6 +950,64 @@ draft, `Upload-Complete`, `Upload-Incomplete`, `Upload-Offset`,
 ```jsonic
 # PATCH /uploads/{upload_id}: application/offset+octet-stream, Upload-Offset
 session: { dialect: "tus", append: "update", offset: "load" }
+```
+
+## `ModelArea`
+
+An area is a fixed path segment that groups entities and is no entity's
+collection: `issuing` in `/v1/issuing/cards`, and `code-scanning` in
+`/repos/{owner}/{repo}/code-scanning/alerts`. `main.kit.area` holds the
+areas by name, and an entity's `relations.area` names the one it sits in.
+
+| field | type | meaning |
+|-------|------|---------|
+| `name` | `string` | the segment in snake case, matching its map key: `code_scanning` |
+| `segment` | `string` | the path segment the area is read from: `code-scanning` |
+
+A path's candidates are its literals before the entity's own segment and
+after the last literal that names an active entity, outermost first.
+Three kinds of literal are no candidate:
+
+- A literal of the leading run, wherever in a path it stands. The run is
+  read one position at a time from the first segment. An active entity
+  votes for a literal that one of its paths holds at that position, before
+  the path's own segment and after exactly the run so far. A literal with
+  the votes of more than half of the definition's active entities joins
+  the run, the first in code point order when two have them, and the run
+  ends at the first position where none has. So `v1` is no area where
+  most entities' paths open `/v1/`.
+- A version. `v1`, `v2.1`, `1`, `v1beta1`, `2026-09` and `2027-03-beta`
+  are versions, and `3DS`, `3dsecure` and `oauth2` are not
+  ([`test/relation-version.tsv`](../../test/relation-version.tsv)).
+- A literal whose snake-case form holds anything but letters, digits and
+  underscores, such as `.well-known`, which no model key can spell.
+
+An entity's area is read from the paths that end at its own segment, with
+no literal after it, or from all of its paths when none ends there. It is
+the first candidate of the first of those paths that every one of them
+also holds, and an entity with no such candidate has no area. So a
+`settlement` with `/v1/issuing/settlements/{id}` and
+`/v1/test_helpers/issuing/settlements` sits in `issuing`, and a `token`
+with `/v1/issuing/tokens/{id}` and `/v1/tokens` sits in none.
+
+`main.kit.area` holds every area some entity links to, an area of one
+entity included, and no other. A definition with no area has no `area`
+collection in `result.apimodel`. Two segments with one snake-case form
+are one area, which keeps the spelling that is first in code point order.
+Each case is a row in
+[`test/relation-area.tsv`](../../test/relation-area.tsv) or
+[`test/relation-path.tsv`](../../test/relation-path.tsv).
+
+The areas are written to `area/<outprefix>area.aontu`, and the entity
+index includes that file as its last line when there is one:
+
+```jsonic
+# Areas
+
+main: kit: area: {
+  code_scanning: { segment: "code-scanning" }
+  issuing: { segment: "issuing" }
+}
 ```
 
 ## `ModelEntityFlow`

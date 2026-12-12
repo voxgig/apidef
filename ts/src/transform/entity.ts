@@ -50,19 +50,19 @@ const entityTransform: Transform = async function(
 
     const graphql = true === ctx.def?.graphql
 
-    const paths$ = graphql ?
-      resolveFieldList(guideEntity, ctx.def) :
+    if (graphql) {
+      resolveFieldList(guideEntity, ctx.def)
+    }
+    else {
       resolvePathList(guideEntity, ctx.def)
+    }
 
-    const relations = graphql ?
-      { ancestors: [] } :
-      buildRelations(guideEntity, paths$)
-
+    // The relation step fills the links, once every entity is settled.
     const modelent: ModelEntity = {
       name: entname,
       op: {},
       fields: {},
-      relations,
+      relations: { ancestors: [] },
     }
 
     kit.entity[entname] = modelent
@@ -70,18 +70,7 @@ const entityTransform: Transform = async function(
     msg += guideEntity.name + ' '
   })
 
-  filterEntityAncestors(kit.entity)
   return { ok: true, msg }
-}
-
-function filterEntityAncestors(entities: Record<string, any>) {
-  for (const [name, entity] of Object.entries(entities)) {
-    if (null == entity.relations) continue
-    entity.relations.ancestors = (entity.relations.ancestors ?? [])
-      .map((chain: string[]) => chain.filter(ancestor => ancestor !== name &&
-        Object.prototype.hasOwnProperty.call(entities, ancestor)))
-      .filter((chain: string[]) => 0 < chain.length)
-  }
 }
 
 
@@ -939,52 +928,8 @@ function resolveFieldList(guideEntity: GuideEntity, def: any) {
 
 
 
-function buildRelations(guideEntity: any, paths$: PathDesc[]) {
-  let ancestors: any[] = paths$
-    .map(pli => pli.segments
-      .map((s, i) => {
-        const next = pli.segments[i + 1]
-        return (null != s.lit && null != next?.var && 'id' !== next.var)
-          ? depluralize(snakify(s.lit)) : null
-      })
-      .filter(p => null != p))
-    .filter(n => 0 < n.length)
-    .sort((a, b) => a.length - b.length)
-
-  // remove suffixes: keep only ancestors that are not a suffix of any later ancestor
-  ancestors = ancestors
-    .filter((n, j) => {
-      for (let k = j + 1; k < ancestors.length; k++) {
-        if (suffix(ancestors[k], n)) return false
-      }
-      return true
-    })
-
-  const relations = {
-    ancestors
-  }
-
-  guideEntity.relations$ = relations
-
-  return relations
-}
-
-
-// True if array c is a suffix of array p.
-function suffix(p: string[], c: string[]): boolean {
-  if (c.length > p.length) return false
-  for (let i = 0; i < c.length; i++) {
-    if (c[c.length - 1 - i] !== p[p.length - 1 - i]) return false
-  }
-  return true
-}
-
-
-
 export {
-  filterEntityAncestors,
   resolvePathList,
-  buildRelations,
   entityTransform,
   mergeCollectionPaths,
   mergeFoldedEntities,

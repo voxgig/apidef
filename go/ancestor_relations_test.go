@@ -37,14 +37,22 @@ func TestInferredAncestorTargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var row struct{ Entities, Expected map[string]any }
+	var row struct {
+		Entities []string
+		Cases    []struct {
+			Entity   string
+			Paths    []string
+			Expected [][]ModelRelationLink
+		}
+	}
 	if err := json.Unmarshal(data, &row); err != nil {
 		t.Fatal(err)
 	}
-	filterEntityAncestors(row.Entities)
-	actual, _ := json.Marshal(row.Entities)
-	expected, _ := json.Marshal(row.Expected)
-	if string(actual) != string(expected) {
-		t.Fatalf("targets: %s, want %s", actual, expected)
+	for _, item := range row.Cases {
+		actual, _ := json.Marshal(pathChains(item.Entity, relationSet(row.Entities), relationPaths(item.Paths)))
+		expected, _ := json.Marshal(item.Expected)
+		if string(actual) != string(expected) {
+			t.Fatalf("%s: %s, want %s", item.Entity, actual, expected)
+		}
 	}
 }

@@ -1510,7 +1510,8 @@ describe('apidef', () => {
 
     const entities = bres.apimodel.main.kit.entity
     assert.deepStrictEqual(Object.keys(entities).sort(), ['crate', 'release'])
-    assert.deepStrictEqual(entities.release.relations.ancestors, [['crate']])
+    assert.deepStrictEqual(entities.release.relations.ancestors,
+      [[{ kind: 'param', entity: 'crate' }]])
   })
 
 
@@ -2970,7 +2971,7 @@ const SOLAR_MODEL = {
               name: 'update'
             }
           },
-          relations: { ancestors: [['planet']] },
+          relations: { ancestors: [[{ kind: 'param', entity: '$.main.kit.entity.planet' }]] },
           active: true
         },
         planet: {

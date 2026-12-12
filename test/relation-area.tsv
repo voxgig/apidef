@@ -1,0 +1,12 @@
+name	paths	run	areas	segments
+a stray path does not break the run	{"a":["/api/a"],"b":["/api/b"],"c":["/health"]}	["api"]	{}	{}
+an area beside ungrouped entities	{"card":["/v1/issuing/cards"],"cardholder":["/v1/issuing/cardholders"],"customer":["/v1/customers"],"invoice":["/v1/invoices"],"charge":["/v1/charges"]}	["v1"]	{"card":"issuing","cardholder":"issuing"}	{"issuing":"issuing"}
+half the entities are not most of them	{"a":["/x/a"],"b":["/y/b"]}	[]	{"a":"x","b":"y"}	{"x":"x","y":"y"}
+the run reads on while most entities agree	{"a":["/api/v4/a"],"b":["/api/v4/b"],"c":["/api/v4/c/{id}"]}	["api","v4"]	{}	{}
+the first of two leading literals in code point order	{"a":["/alpha/a","/beta/a"],"b":["/alpha/b","/beta/b"],"c":["/c"]}	["alpha"]	{}	{"beta":"beta"}
+an entity votes once for a literal	{"a":["/api/a","/api/a/{id}","/api/a/{id}/x"],"b":["/b"],"c":["/c"]}	[]	{"a":"api"}	{"api":"api"}
+only paths that open with the run vote on	{"a":["/api/x/a"],"b":["/api/x/b"],"c":["/api/y/c"],"d":["/other/x/d"]}	["api"]	{"a":"x","b":"x","c":"y","d":"other"}	{"other":"other","x":"x","y":"y"}
+an entity with no path still counts	{"a":["/api/a"],"b":[]}	[]	{"a":"api"}	{"api":"api"}
+a collection most entities sit under joins the run	{"project":["/projects/{id}"],"issue":["/projects/{project_id}/issues"],"label":["/projects/{project_id}/labels"]}	["projects"]	{}	{}
+the first spelling of a name in code point order	{"alert":["/code_scanning/alerts"],"rule":["/code-scanning/rules"],"user":["/users"]}	[]	{"alert":"code_scanning","rule":"code_scanning"}	{"code_scanning":"code-scanning"}
+a single entity leads with its whole prefix	{"card":["/v1/issuing/cards"]}	["v1","issuing"]	{}	{}

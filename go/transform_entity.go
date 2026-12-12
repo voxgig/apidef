@@ -3,7 +3,6 @@
 package apidef
 
 import (
-	"encoding/json"
 	"math"
 	"regexp"
 	"slices"
@@ -33,13 +32,13 @@ func EntityTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		}
 
 		pathsDesc := resolvePathList(gentMap, ctx.Def)
-		relations := BuildRelations(gentMap, pathsDesc)
 
+		// The relation step fills the links, once every entity is settled.
 		modelent := map[string]any{
 			"name":      entname,
 			"op":        map[string]any{},
 			"fields":    map[string]any{},
-			"relations": relations,
+			"relations": map[string]any{"ancestors": []any{}},
 			"alias":     map[string]any{"field": map[string]any{}},
 			"active":    true,
 			"paths$":    pathsDesc,
@@ -49,36 +48,7 @@ func EntityTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		msg += entname + " "
 	}
 
-	filterEntityAncestors(entityMap)
 	return &TransformResult{OK: true, Msg: msg}, nil
-}
-
-func filterEntityAncestors(entities map[string]any) {
-	for name, value := range entities {
-		entity := value.(map[string]any)
-		relations, ok := entity["relations"].(map[string]any)
-		if !ok {
-			continue
-		}
-		data, _ := json.Marshal(relations["ancestors"])
-		var ancestors [][]string
-		if json.Unmarshal(data, &ancestors) != nil {
-			continue
-		}
-		filtered := [][]string{}
-		for _, chain := range ancestors {
-			kept := []string{}
-			for _, ancestor := range chain {
-				if _, exists := entities[ancestor]; exists && ancestor != name {
-					kept = append(kept, ancestor)
-				}
-			}
-			if len(kept) > 0 {
-				filtered = append(filtered, kept)
-			}
-		}
-		relations["ancestors"] = filtered
-	}
 }
 
 var (
@@ -1588,67 +1558,6 @@ func nameLitParams(lit string, renames map[string]any) string {
 		}
 		return "{" + name + "}"
 	})
-}
-
-// BuildRelations determines entity relationships from path structure.
-func BuildRelations(guideEntity any, pathsDesc []map[string]any) map[string]any {
-	var allAncestors [][]string
-
-	for _, pli := range pathsDesc {
-		segments, _ := pli["segments"].([]map[string]any)
-		if segments == nil {
-			continue
-		}
-		var ancestors []string
-		for i, s := range segments {
-			if i+1 < len(segments) {
-				lit, isLit := s["lit"].(string)
-				nextVar, isVar := segments[i+1]["var"].(string)
-				if isLit && isVar && nextVar != "id" {
-					ancestors = append(ancestors, Depluralize(Snakify(lit)))
-				}
-			}
-		}
-		if len(ancestors) > 0 {
-			allAncestors = append(allAncestors, ancestors)
-		}
-	}
-
-	// Stable, as the TS port's Array.sort is.
-	sort.SliceStable(allAncestors, func(i, j int) bool {
-		return len(allAncestors[i]) < len(allAncestors[j])
-	})
-
-	// Remove suffixes
-	filtered := [][]string{}
-	for j, n := range allAncestors {
-		isSuffix := false
-		for _, p := range allAncestors[j+1:] {
-			if arraySuffix(p, n) {
-				isSuffix = true
-				break
-			}
-		}
-		if !isSuffix {
-			filtered = append(filtered, n)
-		}
-	}
-
-	return map[string]any{
-		"ancestors": filtered,
-	}
-}
-
-func arraySuffix(p, c []string) bool {
-	if len(c) > len(p) {
-		return false
-	}
-	for i := range c {
-		if c[len(c)-1-i] != p[len(p)-1-i] {
-			return false
-		}
-	}
-	return true
 }
 
 func splitPath(path string) []string {

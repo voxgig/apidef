@@ -1,8 +1,18 @@
 [
   {
-    "entity": {"name":"moon","relations":{"ancestors":[["planet"],["galaxy","planet"]]}},
+    "entity": {"name":"moon","relations":{"ancestors":[[{"kind":"param","entity":"planet"}],[{"kind":"param","entity":"galaxy"},{"kind":"segment","entity":"planet"}],[{"kind":"field","via":"starId","entity":"star"}]],"area":"sky"}},
     "model": {"name":"moon"},
-    "relations": "\n  relations: ancestors: [\n    [path(\"$.main.kit.entity.planet\")]\n    [path(\"$.main.kit.entity.galaxy\") path(\"$.main.kit.entity.planet\")]\n  ]"
+    "relations": "\n  relations: {\n    ancestors: [\n      [{ kind: \"param\", entity: path(\"$.main.kit.entity.planet\") }]\n      [{ kind: \"param\", entity: path(\"$.main.kit.entity.galaxy\") } { kind: \"segment\", entity: path(\"$.main.kit.entity.planet\") }]\n      [{ kind: \"field\", via: \"starId\", entity: path(\"$.main.kit.entity.star\") }]\n    ]\n    area: path(\"$.main.kit.area.sky\")\n  }"
+  },
+  {
+    "entity": {"name":"planet","relations":{"ancestors":[],"area":"sky"}},
+    "model": {"name":"planet"},
+    "relations": "\n  relations: {\n    area: path(\"$.main.kit.area.sky\")\n  }"
+  },
+  {
+    "entity": {"name":"planet","relations":{"ancestors":[[{"kind":"query","via":"galaxy_id","entity":"galaxy"}]]}},
+    "model": {"name":"planet"},
+    "relations": "\n  relations: {\n    ancestors: [\n      [{ kind: \"query\", via: \"galaxy_id\", entity: path(\"$.main.kit.entity.galaxy\") }]\n    ]\n  }"
   },
   {
     "entity": {"name":"planet","relations":{"ancestors":[],"custom":true}},

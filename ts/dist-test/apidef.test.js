@@ -1182,7 +1182,7 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         });
         const entities = bres.apimodel.main.kit.entity;
         node_assert_1.default.deepStrictEqual(Object.keys(entities).sort(), ['crate', 'release']);
-        node_assert_1.default.deepStrictEqual(entities.release.relations.ancestors, [['crate']]);
+        node_assert_1.default.deepStrictEqual(entities.release.relations.ancestors, [[{ kind: 'param', entity: 'crate' }]]);
     });
     // The base guide already carries a collection path on the entity that owns
     // its items: /keys is named for its component, /keys/{key_id} for its tag.
@@ -2386,7 +2386,7 @@ const SOLAR_MODEL = {
                             name: 'update'
                         }
                     },
-                    relations: { ancestors: [['planet']] },
+                    relations: { ancestors: [[{ kind: 'param', entity: '$.main.kit.entity.planet' }]] },
                     active: true
                 },
                 planet: {
