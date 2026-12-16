@@ -1621,6 +1621,12 @@ func TestGuidePathItemKeys(t *testing.T) {
 	if !reflect.DeepEqual(ops, wantOps) {
 		t.Errorf("model entity ops = %v, want %v", ops, wantOps)
 	}
+
+	// The path item's servers reach its points.
+	wantJSON(t, "servers", pointServersByRoute(entities),
+		`{"crate.load GET /crates/{crate_id}":[{"url":"https://crates.example.com/api"}],`+
+			`"crate.remove DELETE /crates/{crate_id}":[{"url":"https://crates.example.com/api"}],`+
+			`"release.load GET /crates/{crate_id}/versions/{version_id}":null}`)
 }
 
 // Mirrors the TS `guide-collection-merge` case, and requires the base guide

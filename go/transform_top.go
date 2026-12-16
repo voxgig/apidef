@@ -1057,6 +1057,70 @@ func withDefaults(url string, variables any) string {
 	})
 }
 
+// pointServers mirrors ts/src/transform/top.ts.
+func pointServers(def map[string]any, path string, method string, warn func(note string)) []any {
+	paths, _ := def["paths"].(map[string]any)
+	item, isItem := paths[path].(map[string]any)
+	if def["swagger"] != nil || !isItem {
+		return nil
+	}
+	op, _ := item[strings.ToLower(method)].(map[string]any)
+	levels := []struct {
+		servers any
+		where   string
+	}{
+		{op["servers"], tick(strings.ToUpper(method) + " " + path)},
+		{item["servers"], "path " + tick(path)},
+	}
+	for _, level := range levels {
+		declared, _ := level.servers.([]any)
+		read := []any{}
+		for _, server := range declared {
+			if out := pointServer(server, level.where, warn); out != nil {
+				read = append(read, out)
+			}
+		}
+		if 0 < len(read) {
+			return read
+		}
+	}
+	return nil
+}
+
+// pointServer mirrors ts/src/transform/top.ts.
+func pointServer(entry any, where string, warn func(note string)) map[string]any {
+	server, _ := entry.(map[string]any)
+	given, _ := server["url"].(string)
+	given = jsTrim(given)
+	if "" == given {
+		return nil
+	}
+	url, names := singleBraces(given)
+	out := map[string]any{"url": url}
+	if description, ok := stringifyInfoScalars(server["description"]).(string); ok {
+		out["description"] = description
+	}
+	if variables, ok := server["variables"].(map[string]any); ok {
+		out["variables"] = stringifyInfoScalars(variables)
+	}
+	if 0 < len(names) {
+		declareVariables(out, names)
+	}
+	url = withScheme(withDefaults(url, out["variables"]))
+	out["url"] = url
+	left := []string{}
+	for _, match := range serverVariableRE.FindAllStringSubmatch(url, -1) {
+		if !slices.Contains(left, tick(match[1])) {
+			left = append(left, tick(match[1]))
+		}
+	}
+	if 0 < len(left) && warn != nil {
+		warn("server URL " + tick(given) + " of " + where + " has no default for " +
+			strings.Join(left, ", ") + ": taken as " + tick(url))
+	}
+	return out
+}
+
 type urlParts struct {
 	origin, path, suffix string
 }
