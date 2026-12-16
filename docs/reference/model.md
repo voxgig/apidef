@@ -61,6 +61,10 @@ adds a server for a URL the spec lacks, after the spec's own; the
 [guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
 gives the rules, and each case is a row in `test/guide-servers.tsv`.
 
+The servers an operation or its path item declares for itself are not in
+`info.servers`: each of the operation's points lists them as `sv`, which
+[`ModelServer`](#modelserver) describes.
+
 ### `info.requirement`
 
 Each entry is a set of schemes that a call can send, an array of their
@@ -580,6 +584,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `bf` | `string[]` or `false`, optional | the [properties a JSON request body declares](#request-body-fields), named as the entity's fields are; `false` when it declares none |
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
+| `sv` | `ModelServer[]?` | the [servers the operation, or its path item, declares](#modelserver) for itself, each variable at its default; present only when one of them declares a server |
 | `co` | `object?` | operation contract identity |
 | `cr` | `string`, optional | what the source says about the credential the operation needs: `required`, `optional`, `none` or `unspecified`, as [the next section](#what-a-point-says-about-its-credential) defines them; written on every point |
 | `li` | `boolean` or `object`, optional | live invocation hint |
@@ -921,6 +926,59 @@ as [File slots](./guide.md#file-slots) describes.
 bn: { field: "audio", head: true, max: 4194304 }
 # PUT /tracks/{track_id}/audio
 bn: { field: "audio", max: 4194304 }
+```
+
+### `ModelServer`
+
+`sv` lists the servers an OpenAPI 3 operation declares in its own
+`servers`, in the order the definition lists them. An operation that
+declares none takes the servers its path item declares, so the operation's
+list replaces the path item's. A list counts only when it holds a server
+with a URL: an empty list, or one whose servers all lack a URL, leaves the
+path item's list in force. A point whose operation and path item declare
+no server has no `sv`: its operation takes the servers in
+[`info.servers`](#infoservers).
+
+| field | type | meaning |
+|-------|------|---------|
+| `url` | `string` | the server URL, each variable that has a `default` replaced by it |
+| `description` | `string?` | what the server is for |
+| `variables` | `object?` | the server's variables by name, as the definition declares them, `default` and `enum` included |
+
+A URL is trimmed, and a variable in Postman's double braces is made single
+and declared, as in `info.servers`. Each variable whose `default` is a
+string other than empty then takes that value in the URL. Last, `https://`
+is added where the URL names no scheme, is not a path, and does not begin
+with a variable, so `{origin}/files`, whose `origin` defaults to
+`files.example.com`, reads `https://files.example.com/files`. That URL is
+the one the definition gives the operation, and `variables` keeps the
+declaration for a caller that picks another value. A number or a boolean
+in a server is written as a string, as in `info.servers`.
+
+A variable with no `default`, or an empty one, stays in braces, and a
+warning names the server URL, the operation or path that declares it, and
+each such variable. A path item's server warns once, however many of its
+operations take it.
+
+A Swagger 2 definition declares servers neither for an operation nor for a
+path, so its points have no `sv`, and its one server is in `info.servers`,
+from `host`, `basePath` and `schemes`. A GraphQL point has none either.
+The guide has no entry that sets or changes `sv`.
+
+Each case is a row in
+[`test/point-servers.tsv`](../../test/point-servers.tsv).
+[`ts/test/point-servers.test.ts`](../../ts/test/point-servers.test.ts)
+builds a whole definition that declares servers at both levels, and a
+Swagger 2 definition. From the row that declares an upload server as Box's
+definition does:
+
+```jsonic
+# POST /files/content, whose server is https://{box-upload-server}/api/2.0
+sv: [ {
+  url: "https://upload.box.com/api/2.0"
+  description: "Server for file uploads"
+  variables: { "box-upload-server": { default: "upload.box.com", description: "The upload host." } }
+} ]
 ```
 
 ### `ModelSession`

@@ -92,7 +92,7 @@ Fourteen passes run in this fixed order; each is a file under
 | 2 | `entity` | `kit.entity[name]` skeletons; the source path list (`paths$`) |
 | 3 | `operation` | each entity's `op` map (`load`/`list`/`create`/`update`/`remove`/`patch`) and its `points[]`, carrying the guide's transforms in `t` |
 | 4 | `graphql` | for a GraphQL definition, each point's `k: graphql` and its `gq` document, variables, and pagination |
-| 5 | `contract` | each point's `co` identity, its `cr` credential, and `li` from the guide's `live` entry |
+| 5 | `contract` | each point's `co` identity, its `cr` credential, its `sv` servers where its operation or path item declares any, and `li` from the guide's `live` entry |
 | 6 | `args` | each point's `g.params[]` from path parameters (`n`, `or`, `r`, `t`) |
 | 7 | `body` | each point's `rb`, when its request body is not JSON alone, its `bf`, the properties a JSON request body declares, and its `rs`, when a success response declares a body |
 | 8 | `select` | each point's `select` — `exist[]` identifiers and `$action` markers |
