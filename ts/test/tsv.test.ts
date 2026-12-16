@@ -2404,6 +2404,44 @@ describe('tsv-credential', () => {
 })
 
 
+// One point per route, as in tsv-credential; a route without servers has no sv key.
+describe('tsv-point-servers', () => {
+  const rows = loadTsv('point-servers')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const spec = JSON.parse(row.spec)
+      const def = true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name })
+      const apimodel: any = { main: { kit: {} } }
+      await topTransform({ apimodel, def, guide: {}, warn: () => undefined })
+
+      const op: any = {}
+      for (const route of Object.keys(operationIndex(def))) {
+        const [m, o] = [route.slice(0, route.indexOf(' ')), route.slice(route.indexOf(' ') + 1)]
+        const name = m.toLowerCase()
+        op[name] = op[name] ?? { name, points: [] }
+        op[name].points.push({ m, o })
+      }
+      apimodel.main.kit.entity = { item: { name: 'item', op } }
+      const warnings: string[] = []
+      await contractTransform({
+        apimodel, def, guide: {}, warn: (warning: any) => warnings.push(warning.note),
+      } as any)
+
+      const points = Object.values(op).flatMap((o: any) => o.points)
+      for (const point of points) {
+        assert.ok(!('sv' in point) || (Array.isArray(point.sv) && 0 < point.sv.length),
+          point.m + ' ' + point.o + ' holds an empty sv')
+      }
+      assert.deepStrictEqual(Object.fromEntries(points.map((point: any) =>
+        [point.m + ' ' + point.o, point.sv ?? null])), JSON.parse(row.points))
+      assert.deepStrictEqual(warnings, JSON.parse(row.warnings))
+    })
+  }
+})
+
+
 describe('tsv-guide-servers', () => {
   const rows = loadTsv('guide-servers')
   test('has rows', () => assert.ok(0 < rows.length))

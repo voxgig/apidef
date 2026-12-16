@@ -156,6 +156,12 @@ type ModelPoint = {
     bf?: string[] | false;
     rs?: ModelBody;
     bn?: ModelBinary;
+    sv?: ModelServer[];
+};
+type ModelServer = {
+    url: string;
+    description?: string;
+    variables?: Record<string, any>;
 };
 type ModelBinary = {
     field?: string;
@@ -239,4 +245,4 @@ type ModelFlowFile = {
     size?: number;
     seed?: number;
 };
-export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelSession, ModelPoint, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };
+export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelSession, ModelPoint, ModelServer, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };

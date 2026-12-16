@@ -1,12 +1,20 @@
 package apidef
 
-import "strings"
+import (
+	"maps"
+	"slices"
+	"strings"
+)
 
 func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	entities, _ := getKit(ctx)["entity"].(map[string]any)
 	paths, _ := ctx.Def["paths"].(map[string]any)
 	info, _ := getKit(ctx)["info"].(map[string]any)
 	declared := declaresScheme(ctx.Def, ctx.Guide)
+	// A path item's servers reach each of its points: each note once, sorted so
+	// the warnings do not depend on the order the points are visited in.
+	notes := map[string]bool{}
+	note := func(text string) { notes[text] = true }
 	for _, ev := range entities {
 		entity, _ := ev.(map[string]any)
 		ops, _ := entity["op"].(map[string]any)
@@ -67,7 +75,17 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				} else {
 					point["cr"] = credential(OperationFacts(ctx.Def, point)["security"], declared)
 				}
+				if servers := pointServers(ctx.Def, orig, verb, note); servers != nil {
+					point["sv"] = servers
+				}
 			}
+		}
+	}
+	if ctx.Warn != nil {
+		sorted := slices.Collect(maps.Keys(notes))
+		sortUTF16(sorted)
+		for _, text := range sorted {
+			ctx.Warn.Warn(map[string]any{"note": text})
 		}
 	}
 	return &TransformResult{OK: true, Msg: "contract"}, nil

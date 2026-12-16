@@ -1,0 +1,52 @@
+{
+  "openapi": {
+    "def": "point-servers-def.json",
+    "points": {
+      "file.create POST /files": [
+        {
+          "description": "Uploads",
+          "url": "https://upload.example.com/api/2.0",
+          "variables": { "upload-server": { "default": "upload.example.com" } }
+        },
+        {
+          "url": "https://{host}/api/2.0",
+          "variables": { "host": { "description": "A host the caller names." } }
+        }
+      ],
+      "file.list GET /files": [
+        {
+          "description": "Regional storage",
+          "url": "https://eu.example.com/2.0",
+          "variables": { "region": { "default": "eu", "enum": ["eu", "us"] } }
+        }
+      ],
+      "file.load GET /files/{file_id}": [
+        {
+          "url": "https://{tenant}.example.com/2.0",
+          "variables": { "tenant": { "description": "The account's own host name." } }
+        }
+      ],
+      "file.remove DELETE /files/{file_id}": [
+        {
+          "url": "https://{tenant}.example.com/2.0",
+          "variables": { "tenant": { "description": "The account's own host name." } }
+        }
+      ],
+      "folder.list GET /folders": null
+    },
+    "servers": [{ "url": "https://api.example.com/2.0" }],
+    "warnings": [
+      "server URL `https://{host}/api/2.0` of `POST /files` has no default for `host`: taken as `https://{host}/api/2.0`",
+      "server URL `https://{tenant}.example.com/2.0` of path `/files/{file_id}` has no default for `tenant`: taken as `https://{tenant}.example.com/2.0`"
+    ]
+  },
+  "swagger": {
+    "def": "point-servers-swagger-def.json",
+    "points": {
+      "file.create POST /files": null,
+      "file.list GET /files": null
+    },
+    "servers": [{ "url": "https://api.example.com/2.0" }],
+    "warnings": []
+  }
+}

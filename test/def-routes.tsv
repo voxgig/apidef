@@ -609,6 +609,13 @@ path-syntax-def.json	POST /widgets?desc=html	widget	true	create
 placeholder-ext-def.json	GET /pets.{format}	pet	true	list			{"res":"`body.results`"}	
 placeholder-ext-def.json	GET /pets/names.{format}	name	true	list			{"res":"`body.results`"}	
 placeholder-ext-def.json	GET /toys.{format}	toy	true	list			{"res":"`body.results`"}	
+point-servers-def.json	DELETE /files/{file_id}	file	true	remove		file_id->id		
+point-servers-def.json	GET /files	file	true	list				
+point-servers-def.json	GET /files/{file_id}	file	true	load		file_id->id		
+point-servers-def.json	GET /folders	folder	true	list				
+point-servers-def.json	POST /files	file	true	create				
+point-servers-swagger-def.json	GET /files	file	true	list				
+point-servers-swagger-def.json	POST /files	file	true	create				
 post-list-collision-def.json	GET /widgets/list	widget	true	list	list		{"page":{"total":"`body.total`"},"res":"`body.items`"}	
 post-list-collision-def.json	GET /widgets/{widgetId}	widget	true	load		widgetId->id		
 post-list-collision-def.json	POST /widgets/list	widget	true	post	list		{"page":{"total":"`body.total`"},"res":"`body.data`"}	

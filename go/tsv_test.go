@@ -2931,6 +2931,85 @@ func TestTsvCredential(t *testing.T) {
 	}
 }
 
+// One point per route, as in TestTsvCredential; a route without servers has no sv key.
+func TestTsvPointServers(t *testing.T) {
+	rows := loadTsv(t, "point-servers")
+	if len(rows) == 0 {
+		t.Fatal("no point-servers rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			unmarshalCol(t, row, "spec", &def)
+			if def["graphql"] != true {
+				var err error
+				if def, err = Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			kit := map[string]any{}
+			ctx := &ApiDefContext{
+				Def:      def,
+				Guide:    map[string]any{},
+				Warn:     MakeWarner("warning", nil),
+				ApiModel: map[string]any{"main": map[string]any{KIT: kit}},
+			}
+			if _, err := TopTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			ops := map[string]any{}
+			var points []map[string]any
+			index := OperationIndex(def)
+			routes := make([]string, 0, len(index))
+			for route := range index {
+				routes = append(routes, route)
+			}
+			sort.Strings(routes)
+			for _, route := range routes {
+				m, o, _ := strings.Cut(route, " ")
+				name := strings.ToLower(m)
+				op, _ := ops[name].(map[string]any)
+				if op == nil {
+					op = map[string]any{"name": name, "points": []any{}}
+					ops[name] = op
+				}
+				point := map[string]any{"m": m, "o": o}
+				op["points"] = append(op["points"].([]any), point)
+				points = append(points, point)
+			}
+			kit["entity"] = map[string]any{"item": map[string]any{"name": "item", "op": ops}}
+			ctx.Warn = MakeWarner("warning", nil)
+			if _, err := ContractTransform(ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			got := map[string]any{}
+			for _, point := range points {
+				route := point["m"].(string) + " " + point["o"].(string)
+				sv, has := point["sv"]
+				if list, _ := sv.([]any); has && len(list) == 0 {
+					t.Errorf("%s holds an empty sv: %v", route, sv)
+				}
+				got[route] = sv
+			}
+			warnings := []any{}
+			for _, entry := range ctx.Warn.History() {
+				warnings = append(warnings, entry["note"])
+			}
+			var wantPoints, wantWarnings any
+			unmarshalCol(t, row, "points", &wantPoints)
+			unmarshalCol(t, row, "warnings", &wantWarnings)
+			if !jsonEqual(got, wantPoints) {
+				t.Errorf("points\ngot  %s\nwant %s", asJSON(got), row["points"])
+			}
+			if !jsonEqual(warnings, wantWarnings) {
+				t.Errorf("warnings\ngot  %s\nwant %s", asJSON(warnings), row["warnings"])
+			}
+		})
+	}
+}
+
 func TestTsvGuideServers(t *testing.T) {
 	rows := loadTsv(t, "guide-servers")
 	if len(rows) == 0 {

@@ -1,0 +1,25 @@
+{"openapi":"3.0.3","info":{"title":"File API","version":"1.0.0"},"servers":[{"url":"https://api.example.com/2.0"}],
+"paths":{
+ "/files":{
+  "servers":[{"url":"https://{region}.example.com/2.0","description":"Regional storage",
+   "variables":{"region":{"default":"eu","enum":["eu","us"]}}}],
+  "get":{"operationId":"listFiles","responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/File"}}}}}}},
+  "post":{"operationId":"uploadFile",
+   "servers":[
+    {"url":"https://{upload-server}/api/2.0","description":"Uploads",
+     "variables":{"upload-server":{"default":"upload.example.com"}}},
+    {"url":"https://{host}/api/2.0","variables":{"host":{"description":"A host the caller names."}}}],
+   "requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/File"}}}},
+   "responses":{"201":{"description":"Created","content":{"application/json":{"schema":{"$ref":"#/components/schemas/File"}}}}}}},
+ "/files/{file_id}":{
+  "servers":[{"url":"https://{tenant}.example.com/2.0","variables":{"tenant":{"description":"The account's own host name."}}}],
+  "parameters":[{"name":"file_id","in":"path","required":true,"schema":{"type":"string"}}],
+  "get":{"operationId":"getFile","responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"$ref":"#/components/schemas/File"}}}}}},
+  "delete":{"operationId":"deleteFile","servers":[],"responses":{"204":{"description":"Removed"}}}},
+ "/folders":{
+  "get":{"operationId":"listFolders","responses":{"200":{"description":"OK","content":{"application/json":{"schema":{"type":"array","items":{"$ref":"#/components/schemas/Folder"}}}}}}}}
+},
+"components":{"schemas":{
+ "File":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}}},
+ "Folder":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}}}
+}}}

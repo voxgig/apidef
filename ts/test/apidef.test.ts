@@ -1512,6 +1512,13 @@ describe('apidef', () => {
     assert.deepStrictEqual(Object.keys(entities).sort(), ['crate', 'release'])
     assert.deepStrictEqual(entities.release.relations.ancestors,
       [[{ kind: 'param', entity: 'crate' }]])
+
+    // The path item's servers reach its points.
+    for (const opname of ['load', 'remove']) {
+      assert.deepStrictEqual(entities.crate.op[opname].points[0].sv,
+        [{ url: 'https://crates.example.com/api' }])
+    }
+    assert.strictEqual(entities.release.op.load.points[0].sv, undefined)
   })
 
 

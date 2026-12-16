@@ -187,6 +187,11 @@ main: kit: type: type({ # Reusable model types.
       head?: boolean # Whether a HEAD is declared on the route, on the GET point.
       max?: number # Size bound the definition declares for the bytes.
     }
+    sv?: [ &: { # Servers the operation, else its path item, declares for itself, in declared order.
+      url: string # Server URL, each variable that has a default replaced by it.
+      description?: string # What the server is for.
+      variables?: top # Server variables by name, as declared, each with its default.
+    } ]
     co?: { # Identity of the source operation's contract.
       version: 2 # Contract metadata version.
       id: string # Source operation identifier.

@@ -1183,6 +1183,11 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         const entities = bres.apimodel.main.kit.entity;
         node_assert_1.default.deepStrictEqual(Object.keys(entities).sort(), ['crate', 'release']);
         node_assert_1.default.deepStrictEqual(entities.release.relations.ancestors, [[{ kind: 'param', entity: 'crate' }]]);
+        // The path item's servers reach its points.
+        for (const opname of ['load', 'remove']) {
+            node_assert_1.default.deepStrictEqual(entities.crate.op[opname].points[0].sv, [{ url: 'https://crates.example.com/api' }]);
+        }
+        node_assert_1.default.strictEqual(entities.release.op.load.points[0].sv, undefined);
     });
     // The base guide already carries a collection path on the entity that owns
     // its items: /keys is named for its component, /keys/{key_id} for its tag.

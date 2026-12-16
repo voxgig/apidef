@@ -8,6 +8,9 @@ const contractTransform = async (ctx) => {
     const def = ctx.def || {};
     const auth = ctx.apimodel.main.kit.info?.auth;
     const declared = (0, top_1.declaresScheme)(def, ctx.guide);
+    // A path item's servers reach each of its points: each note once, sorted so
+    // the warnings do not depend on the order the points are visited in.
+    const notes = new Set();
     for (const entity of Object.values(ctx.apimodel.main.kit.entity || {})) {
         for (const op of Object.values(entity.op || {})) {
             for (const point of op?.points || []) {
@@ -29,8 +32,15 @@ const contractTransform = async (ctx) => {
                 point.cr = graphql ? (0, credential_1.graphqlCredential)(auth) :
                     (0, credential_1.credential)((0, credential_1.correctsSecurity)(guideOp) ? guideOp.contract.security :
                         (0, resolved_1.operationFacts)(def, point)?.security, declared);
+                const servers = (0, top_1.pointServers)(def, point.o, point.m, (note) => notes.add(note));
+                if (null != servers) {
+                    point.sv = servers;
+                }
             }
         }
+    }
+    for (const note of [...notes].sort()) {
+        ctx.warn?.({ note });
     }
     return { ok: true, msg: 'contract' };
 };
