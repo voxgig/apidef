@@ -597,6 +597,7 @@ export type {
   ModelField,
   ModelArg,
   ModelPoint,
+  ModelServer,
   BodyKind,
   ModelBodyField,
   ModelBody,

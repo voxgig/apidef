@@ -1,0 +1,15 @@
+{"swagger":"2.0","info":{"title":"File API, Swagger 2","version":"1.0.0"},
+"host":"api.example.com","basePath":"/2.0","schemes":["https"],"produces":["application/json"],
+"paths":{
+ "/files":{
+  "servers":[{"url":"https://files.example.com/2.0"}],
+  "get":{"operationId":"listFiles","responses":{"200":{"description":"OK","schema":{"type":"array","items":{"$ref":"#/definitions/File"}}}}},
+  "post":{"operationId":"uploadFile","schemes":["http"],
+   "servers":[{"url":"https://upload.example.com/api/2.0"}],
+   "consumes":["application/json"],
+   "parameters":[{"name":"body","in":"body","required":true,"schema":{"$ref":"#/definitions/File"}}],
+   "responses":{"201":{"description":"Created","schema":{"$ref":"#/definitions/File"}}}}}
+},
+"definitions":{
+ "File":{"type":"object","properties":{"id":{"type":"string"},"name":{"type":"string"}}}
+}}
