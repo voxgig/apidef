@@ -1970,6 +1970,38 @@ function flowPoint(spec) {
         });
     }
 });
+// One point per route, as in tsv-credential; a route without servers has no sv key.
+(0, node_test_1.describe)('tsv-point-servers', () => {
+    const rows = loadTsv('point-servers');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const spec = JSON.parse(row.spec);
+            const def = true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            const apimodel = { main: { kit: {} } };
+            await (0, top_2.topTransform)({ apimodel, def, guide: {}, warn: () => undefined });
+            const op = {};
+            for (const route of Object.keys((0, resolved_1.operationIndex)(def))) {
+                const [m, o] = [route.slice(0, route.indexOf(' ')), route.slice(route.indexOf(' ') + 1)];
+                const name = m.toLowerCase();
+                op[name] = op[name] ?? { name, points: [] };
+                op[name].points.push({ m, o });
+            }
+            apimodel.main.kit.entity = { item: { name: 'item', op } };
+            const warnings = [];
+            await (0, contract_1.contractTransform)({
+                apimodel, def, guide: {}, warn: (warning) => warnings.push(warning.note),
+            });
+            const points = Object.values(op).flatMap((o) => o.points);
+            for (const point of points) {
+                node_assert_1.default.ok(!('sv' in point) || (Array.isArray(point.sv) && 0 < point.sv.length), point.m + ' ' + point.o + ' holds an empty sv');
+            }
+            node_assert_1.default.deepStrictEqual(Object.fromEntries(points.map((point) => [point.m + ' ' + point.o, point.sv ?? null])), JSON.parse(row.points));
+            node_assert_1.default.deepStrictEqual(warnings, JSON.parse(row.warnings));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-guide-servers', () => {
     const rows = loadTsv('guide-servers');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

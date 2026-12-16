@@ -15,6 +15,7 @@ exports.resolveWebsite = resolveWebsite;
 exports.homepageFromServer = homepageFromServer;
 exports.findAuthPrefix = findAuthPrefix;
 exports.tokenTarget = tokenTarget;
+exports.pointServers = pointServers;
 const struct_1 = require("@voxgig/struct");
 const types_1 = require("../types");
 const utility_1 = require("../utility");
@@ -871,6 +872,54 @@ function withDefaults(url, variables) {
         const value = isObject(variable) ? variable.default : undefined;
         return 'string' === typeof value && '' !== value ? value : whole;
     });
+}
+// An OpenAPI operation's own servers replace its path item's. A level counts
+// only when it holds a server with a URL. Swagger 2 has neither level.
+function pointServers(def, path, method, warn) {
+    const item = def?.paths?.[path];
+    if (null != def?.swagger || !isObject(item)) {
+        return undefined;
+    }
+    const op = item[String(method).toLowerCase()];
+    const levels = [
+        [isObject(op) ? op.servers : undefined, tick(String(method).toUpperCase() + ' ' + path)],
+        [item.servers, 'path ' + tick(path)],
+    ];
+    for (const [servers, where] of levels) {
+        const read = (Array.isArray(servers) ? servers : [])
+            .map((server) => pointServer(server, where, warn))
+            .filter((server) => null != server);
+        if (0 < read.length) {
+            return read;
+        }
+    }
+    return undefined;
+}
+// Read as a server of `info.servers` is, then each variable at its default.
+function pointServer(server, where, warn) {
+    const given = isObject(server) && 'string' === typeof server.url ? server.url.trim() : '';
+    if ('' === given) {
+        return undefined;
+    }
+    const braced = singleBraces(given);
+    const out = { url: braced.url };
+    const description = stringifyInfoScalars(server.description);
+    if ('string' === typeof description) {
+        out.description = description;
+    }
+    if (isObject(server.variables)) {
+        out.variables = stringifyInfoScalars(server.variables);
+    }
+    if (0 < braced.names.length) {
+        declareVariables(out, braced.names);
+    }
+    out.url = withScheme(withDefaults(out.url, out.variables));
+    const left = [...new Set([...out.url.matchAll(SERVER_VARIABLE_RE)].map((m) => m[1]))];
+    if (0 < left.length) {
+        warn?.('server URL ' + tick(given) + ' of ' + where + ' has no default for ' +
+            left.map(tick).join(', ') + ': taken as ' + tick(out.url));
+    }
+    return out;
 }
 // The origin is the scheme and authority, or a leading variable standing for
 // them as it does in a server URL.
