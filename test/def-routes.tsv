@@ -500,6 +500,12 @@ no-noun-def.json	GET /history	placed_order	true	list			{"res":"`body.bets`"}	0/r
 no-noun-def.json	GET /list.json	plugin	true	load				0/response/list<path
 no-noun-def.json	GET /{vendor}.json	plugin	true	load				
 no-noun-def.json	POST /deactivate	deactivate	true	create				
+nullable-record-def.json	GET /abstracts/{id}	abstract	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	GET /digests/{id}	digest	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	GET /summaries/{id}	summary	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	POST /abstracts	abstract	true	create			{"res":"`body.data`"}	
+nullable-record-def.json	POST /digests	digest	true	create			{"res":"`body.data`"}	
+nullable-record-def.json	POST /summaries	summary	true	create			{"res":"`body.data`"}	
 open-object-def.json	DELETE /holidays/{id}	leave_record	true	remove				-1//holiday<path
 open-object-def.json	GET /holidays	leave_record	true	list			{"res":"`body.data`"}	0/response/holiday<path
 open-object-def.json	GET /holidays/{id}	leave_record	true	load				0/response/holiday<path

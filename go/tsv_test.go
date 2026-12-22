@@ -1785,7 +1785,8 @@ func TestSingleIdentity(t *testing.T) {
 }
 
 // The fields FieldTransform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 func TestAllOfRecord(t *testing.T) {
 	rows := loadTsv(t, "allof-record")
 	if len(rows) == 0 {

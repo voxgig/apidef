@@ -932,7 +932,8 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     }
 });
 // The fields the transform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 (0, node_test_1.describe)('tsv-allof-record', () => {
     const rows = loadTsv('allof-record');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

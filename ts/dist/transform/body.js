@@ -15,6 +15,7 @@ exports.arrayCarrier = arrayCarrier;
 exports.requestDecl = requestDecl;
 exports.requestFieldSchema = requestFieldSchema;
 exports.nullableType = nullableType;
+exports.nullOnly = nullOnly;
 exports.sameType = sameType;
 exports.selectedRequestSchema = selectedRequestSchema;
 const types_1 = require("../types");

@@ -12,7 +12,7 @@ import {
   cmpNamespace, stripNamespace,
 } from '../utility'
 
-import { arrayCarrier, guideMedia, requestFieldSchema, sameType, nullableType } from './body'
+import { arrayCarrier, guideMedia, requestFieldSchema, sameType, nullableType, nullOnly } from './body'
 
 import { KIT } from '../types'
 
@@ -313,6 +313,11 @@ function answeredProps(
     const items = resolveRef(node.items, def)
     if (null != items) {
       return propsOf(items)
+    }
+
+    const branch = resolveRef(nullableBranch(node), def)
+    if (null != branch) {
+      return propsOf(branch)
     }
 
     return []
@@ -1030,18 +1035,48 @@ function copyOf(record: SchemaDef[]): Set<string> | undefined {
 // key; an array there holds records as its items.
 function transformPlace(schema: any, res: any): { record: any, envelope: string | null } {
   const keys = bodyKeys(res)
-  let record = schema
+  let record = throughNull(schema)
   for (const key of keys) {
-    record = mergedProperties(record)?.[key]
+    record = throughNull(mergedProperties(record)?.[key])
   }
   if (true === propIsList(record) && null != record.items) {
-    record = record.items
+    record = throughNull(record.items)
   }
   const itemkey = itemEnvelopeOf(res)
   if (null != itemkey) {
-    record = mergedProperties(record)?.[itemkey] ?? record
+    record = throughNull(mergedProperties(record)?.[itemkey]) ?? record
   }
   return { record, envelope: 0 < keys.length ? keys.join('.') : null }
+}
+
+
+// The one branch of a oneOf or anyOf whose other branches pass only null, as
+// FastAPI writes an optional record.
+function nullableBranch(schema: any): any {
+  for (const one of [schema?.oneOf, schema?.anyOf]) {
+    const branches = Array.isArray(one) ? one.filter((branch: any) => !nullOnly(branch)) : []
+    if (1 === branches.length) {
+      return branches[0]
+    }
+  }
+  return undefined
+}
+
+
+// A schema that holds nothing but such a union reads as its branch.
+function throughNull(schema: any): any {
+  const seen = new Set<any>()
+  let node = schema
+  while (null != node && 'object' === typeof node && !seen.has(node) &&
+    null == node.properties && null == node.allOf && null == node.items) {
+    seen.add(node)
+    const branch = nullableBranch(node)
+    if (null == branch) {
+      break
+    }
+    node = branch
+  }
+  return node
 }
 
 
@@ -1069,9 +1104,10 @@ function carrierDef(carrier: { name: string, type: string | string[], descriptio
 }
 
 
-// A schema and its allOf members describe one object: a name any of them
-// requires is required, and a property declared more than once is one field
-// taking each fact from the first declaration that states it.
+// A schema, its allOf members and the branch of a union beside null describe
+// one object: a name any of them requires is required, and a property
+// declared more than once is one field taking each fact from the first
+// declaration that states it.
 function composedFields(schema: any): any[] {
   const parts: any[] = []
   const seen = new Set<any>()
@@ -1084,6 +1120,7 @@ function composedFields(schema: any): any[] {
     if (Array.isArray(node.allOf)) {
       node.allOf.forEach(visit)
     }
+    visit(nullableBranch(node))
   }
   visit(schema)
 

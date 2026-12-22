@@ -1173,7 +1173,8 @@ describe('tsv-allof-field', () => {
 
 
 // The fields the transform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 describe('tsv-allof-record', () => {
   const rows = loadTsv('allof-record')
   test('has rows', () => assert.ok(0 < rows.length))

@@ -531,6 +531,19 @@ else its `202`, so a create that answers only `201` gives the fields the
 server adds, such as the record's identifier. A list's request body is its
 filter, and gives no fields.
 
+A `oneOf` or `anyOf` of one schema beside members that pass only null, which
+is how FastAPI writes an optional record, reads as that schema at each step:
+the property a path names, the items of a list, and the record under an item
+envelope's key. So an envelope whose `data` is `anyOf[$ref Summary, null]`
+gives the fields a plain `$ref Summary` gives, each as required as `Summary`
+declares it. The fields of a record read such a union among its `allOf`
+members the same way, and so do those of a request body. A union of two
+records reads as neither.
+[`test/transform-place.tsv`](../../test/transform-place.tsv) and
+[`test/allof-record.tsv`](../../test/allof-record.tsv) pin the rule in both
+builds, and the nullable-record tests pin it for a whole definition on
+[`ts/test/def/nullable-record-def.json`](../../ts/test/def/nullable-record-def.json).
+
 A field is required, with `r` true, only when every copy of the record
 requires it. A copy is the record a load, list, create, update, or patch
 reads from its answer, an action's answer when its record is the entity's,
@@ -866,12 +879,13 @@ The body is the one a point's fields are read from: the media type
 Only a JSON body has `bf`. A Swagger 2 `body` parameter is that body, as an
 OpenAPI 3 request body is. Its properties include those of every `allOf`,
 `oneOf` and `anyOf` member, so a body that may be one of several objects
-names the properties of each, though the entity's fields read `allOf`
-members alone. A wrapped body, whose `t.req` sends the record under one key,
-names the record's properties. A JSON array has no properties, so an array
-body names the field its `t.req` sends the array from. The names need not be
-fields of the entity: an action's body holds the verb's arguments and a
-`QUERY` body a filter, and neither gives the entity a field.
+names the properties of each, though the entity's fields read only `allOf`
+members and a union of one object beside null. A wrapped body, whose `t.req`
+sends the record under one key, names the record's properties. A JSON array
+has no properties, so an array body names the field its `t.req` sends the
+array from. The names need not be fields of the entity: an action's body
+holds the verb's arguments and a `QUERY` body a filter, and neither gives the
+entity a field.
 
 | the point | `bf` |
 |-----------|------|

@@ -230,6 +230,10 @@ function answeredProps(ment, def, opnames, keep, whole) {
         if (null != items) {
             return propsOf(items);
         }
+        const branch = resolveRef(nullableBranch(node), def);
+        if (null != branch) {
+            return propsOf(branch);
+        }
         return [];
     };
     const add = (schema, opname) => {
@@ -758,18 +762,44 @@ function copyOf(record) {
 // key; an array there holds records as its items.
 function transformPlace(schema, res) {
     const keys = bodyKeys(res);
-    let record = schema;
+    let record = throughNull(schema);
     for (const key of keys) {
-        record = (0, utility_1.mergedProperties)(record)?.[key];
+        record = throughNull((0, utility_1.mergedProperties)(record)?.[key]);
     }
     if (true === (0, utility_1.propIsList)(record) && null != record.items) {
-        record = record.items;
+        record = throughNull(record.items);
     }
     const itemkey = (0, utility_1.itemEnvelopeOf)(res);
     if (null != itemkey) {
-        record = (0, utility_1.mergedProperties)(record)?.[itemkey] ?? record;
+        record = throughNull((0, utility_1.mergedProperties)(record)?.[itemkey]) ?? record;
     }
     return { record, envelope: 0 < keys.length ? keys.join('.') : null };
+}
+// The one branch of a oneOf or anyOf whose other branches pass only null, as
+// FastAPI writes an optional record.
+function nullableBranch(schema) {
+    for (const one of [schema?.oneOf, schema?.anyOf]) {
+        const branches = Array.isArray(one) ? one.filter((branch) => !(0, body_1.nullOnly)(branch)) : [];
+        if (1 === branches.length) {
+            return branches[0];
+        }
+    }
+    return undefined;
+}
+// A schema that holds nothing but such a union reads as its branch.
+function throughNull(schema) {
+    const seen = new Set();
+    let node = schema;
+    while (null != node && 'object' === typeof node && !seen.has(node) &&
+        null == node.properties && null == node.allOf && null == node.items) {
+        seen.add(node);
+        const branch = nullableBranch(node);
+        if (null == branch) {
+            break;
+        }
+        node = branch;
+    }
+    return node;
 }
 // The keys a `body.<path>` reference reads; none for any other transform.
 function bodyKeys(res) {
@@ -789,9 +819,10 @@ function carrierDef(carrier) {
         key$: carrier.name, type: carrier.type, description: carrier.description, syn$: true,
     };
 }
-// A schema and its allOf members describe one object: a name any of them
-// requires is required, and a property declared more than once is one field
-// taking each fact from the first declaration that states it.
+// A schema, its allOf members and the branch of a union beside null describe
+// one object: a name any of them requires is required, and a property
+// declared more than once is one field taking each fact from the first
+// declaration that states it.
 function composedFields(schema) {
     const parts = [];
     const seen = new Set();
@@ -804,6 +835,7 @@ function composedFields(schema) {
         if (Array.isArray(node.allOf)) {
             node.allOf.forEach(visit);
         }
+        visit(nullableBranch(node));
     };
     visit(schema);
     const required = new Set(parts.flatMap((part) => Array.isArray(part.required) ? part.required : []));

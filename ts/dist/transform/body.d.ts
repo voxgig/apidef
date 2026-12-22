@@ -13,6 +13,7 @@ declare function selectedRequestSchema(def: any, method: string, path: string, m
 declare function requestFieldSchema(def: any, mpoint: ModelPoint, media?: string): any;
 declare function bodyFields(def: any, mpoint: ModelPoint, media?: string): string[] | false | undefined;
 declare function arrayRequestSchema(def: any, method: string, path: string, media?: string): any;
+declare function nullOnly(schema: any): boolean;
 declare function nullableType(schema: any): any;
 declare function arrayCarrier(def: any, mpoint: ModelPoint, media?: string): {
     name: string;
@@ -24,4 +25,4 @@ declare function requestDecl(def: any, method: string, path: string): any;
 declare function sameType(a: any, b: any): boolean;
 declare function requestMedia(def: any, method: string, path: string): string[];
 declare function binaryBounds(def: any, method: string, path: string): number[];
-export { binaryBounds, binarySchema, requestMedia, bodyTransform, bodyFields, guideMedia, requestBody, responseBody, requestSchema, arrayRequestSchema, arrayCarrier, requestDecl, requestFieldSchema, nullableType, sameType, selectedRequestSchema, };
+export { binaryBounds, binarySchema, requestMedia, bodyTransform, bodyFields, guideMedia, requestBody, responseBody, requestSchema, arrayRequestSchema, arrayCarrier, requestDecl, requestFieldSchema, nullableType, nullOnly, sameType, selectedRequestSchema, };

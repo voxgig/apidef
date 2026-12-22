@@ -1108,21 +1108,63 @@ func responseSchemaOf(resdef any) any {
 // holds records as its items.
 func transformPlace(schema any, res any) (any, string) {
 	keys := bodyKeys(res)
-	record := schema
+	record := throughNull(schema)
 	for _, key := range keys {
-		record = mergedProperties(record)[key]
+		record = throughNull(mergedProperties(record)[key])
 	}
 	if islist, known := propIsList(record); islist && known {
 		if items := record.(map[string]any)["items"]; items != nil {
-			record = items
+			record = throughNull(items)
 		}
 	}
 	if itemkey := itemEnvelopeOf(res); itemkey != "" {
-		if inner := mergedProperties(record)[itemkey]; inner != nil {
+		if inner := throughNull(mergedProperties(record)[itemkey]); inner != nil {
 			record = inner
 		}
 	}
 	return record, strings.Join(keys, ".")
+}
+
+// nullableBranch mirrors ts/src/transform/field.ts: the one branch of a oneOf
+// or anyOf whose other branches pass only null.
+func nullableBranch(schema any) any {
+	m, _ := schema.(map[string]any)
+	for _, key := range []string{"oneOf", "anyOf"} {
+		one, _ := m[key].([]any)
+		var branches []any
+		for _, branch := range one {
+			if !nullOnly(branch) {
+				branches = append(branches, branch)
+			}
+		}
+		if len(branches) == 1 {
+			return branches[0]
+		}
+	}
+	return nil
+}
+
+// throughNull mirrors ts/src/transform/field.ts: a schema that holds nothing
+// but such a union reads as its branch.
+func throughNull(schema any) any {
+	seen := map[string]bool{}
+	node := schema
+	for {
+		m, ok := node.(map[string]any)
+		if !ok || m == nil {
+			return node
+		}
+		id := fmt.Sprintf("%p", m)
+		if seen[id] || m["properties"] != nil || m["allOf"] != nil || m["items"] != nil {
+			return node
+		}
+		seen[id] = true
+		branch := nullableBranch(m)
+		if branch == nil {
+			return node
+		}
+		node = branch
+	}
 }
 
 var bodyPathRE = regexp.MustCompile("^`body((?:\\.[^`.]+)*)`$")
@@ -1184,10 +1226,10 @@ func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
 	}
 }
 
-// composedFields mirrors ts/src/transform/field.ts: a schema and its allOf
-// members describe one object, so a name any of them requires is required,
-// and a property declared more than once is one field taking each fact from
-// the first declaration that states it.
+// composedFields mirrors ts/src/transform/field.ts: a schema, its allOf
+// members and the branch of a union beside null describe one object, so a name
+// any of them requires is required, and a property declared more than once is
+// one field taking each fact from the first declaration that states it.
 func composedFields(schema any) []map[string]any {
 	var parts []map[string]any
 	seen := map[string]bool{}
@@ -1208,6 +1250,7 @@ func composedFields(schema any) []map[string]any {
 				visit(member)
 			}
 		}
+		visit(nullableBranch(m))
 	}
 	visit(schema)
 
@@ -1684,6 +1727,10 @@ func answeredProps(
 		// A bare array response: the record is the item.
 		if items := resolveRef(node["items"], def); items != nil {
 			return propsOf(items)
+		}
+
+		if branch := resolveRef(nullableBranch(node), def); branch != nil {
+			return propsOf(branch)
 		}
 
 		return nil

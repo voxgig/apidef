@@ -740,6 +740,7 @@ export {
   requestDecl,
   requestFieldSchema,
   nullableType,
+  nullOnly,
   sameType,
   selectedRequestSchema,
 }
