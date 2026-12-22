@@ -321,6 +321,29 @@ func TestTsvListedRecords(t *testing.T) {
 
 // A list over an object reads records and says which it dropped; one holding
 // none reads the whole body and says so.
+func TestTsvCredentialHeaders(t *testing.T) {
+	rows := loadTsv(t, "credential-headers")
+	if len(rows) == 0 {
+		t.Fatal("no credential-headers rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var schemes, security, want any
+			unmarshalCol(t, row, "schemes", &schemes)
+			unmarshalCol(t, row, "security", &security)
+			unmarshalCol(t, row, "expected", &want)
+			got := map[string]any{}
+			for header, scheme := range credentialHeaders(schemes, security) {
+				got[header] = scheme
+			}
+			if !jsonEqual(got, want) {
+				b, _ := json.Marshal(got)
+				t.Errorf("credentialHeaders = %s, want %s", b, row["expected"])
+			}
+		})
+	}
+}
+
 func TestTsvListBody(t *testing.T) {
 	rows := loadTsv(t, "list-body")
 	if len(rows) == 0 {

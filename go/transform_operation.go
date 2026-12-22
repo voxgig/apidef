@@ -302,9 +302,11 @@ func requestDefault(ctx *ApiDefContext, entname string, opm map[string]any, opna
 		return "`reqdata`"
 	}
 	taken := []string{}
+	info, _ := getKit(ctx)["info"].(map[string]any)
 	for _, pt := range points {
 		if q, _ := pt.(map[string]any); q != nil {
-			taken = append(taken, routeArgNames(ctx.Def, q)...)
+			credential := pointCredential(info["scheme"], ctx.Guide, ctx.Def, entname, opname, q)
+			taken = append(taken, routeArgNames(ctx.Def, q, credential)...)
 		}
 	}
 	for _, key := range sortedKeys(opm) {

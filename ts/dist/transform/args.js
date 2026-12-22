@@ -1,15 +1,20 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.argsTransform = void 0;
+exports.pointCredential = pointCredential;
 exports.resolveArgExample = resolveArgExample;
 exports.routeArgNames = routeArgNames;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const types_1 = require("../types");
+const credential_1 = require("../credential");
+const contract_1 = require("./contract");
+const top_1 = require("./top");
 const argsTransform = async function (ctx) {
     const { apimodel, def } = ctx;
     const kit = apimodel.main[types_1.KIT];
     const swagger = null != def?.swagger;
+    const notes = new Set();
     let msg = 'args ';
     (0, jostraca_1.each)(kit.entity, (ment, entname) => {
         (0, jostraca_1.each)(ment.op, (mop, opname) => {
@@ -38,25 +43,42 @@ const argsTransform = async function (ctx) {
                     }
                 }
                 else {
-                    argdefs.push(...routeArgdefs(def, mpoint));
+                    argdefs.push(...routeArgdefs(def, mpoint, pointCredential(kit.info?.scheme, ctx.guide, def, ment.name, mop.name, mpoint), (note) => notes.add(note)));
                 }
                 resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger);
             });
         });
         msg += ment.name + ' ';
     });
+    for (const note of [...notes].sort()) {
+        ctx.warn?.({ note });
+    }
     return { ok: true, msg };
 };
 exports.argsTransform = argsTransform;
-function routeArgdefs(def, mpoint) {
+// A route's parameters, past each header that carries the point's credential.
+function routeArgdefs(def, mpoint, credential = new Map(), note) {
     const pathdef = def.paths?.[mpoint.o];
     const opdef = pathdef?.[mpoint.m.toLowerCase()];
-    return (0, utility_1.routeParams)(pathdef, opdef);
+    return (0, utility_1.routeParams)(pathdef, opdef).filter((argdef) => {
+        const scheme = 'header' === argdef?.in && 'string' === typeof argdef.name ?
+            credential.get((0, top_1.asciiLower)(argdef.name)) : undefined;
+        if (null != scheme) {
+            note?.('header parameter `' + argdef.name + '` of ' + mpoint.m + ' ' + mpoint.o +
+                ' ignored: scheme `' + scheme + '` sends the credential in it');
+        }
+        return null == scheme;
+    });
+}
+// The headers an apiKey scheme sends a REST point's key in.
+function pointCredential(schemes, guide, def, entname, opname, mpoint) {
+    const guideOp = (0, contract_1.ownGuideOp)(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m);
+    return (0, credential_1.credentialHeaders)(schemes, (0, credential_1.pointSecurity)(def, guideOp, mpoint));
 }
 // The names a caller gives a REST route's arguments, as this step names them.
-function routeArgNames(def, mpoint) {
+function routeArgNames(def, mpoint, credential) {
     const route = { ...mpoint, g: {} };
-    resolveArgs(undefined, { name: '' }, { name: '', points: [] }, route, routeArgdefs(def, mpoint), null != def?.swagger);
+    resolveArgs(undefined, { name: '' }, { name: '', points: [] }, route, routeArgdefs(def, mpoint, credential), null != def?.swagger);
     return Object.values(route.g).flat().map((arg) => arg.n);
 }
 // Locate the normalised root-field descriptor a GraphQL point came from.

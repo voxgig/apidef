@@ -44,18 +44,8 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				gent, _ := ge[entity["name"].(string)].(map[string]any)
 				gp, _ := gent[guideKind].(map[string]any)
 				gpath, _ := gp[orig].(map[string]any)
-				goops, _ := gpath["op"].(map[string]any)
-				gop, _ := goops[op["name"].(string)].(map[string]any)
-				// update also holds a promoted PATCH and a create made only of
-				// actions, whose guide ops keep their own names.
-				if op["name"] == "update" && !sameMethod(gop, verb) {
-					for _, name := range []string{"patch", "create"} {
-						if alt, _ := goops[name].(map[string]any); sameMethod(alt, verb) {
-							gop = alt
-							break
-						}
-					}
-				}
+				opname, _ := op["name"].(string)
+				gop := ownGuideOp(gpath, opname, verb)
 				if v, ok := gop["live"]; ok {
 					point["li"] = v
 				}
@@ -69,11 +59,8 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				point["co"] = map[string]any{"version": 2, "id": verb + " " + orig, "source": source}
 				if graphql != nil {
 					point["cr"] = graphqlCredential(info["auth"])
-				} else if correctsSecurity(gop) {
-					contract, _ := gop["contract"].(map[string]any)
-					point["cr"] = credential(contract["security"], declared)
 				} else {
-					point["cr"] = credential(OperationFacts(ctx.Def, point)["security"], declared)
+					point["cr"] = credential(pointSecurity(ctx.Def, gop, point), declared)
 				}
 				if servers := pointServers(ctx.Def, orig, verb, note); servers != nil {
 					point["sv"] = servers
@@ -89,6 +76,23 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		}
 	}
 	return &TransformResult{OK: true, Msg: "contract"}, nil
+}
+
+// ownGuideOp mirrors ts/src/transform/contract.ts: update also holds a
+// promoted PATCH and a create made only of actions, whose guide ops keep their
+// own names, so the one with the point's method is its own.
+func ownGuideOp(gpath map[string]any, opname string, verb string) map[string]any {
+	goops, _ := gpath["op"].(map[string]any)
+	named, _ := goops[opname].(map[string]any)
+	if opname != "update" || sameMethod(named, verb) {
+		return named
+	}
+	for _, name := range []string{"patch", "create"} {
+		if alt, _ := goops[name].(map[string]any); sameMethod(alt, verb) {
+			return alt
+		}
+	}
+	return named
 }
 
 func sameMethod(gop map[string]any, verb string) bool {

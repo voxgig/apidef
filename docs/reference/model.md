@@ -661,6 +661,18 @@ a warning. So is a header parameter named `Accept`, `Content-Type` or
 specification says to ignore: the responses, the request body, and the
 security schemes declare those. A Swagger 2 definition keeps them.
 
+A header parameter that carries the credential is dropped with a warning
+too, in either version: one named, in any case, as the header of an
+`apiKey` scheme the operation can be called with. Those are the schemes
+`info.scheme` describes that the operation's resolved `security` list names,
+or all of them where no list applies, so a scheme the guide declares counts.
+The client sends the credential in that header itself, so the parameter is
+neither an argument nor in `q.exist`. A parameter of an operation whose list
+names only other schemes, or is empty, stays an argument.
+`test/credential-headers.tsv` pins the choice of headers in both ports, and
+`ts/test/apikey-header.test.ts` the points of a definition that declares the
+scheme and of one whose guide does.
+
 OpenAPI 3 and Swagger 2 both forbid a parameter list to repeat a location and
 name. A list that does keeps its first declaration, and a warning names each
 repeat it drops. Header names compare in any case. An operation's own

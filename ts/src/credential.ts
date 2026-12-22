@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 Voxgig Ltd, MIT License */
 
-import { guideOps, operationIndex } from './resolved'
+import { guideOps, operationFacts, operationIndex } from './resolved'
+import { asciiLower } from './transform/top'
 
 
 type Credential = 'required' | 'optional' | 'none' | 'unspecified'
@@ -38,6 +39,39 @@ function correctsSecurity(op: any): boolean {
 }
 
 
+// The security list a REST point is called under: its guide op's, else the
+// definition's.
+function pointSecurity(def: any, guideOp: any, point: { m: string, o: string }): any {
+  return correctsSecurity(guideOp) ? guideOp.contract.security : operationFacts(def, point)?.security
+}
+
+
+// The header each apiKey scheme sends its key in, in lower case, and that
+// scheme: of the schemes a list names, else of every scheme the model describes.
+function credentialHeaders(schemes: any, security: any): Map<string, string> {
+  const described = isObject(schemes) ? schemes : {}
+  const names = Array.isArray(security) ?
+    security.filter(isObject).flatMap((req: any) => Object.keys(req)) : Object.keys(described)
+  const headers = new Map<string, string>()
+  for (const name of [...new Set(names)].sort()) {
+    const scheme = Object.prototype.hasOwnProperty.call(described, name) ? described[name] : null
+    if (isObject(scheme) && 'apikey' === lowerText(scheme.type) &&
+      'header' === lowerText(scheme.in) && 'string' === typeof scheme.name) {
+      const header = asciiLower(scheme.name)
+      if (!headers.has(header)) {
+        headers.set(header, name)
+      }
+    }
+  }
+  return headers
+}
+
+
+function lowerText(value: any): string | undefined {
+  return 'string' === typeof value ? asciiLower(value) : undefined
+}
+
+
 function routeSecurity(guide: any, method: string, path: string, security: any): any {
   const corrections = guideOps(guide, method, path, false, correctsSecurity)
   return 1 === corrections.length ? corrections[0].contract.security : security
@@ -64,7 +98,9 @@ export type {
 export {
   credential,
   credentialCounts,
+  credentialHeaders,
   correctsSecurity,
   graphqlCredential,
+  pointSecurity,
   routeSecurity,
 }

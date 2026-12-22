@@ -68,6 +68,7 @@ import {
 } from '../dist/transform/field'
 
 import { makeResolved, operationIndex } from '../dist/resolved'
+import { credentialHeaders } from '../dist/credential'
 import { contractTransform } from '../dist/transform/contract'
 import { sortPoints } from '../dist/transform/select'
 import { stringifyInfoScalars } from '../dist/transform/top'
@@ -2399,6 +2400,18 @@ describe('tsv-credential', () => {
         assert.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), [])
         assert.strictEqual(info.credential.none, routes.length)
       }
+    })
+  }
+})
+
+
+describe('tsv-credential-headers', () => {
+  const rows = loadTsv('credential-headers')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const headers = credentialHeaders(JSON.parse(row.schemes), JSON.parse(row.security))
+      assert.deepStrictEqual(Object.fromEntries(headers), JSON.parse(row.expected))
     })
   }
 })

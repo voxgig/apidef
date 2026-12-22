@@ -45,6 +45,7 @@ const node_assert_1 = __importDefault(require("node:assert"));
 const utility_1 = require("../dist/utility");
 const field_1 = require("../dist/transform/field");
 const resolved_1 = require("../dist/resolved");
+const credential_1 = require("../dist/credential");
 const contract_1 = require("../dist/transform/contract");
 const select_1 = require("../dist/transform/select");
 const top_1 = require("../dist/transform/top");
@@ -1967,6 +1968,16 @@ function flowPoint(spec) {
                 node_assert_1.default.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), []);
                 node_assert_1.default.strictEqual(info.credential.none, routes.length);
             }
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-credential-headers', () => {
+    const rows = loadTsv('credential-headers');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const headers = (0, credential_1.credentialHeaders)(JSON.parse(row.schemes), JSON.parse(row.security));
+            node_assert_1.default.deepStrictEqual(Object.fromEntries(headers), JSON.parse(row.expected));
         });
     }
 });

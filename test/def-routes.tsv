@@ -12,6 +12,11 @@ allof-envelope-def.json	GET /addresses/{adr_id}	address	true	load		adr_id->id
 allof-envelope-def.json	GET /notes	note	true	list			{"page":{"total":"`body.count`"},"res":"`body.data`"}	
 allof-envelope-def.json	GET /owners/{id}	owner	true	load				
 allof-envelope-def.json	POST /addresses	address	true	create				
+apikey-header-def.json	GET /summaries/{id}	summary	true	load				
+apikey-header-def.json	POST /summaries	summary	true	create				
+apikey-header-def.json	POST /summaries/batch	summary	true	create	batch			
+apikey-header-guide-def.json	POST /summaries	summary	true	create				
+apikey-header-guide-def.json	POST /summaries/batch	summary	true	create	batch			
 array-body-def.json	DELETE /sessions	session	true	remove				
 array-body-def.json	GET /sessions/{session_id}	session	true	load		session_id->id		
 array-body-def.json	GET /users	user	true	list				

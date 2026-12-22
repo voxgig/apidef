@@ -18,6 +18,12 @@ import {
 
 import { KIT } from '../types'
 
+import { credentialHeaders, pointSecurity } from '../credential'
+
+import { ownGuideOp } from './contract'
+
+import { asciiLower } from './top'
+
 import type { KitModel } from '../types'
 
 import type {
@@ -42,6 +48,7 @@ const argsTransform: Transform = async function(
   const { apimodel, def } = ctx
   const kit: KitModel = apimodel.main[KIT]
   const swagger = null != def?.swagger
+  const notes = new Set<string>()
 
   let msg = 'args '
 
@@ -74,7 +81,9 @@ const argsTransform: Transform = async function(
           }
         }
         else {
-          argdefs.push(...routeArgdefs(def, mpoint))
+          argdefs.push(...routeArgdefs(def, mpoint,
+            pointCredential(kit.info?.scheme, ctx.guide, def, ment.name, mop.name, mpoint),
+            (note: string) => notes.add(note)))
         }
 
         resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger)
@@ -85,22 +94,44 @@ const argsTransform: Transform = async function(
     msg += ment.name + ' '
   })
 
+  for (const note of [...notes].sort()) {
+    ctx.warn?.({ note })
+  }
+
   return { ok: true, msg }
 }
 
 
-function routeArgdefs(def: any, mpoint: ModelPoint): ParameterDef[] {
+// A route's parameters, past each header that carries the point's credential.
+function routeArgdefs(def: any, mpoint: ModelPoint, credential: Map<string, string> = new Map(),
+  note?: (text: string) => void): ParameterDef[] {
   const pathdef: PathDef = def.paths?.[mpoint.o]
   const opdef: MethodDef = (pathdef as any)?.[mpoint.m.toLowerCase()]
-  return routeParams(pathdef, opdef)
+  return routeParams(pathdef, opdef).filter((argdef: any) => {
+    const scheme = 'header' === argdef?.in && 'string' === typeof argdef.name ?
+      credential.get(asciiLower(argdef.name)) : undefined
+    if (null != scheme) {
+      note?.('header parameter `' + argdef.name + '` of ' + mpoint.m + ' ' + mpoint.o +
+        ' ignored: scheme `' + scheme + '` sends the credential in it')
+    }
+    return null == scheme
+  })
+}
+
+
+// The headers an apiKey scheme sends a REST point's key in.
+function pointCredential(schemes: any, guide: any, def: any, entname: string, opname: string,
+  mpoint: ModelPoint): Map<string, string> {
+  const guideOp = ownGuideOp(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m)
+  return credentialHeaders(schemes, pointSecurity(def, guideOp, mpoint))
 }
 
 
 // The names a caller gives a REST route's arguments, as this step names them.
-function routeArgNames(def: any, mpoint: ModelPoint): string[] {
+function routeArgNames(def: any, mpoint: ModelPoint, credential?: Map<string, string>): string[] {
   const route = { ...mpoint, g: {} } as ModelPoint
   resolveArgs(undefined, { name: '' } as ModelEntity, { name: '', points: [] } as unknown as ModelOp, route,
-    routeArgdefs(def, mpoint), null != def?.swagger)
+    routeArgdefs(def, mpoint, credential), null != def?.swagger)
   return Object.values(route.g).flat().map((arg: any) => arg.n)
 }
 
@@ -313,6 +344,7 @@ function resolveArgExample(argdef: any, schema: any): any {
 
 export {
   argsTransform,
+  pointCredential,
   resolveArgExample,
   routeArgNames,
 }

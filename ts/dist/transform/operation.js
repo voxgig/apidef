@@ -33,7 +33,7 @@ const operationTransform = async function (ctx) {
             remove: undefined,
             patch: undefined,
         };
-        const on = { gent, def, entname, guide };
+        const on = { gent, def, entname, guide, schemes: kit.info?.scheme };
         resolveLoad(opm, on);
         resolveList(opm, on);
         resolveCreate(opm, on);
@@ -207,7 +207,7 @@ function requestDefault(on, ment, opm, mop, mpoint) {
     const others = mop.points.filter((q) => q !== mpoint);
     const routes = Object.values(opm).flatMap((op) => (op?.points ?? []).filter((q) => q !== mpoint).map((q) => ({ opname: op.name, q })));
     const taken = [
-        ...mop.points.flatMap((q) => (0, args_1.routeArgNames)(on.def, q)),
+        ...mop.points.flatMap((q) => (0, args_1.routeArgNames)(on.def, q, (0, args_1.pointCredential)(on.schemes, on.guide, on.def, on.entname, mop.name, q))),
         ...routes.flatMap(({ opname, q }) => (0, field_1.routeFieldNames)(ment, opname, q, on.def, media(opname, q))),
         ...others.map((q) => (0, body_1.arrayCarrier)(on.def, q, media(mop.name, q)))
             .filter((carrier) => null != carrier &&

@@ -1,7 +1,6 @@
 // Point contracts. See docs/design/resolved-spec-capability.md
 import type { Transform } from '../transform'
-import { operationFacts } from '../resolved'
-import { correctsSecurity, credential, graphqlCredential } from '../credential'
+import { credential, graphqlCredential, pointSecurity } from '../credential'
 import { declaresScheme, pointServers } from './top'
 
 export const contractTransform: Transform = async (ctx: any) => {
@@ -29,8 +28,7 @@ export const contractTransform: Transform = async (ctx: any) => {
         point.co = { version: 2, id: point.m + ' ' + point.o,
           source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' }
         point.cr = graphql ? graphqlCredential(auth) :
-          credential(correctsSecurity(guideOp) ? guideOp.contract.security :
-            operationFacts(def, point)?.security, declared)
+          credential(pointSecurity(def, guideOp, point), declared)
         const servers = pointServers(def, point.o, point.m, (note) => notes.add(note))
         if (null != servers) {
           point.sv = servers
@@ -57,4 +55,9 @@ function ownGuideOp(gpath: any, opname: string, method: string): any {
 
 function sameMethod(gop: any, method: string): boolean {
   return null != gop && String(gop.method ?? '').toUpperCase() === String(method).toUpperCase()
+}
+
+
+export {
+  ownGuideOp,
 }
