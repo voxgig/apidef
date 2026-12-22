@@ -515,6 +515,16 @@ open-object-def.json	POST /holidays	leave_record	true	create				0/response/holid
 operation-id-def.json	POST /ra/{account}/{service_id}/sign	sign	true	create				
 operation-id-def.json	POST /signin-jwt/{service_id}/{account}/authenticate	session_key	true	create		service_id->signin_jwt_id		-1//authenticate<path
 operation-id-def.json	POST /signin/{account}/{login}/authenticate	session_key	true	create				-1//authenticate<path
+other-record-def.json	DELETE /accounts/{id}	account	true	remove				
+other-record-def.json	GET /accounts	account	true	list				
+other-record-def.json	GET /accounts/{id}	account	true	load				
+other-record-def.json	GET /deployments	deployment	true	list				
+other-record-def.json	GET /deployments/{id}	deployment	true	load				
+other-record-def.json	GET /releases/{id}	release	true	load				
+other-record-def.json	GET /tasks/{id}	task	true	load				
+other-record-def.json	POST /accounts	account	true	create				
+other-record-def.json	POST /accounts/{id}/restart	account	true	create	restart		{"res":"`body.account`"}	
+other-record-def.json	POST /deployments	deployment	true	create			{"res":"`body.deployment`"}	
 page-meta-def.json	GET /emails	email	true	list			{"page":{"cursor":"`body.next_cursor`","more":"`body.has_more`"},"res":"`body.data`"}	
 page-meta-def.json	GET /entries	entry	true	list			{"page":{"total":"`body.total`"},"res":"`body.entries`"}	
 page-meta-def.json	GET /forms	form	true	list			{"page":{"more":"`body.hasMore`","total":"`body.total`"},"res":"`body.items`"}	

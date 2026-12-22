@@ -833,6 +833,15 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-merged-required', () => {
+    const rows = loadTsv('merged-required');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(`mergedRequired(${row.schema}) => ${row.expected}`, () => {
+            node_assert_1.default.deepStrictEqual([...(0, utility_1.mergedRequired)(JSON.parse(row.schema))].sort(), JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-infer-fields-from-examples', () => {
     const rows = loadTsv('infer-fields-from-examples');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

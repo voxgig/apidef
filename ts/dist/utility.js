@@ -96,6 +96,7 @@ exports.listingProps = listingProps;
 exports.answersRecordMap = answersRecordMap;
 exports.propIsList = propIsList;
 exports.mergedProperties = mergedProperties;
+exports.mergedRequired = mergedRequired;
 exports.closedBodyTransform = closedBodyTransform;
 exports.requestWrapperOf = requestWrapperOf;
 exports.untaggedUnionBranches = untaggedUnionBranches;
@@ -2629,6 +2630,26 @@ function mergedProperties(schema) {
                     out[key] = props[key];
                 }
             }
+        }
+        if (Array.isArray(node.allOf)) {
+            node.allOf.forEach(visit);
+        }
+    };
+    visit(schema);
+    return out;
+}
+// The names a schema or one of its allOf members requires.
+function mergedRequired(schema) {
+    const out = new Set();
+    const seen = new Set();
+    const visit = (node) => {
+        if (null == node || 'object' !== typeof node || seen.has(node)) {
+            return;
+        }
+        seen.add(node);
+        if (Array.isArray(node.required)) {
+            node.required.filter((name) => 'string' === typeof name)
+                .forEach((name) => out.add(name));
         }
         if (Array.isArray(node.allOf)) {
             node.allOf.forEach(visit);

@@ -70,6 +70,7 @@ import {
   formatJSONIC,
   getdlog,
   mergedProperties,
+  mergedRequired,
   normalizeFieldName,
   pathMatch,
   pluralize,
@@ -1840,7 +1841,14 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   const records = 'list' === opname && null != partprops ?
     envelopeProp(partprops, opname, example) : null
   const last = String(pathStr).split('/').filter((part: string) => '' !== part).pop() ?? ''
+
+  // The record of another entity, such as the job a write starts, holds this
+  // one only in a member it requires.
+  const required = named && CMP_REF_RE.test(rescmp ?? '') &&
+    otherRecord(data.work, cleanCmp(data, cmpRefName(rescmp)), entdesc.name) ?
+    mergedRequired(resschema) : null
   const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) &&
+    (null == required || required.has(key)) &&
     (null == records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
 
@@ -1888,6 +1896,13 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   }
 
   return { res, props: partprops, listed: null == res ? null : listed }
+}
+
+
+// Whether a component is the record a route named for another entity reads,
+// as `GET /operations/{id}` reads Operation, known before any route is named.
+function otherRecord(work: any, cmp: string, entname: string): boolean {
+  return cmp !== entname && Object.values(work.claimrecord).includes(cmp)
 }
 
 

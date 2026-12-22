@@ -3479,6 +3479,43 @@ func mergedProperties(schema any) map[string]any {
 	return out
 }
 
+// mergedRequired mirrors ts/src/utility.ts: the names a schema or one of its
+// allOf members requires.
+func mergedRequired(schema any) map[string]bool {
+	out := map[string]bool{}
+	seen := map[string]bool{}
+
+	var visit func(node any)
+	visit = func(node any) {
+		m, ok := node.(map[string]any)
+		if !ok || m == nil {
+			return
+		}
+		id := fmt.Sprintf("%p", m)
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+
+		if names, ok := m["required"].([]any); ok {
+			for _, name := range names {
+				if s, ok := name.(string); ok {
+					out[s] = true
+				}
+			}
+		}
+
+		if allOf, ok := m["allOf"].([]any); ok {
+			for _, member := range allOf {
+				visit(member)
+			}
+		}
+	}
+
+	visit(schema)
+	return out
+}
+
 func isRecordSchema(schema map[string]any) bool {
 	return schema != nil && (schema["properties"] != nil || schema["allOf"] != nil ||
 		safeStr(schema["type"]) == "object")

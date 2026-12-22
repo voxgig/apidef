@@ -5,10 +5,12 @@ package apidef
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1394,6 +1396,25 @@ func TestMergedProperties(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, wantVal) {
 				t.Errorf("mergedProperties(%s) = %v, want %v", src, got, wantVal)
+			}
+		})
+	}
+}
+
+func TestMergedRequired(t *testing.T) {
+	rows := loadTsv(t, "merged-required")
+	if len(rows) == 0 {
+		t.Fatal("no merged-required rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["schema"], func(t *testing.T) {
+			var schema any
+			var want []string
+			unmarshalCol(t, row, "schema", &schema)
+			unmarshalCol(t, row, "expected", &want)
+			got := slices.Sorted(maps.Keys(mergedRequired(schema)))
+			if !slices.Equal(got, want) {
+				t.Errorf("mergedRequired(%s) = %v, want %v", row["schema"], got, want)
 			}
 		})
 	}

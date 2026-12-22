@@ -1,0 +1,9 @@
+schema	expected
+{"type":"object","required":["a"],"properties":{"a":{"type":"string"},"b":{"type":"string"}}}	["a"]
+{"allOf":[{"required":["a"]},{"required":["b"]}]}	["a","b"]
+{"required":["c"],"allOf":[{"allOf":[{"required":["a"]}]},{"required":["a","b"]}]}	["a","b","c"]
+{"properties":{"a":{"type":"string"}}}	[]
+{"oneOf":[{"required":["a"]}]}	[]
+{"required":["a",1,null]}	["a"]
+{"required":true}	[]
+{"type":"string"}	[]

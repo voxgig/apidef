@@ -47,6 +47,7 @@ import {
   holdsPage,
   pageTransform,
   mergedProperties,
+  mergedRequired,
   closedBodyTransform,
   requestWrapperOf,
   wrapperOf,
@@ -1051,6 +1052,17 @@ describe('tsv-merged-properties', () => {
       const got = mergedProperties(JSON.parse(row.schema))
       const expected = '' === row.expected ? undefined : JSON.parse(row.expected)
       assert.deepStrictEqual(undefined === got ? undefined : JSON.parse(JSON.stringify(got)), expected)
+    })
+  }
+})
+
+
+describe('tsv-merged-required', () => {
+  const rows = loadTsv('merged-required')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(`mergedRequired(${row.schema}) => ${row.expected}`, () => {
+      assert.deepStrictEqual([...mergedRequired(JSON.parse(row.schema))].sort(), JSON.parse(row.expected))
     })
   }
 })

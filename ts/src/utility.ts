@@ -3091,6 +3091,32 @@ function mergedProperties(schema: any): Record<string, any> | undefined {
 }
 
 
+// The names a schema or one of its allOf members requires.
+function mergedRequired(schema: any): Set<string> {
+  const out = new Set<string>()
+  const seen = new Set<any>()
+
+  const visit = (node: any) => {
+    if (null == node || 'object' !== typeof node || seen.has(node)) {
+      return
+    }
+    seen.add(node)
+
+    if (Array.isArray(node.required)) {
+      node.required.filter((name: any) => 'string' === typeof name)
+        .forEach((name: string) => out.add(name))
+    }
+
+    if (Array.isArray(node.allOf)) {
+      node.allOf.forEach(visit)
+    }
+  }
+
+  visit(schema)
+  return out
+}
+
+
 function isRecordSchema(schema: any): boolean {
   return null != schema && 'object' === typeof schema && (
     null != schema.properties || null != schema.allOf || 'object' === schema.type)
@@ -3372,6 +3398,7 @@ export {
   answersRecordMap,
   propIsList,
   mergedProperties,
+  mergedRequired,
   closedBodyTransform,
   requestWrapperOf,
   untaggedUnionBranches,

@@ -488,6 +488,15 @@ is read by name through its parts, such as Neon's project create,
 entity's own composed component stays the record whatever its parts are
 called. The `guide-composed-part` tests pin both, on
 [`ts/test/def/composed-part-def.json`](../../ts/test/def/composed-part-def.json).
+A response that is the record of another entity, one a route named for that
+entity reads, as `GET /tasks/{id}` reads `Task`, unwraps only a property it
+requires. A write that starts a job answers with the job, and the account the
+job will make is an optional property of it, absent when the answer is sent,
+so `POST /accounts` reads the task whole. A release that always carries its
+deployment still reads `body.deployment`, and a component that no route reads
+as its own, such as a restart's result, is read by name as before. The
+`def-routes` tests pin these in both builds, on
+[`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
 A list reads records, so an object named after the entity yields to the one
 array of records beside it on a page that holds no data of its own, whether
 the page is flat or composed with `allOf`. A random quote that answers with
