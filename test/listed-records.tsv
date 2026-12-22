@@ -5,4 +5,4 @@ resprops	example	expected
 {"users":{"type":"array","items":{"type":"object","x-ref":"#/components/schemas/User"}},"groups":{"type":"array","items":{"type":"object","x-ref":"#/components/schemas/Group"}}}	{"users":[{"id":"u"}],"groups":[]}	groups
 {"errors":{"type":"array","items":{"type":"object","x-ref":"#/components/schemas/Item"}},"results":{"type":"array","items":{"type":"object","x-ref":"#/components/schemas/Item"}}}	null	results
 {"name":{"type":"string"},"items":{"type":"array","items":{"type":"object","x-ref":"#/components/schemas/Item"}}}	null	items
-{"tags":{"type":"array","items":{"type":"string"}},"name":{"type":"string"}}	null	tags
+{"tags":{"type":"array","items":{"type":"string"}},"name":{"type":"string"}}	null	

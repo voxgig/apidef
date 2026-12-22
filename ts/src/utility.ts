@@ -2743,6 +2743,12 @@ function singleEnvelope(resprops: any, opname: string): string | null {
     return null
   }
 
+  // A list of values beside data of the object's own is one of its fields,
+  // such as the features a settings record enables.
+  if (islist && !isRecordList(prop) && holdsOwnData(resprops) && !holdsPagePosition(resprops)) {
+    return null
+  }
+
   // Beside an `id` or other data, one object is the record's own, such as
   // Lob's link and its metadata. A single item sits beside status, paging or
   // its metadata.

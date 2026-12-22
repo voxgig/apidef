@@ -3036,6 +3036,12 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 		return ""
 	}
 
+	// Mirrors ts/src/utility.ts: a list of values beside data of the object's
+	// own is one of its fields.
+	if islist && !isRecordList(prop) && holdsOwnData(resprops) && !holdsPagePosition(resprops) {
+		return ""
+	}
+
 	// Mirrors ts/src/utility.ts: beside an `id` or other data, one object is
 	// the record's own. A single item sits beside status, paging or its
 	// metadata.

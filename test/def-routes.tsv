@@ -748,7 +748,7 @@ ruling-gaps-def.json	GET /alerts/topics	topic	true	list
 ruling-gaps-def.json	GET /catalog/{vendor}/{plugin}.json	plugin	true	load				0/response/catalog<path
 ruling-gaps-def.json	GET /journal/{journal_id}	journal	true	load		journal_id->id		
 ruling-gaps-def.json	GET /journal/{journal_id}/digest	digest	true	load				
-ruling-gaps-def.json	GET /journal/{journal_id}/following	journal	true	list	following	journal_id->id	{"res":"`body.following`"}	
+ruling-gaps-def.json	GET /journal/{journal_id}/following	journal	true	load	following	journal_id->id		
 ruling-gaps-def.json	GET /search/notes	search	true	list	note			
 ruling-gaps-def.json	POST /LedgerLinks/ArchiveEntries	ledger_link	true	create	archive_entries			-1//archive_entry<path
 same-path-join-def.json	DELETE /orgs/{org}/vault/secrets/{secret_name}	secret	true	remove		org->org_id,secret_name->id		

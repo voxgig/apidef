@@ -532,7 +532,11 @@ A `GET` that a list would read whole answers one record, so the guide calls
 it a `load`, and the `why_op` it records ends in `one-record`. Its body is
 an object that holds no array named for the entity, is no envelope and
 carries no item envelope. A workspace's settings, or one view of its
-activity, load for that reason although their paths end in no key. The
+activity, load for that reason although their paths end in no key. An array
+of values beside data of the object's own, such as the features a settings
+record enables, is one of the record's fields and not records to list, so
+such a body loads as well, unless a page position such as `next_cursor`
+sits beside the array. The
 operation takes the key `load`, or the method's lower-case name where the
 path holds a `load` already. A page is the exception: an object that holds
 one array beside nothing but the status, paging, and page metadata
