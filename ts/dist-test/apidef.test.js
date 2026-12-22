@@ -390,8 +390,8 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         // and the create's answer, its 201, gives the record's own.
         node_assert_1.default.deepStrictEqual(Object.keys(entities.kennel.fields).sort(), ['breed', 'id', 'name']);
     });
-    // Lob's shape: a page composed with allOf, whose records are a oneOf, so
-    // the fields come from the list example read through the same `data`. A
+    // Lob's shape: a page composed with allOf, whose records are a oneOf of
+    // objects, so the fields are those of each, read through the same `data`. A
     // composed record keeps its one object (owner), and a page may hold a count
     // beside its records (notes).
     (0, node_test_1.test)('guide-allof-envelope', async () => {
@@ -419,7 +419,7 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         node_assert_1.default.strictEqual(res('owner', 'load'), '`body`');
         node_assert_1.default.strictEqual(res('note', 'list'), '`body.data`');
         node_assert_1.default.deepStrictEqual(Object.keys(entities.address.fields), [
-            'address_line1', 'address_line2', 'address_zip', 'id', 'name',
+            'address_country', 'address_line1', 'address_zip', 'id', 'name',
         ]);
         node_assert_1.default.deepStrictEqual(Object.keys(entities.owner.fields), ['id', 'name', 'settings']);
     });

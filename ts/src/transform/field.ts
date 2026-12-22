@@ -9,7 +9,7 @@ import {
   mergedProperties, propIsList, canonizeCmpName,
   scanUntaggedUnion, firstSentence, humanTitle, collapseScalarAllOf,
   itemEnvelopeOf, isFileType, nonNullType, jsonContent, responseSchema, rangeResponse,
-  cmpNamespace, stripNamespace,
+  cmpNamespace, stripNamespace, isObjectSchema,
 } from '../utility'
 
 import { arrayCarrier, guideMedia, requestFieldSchema, sameType, nullableType, nullOnly } from './body'
@@ -315,12 +315,9 @@ function answeredProps(
       return propsOf(items)
     }
 
-    const branch = resolveRef(nullableBranch(node), def)
-    if (null != branch) {
-      return propsOf(branch)
-    }
-
-    return []
+    // An optional record, or one of several.
+    return (recordBranches(node) ?? [nullableBranch(node)])
+      .flatMap((branch: any) => propsOf(branch))
   }
 
   const add = (schema: any, opname: string) => {
@@ -994,7 +991,8 @@ function pointFields(
     }
 
     else {
-      if (fieldSets && (Array.isArray(fieldSets.allOf) || fieldSets.properties)) {
+      if (fieldSets && (Array.isArray(fieldSets.allOf) || fieldSets.properties ||
+        null != recordBranches(fieldSets))) {
         fieldSets = [fieldSets]
       }
 
@@ -1054,12 +1052,29 @@ function transformPlace(schema: any, res: any): { record: any, envelope: string 
 // FastAPI writes an optional record.
 function nullableBranch(schema: any): any {
   for (const one of [schema?.oneOf, schema?.anyOf]) {
-    const branches = Array.isArray(one) ? one.filter((branch: any) => !nullOnly(branch)) : []
+    const branches = liveBranches(one)
     if (1 === branches.length) {
       return branches[0]
     }
   }
   return undefined
+}
+
+
+// The branches of a oneOf or anyOf of several objects, beside any null.
+function recordBranches(schema: any): any[] | undefined {
+  for (const one of [schema?.oneOf, schema?.anyOf]) {
+    const branches = liveBranches(one)
+    if (1 < branches.length && branches.every(isObjectSchema)) {
+      return branches
+    }
+  }
+  return undefined
+}
+
+
+function liveBranches(one: any): any[] {
+  return Array.isArray(one) ? one.filter((branch: any) => !nullOnly(branch)) : []
 }
 
 
@@ -1107,9 +1122,11 @@ function carrierDef(carrier: { name: string, type: string | string[], descriptio
 // A schema, its allOf members and the branch of a union beside null describe
 // one object: a name any of them requires is required, and a property
 // declared more than once is one field taking each fact from the first
-// declaration that states it.
+// declaration that states it. A union of several objects adds the fields of
+// each.
 function composedFields(schema: any): any[] {
   const parts: any[] = []
+  const unions: any[][] = []
   const seen = new Set<any>()
   const visit = (node: any) => {
     if (null == node || 'object' !== typeof node || seen.has(node)) {
@@ -1121,15 +1138,28 @@ function composedFields(schema: any): any[] {
       node.allOf.forEach(visit)
     }
     visit(nullableBranch(node))
+    const records = recordBranches(node)
+    if (null != records) {
+      unions.push(records)
+    }
   }
   visit(schema)
 
   const required = new Set(parts.flatMap((part) => Array.isArray(part.required) ? part.required : []))
   const decls: Record<string, any[]> = Object.create(null)
+  const declare = (name: string, decl: any) => (decls[name] = decls[name] ?? []).push(decl)
   for (const part of parts) {
     each(part.properties, (property: any) => {
-      (decls[property.key$] = decls[property.key$] ?? []).push(fieldSchema(property))
+      declare(property.key$, fieldSchema(property))
     })
+  }
+  for (const records of unions) {
+    for (const decl of unitedFields(records)) {
+      declare(decl.key$, decl)
+      if (true === decl.required) {
+        required.add(decl.key$)
+      }
+    }
   }
 
   return Object.keys(decls).map((name) => {
@@ -1137,6 +1167,31 @@ function composedFields(schema: any): any[] {
     // A copy: parsed schemas are shared by every operation referencing them.
     // An object property's own `required` lists ITS fields: only the parent's says it is required.
     return true !== property.required && required.has(name) ? { ...property, required: true } : property
+  })
+}
+
+
+// A field of any of several records, required only where each requires it,
+// and typed as one of the types they declare.
+function unitedFields(records: any[]): any[] {
+  const fieldsets = records.map(composedFields)
+  const names = [...new Set(fieldsets.flatMap((fields) => fields.map((fd: any) => fd.key$)))]
+  return names.map((name) => {
+    const decls = fieldsets.map((fields) => fields.find((fd: any) => name === fd.key$))
+    const declared = decls.filter((decl) => null != decl)
+    const { required: _required, nullable: _nullable, ...united } = mergeDeclarations(declared)
+    const types = declared.map(nullableType)
+    if (types.some((type) => null == type)) {
+      delete united.type
+    }
+    else {
+      const all = [...new Set(types.flat())]
+      united.type = 1 === all.length ? all[0] : all
+    }
+    if (1 !== [united.type].flat().filter((type) => 'null' !== type).length) {
+      delete united.format
+    }
+    return decls.every((decl) => true === decl?.required) ? { ...united, required: true } : united
   })
 }
 

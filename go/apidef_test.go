@@ -620,7 +620,7 @@ func TestGuideAllofEnvelope(t *testing.T) {
 		}
 	}
 	if got, want := fieldsOf("address"),
-		[]string{"address_line1", "address_line2", "address_zip", "id", "name"}; !reflect.DeepEqual(got, want) {
+		[]string{"address_country", "address_line1", "address_zip", "id", "name"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("address fields = %v, want %v", got, want)
 	}
 	if got, want := fieldsOf("owner"), []string{"id", "name", "settings"}; !reflect.DeepEqual(got, want) {

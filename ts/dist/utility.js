@@ -79,6 +79,7 @@ exports.stripNamespace = stripNamespace;
 exports.wordBreaks = wordBreaks;
 exports.collapseScalarAllOf = collapseScalarAllOf;
 exports.isEntityWrapperProp = isEntityWrapperProp;
+exports.isObjectSchema = isObjectSchema;
 exports.itemEnvelopeKey = itemEnvelopeKey;
 exports.itemEnvelopeTransform = itemEnvelopeTransform;
 exports.itemEnvelopeOf = itemEnvelopeOf;

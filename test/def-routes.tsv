@@ -701,6 +701,9 @@ record-name-def.json	GET /s/{shelf}/acl	shelf_access_control	true	list			{"res":
 record-name-def.json	GET /s/{shelf}/acl/{entity}	shelf_access_control	true	load				0/response/acl<path
 record-name-def.json	POST /s/{shelf}/acl	shelf_access_control	true	create				0/response/acl<path
 record-name-def.json	PUT /s/{shelf}/acl/{entity}	shelf_access_control	true	update				0/response/acl<path
+record-union-def.json	GET /v1/models	model	true	list			{"res":"`body.data`"}	
+record-union-def.json	GET /v1/models/{model_id}	model	true	load		model_id->id		
+record-union-def.json	GET /v1/voices/{voice_id}	voice	true	load		voice_id->id		
 relationship-def.json	DELETE /expenses/{expenseId}/relationships/tags	expense	true	remove	tags	expenseId->id		
 relationship-def.json	GET /expenses	expense	true	list				
 relationship-def.json	GET /expenses/{expenseId}	expense	true	load		expenseId->id		

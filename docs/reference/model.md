@@ -538,11 +538,25 @@ envelope's key. So an envelope whose `data` is `anyOf[$ref Summary, null]`
 gives the fields a plain `$ref Summary` gives, each as required as `Summary`
 declares it. The fields of a record read such a union among its `allOf`
 members the same way, and so do those of a request body. A union of two
-records reads as neither.
+records stays a union at each step, and gives the fields described next.
 [`test/transform-place.tsv`](../../test/transform-place.tsv) and
 [`test/allof-record.tsv`](../../test/allof-record.tsv) pin the rule in both
 builds, and the nullable-record tests pin it for a whole definition on
 [`ts/test/def/nullable-record-def.json`](../../ts/test/def/nullable-record-def.json).
+
+A `oneOf` or `anyOf` of several objects, beside any members that pass only
+null, gives the fields of each object. A field is required only where every
+object requires it, and its type is each type the objects declare for it, as
+a `` `$ONE` `` where they differ. So list items written as
+`anyOf[$ref ModelResponse, $ref TextModelResponse]` give the fields the two
+share and the fields each adds, and an object with no properties, such as an
+empty answer, leaves every field optional. The union counts wherever an
+`allOf` member would: in an answer, among a record's members, and in a
+request body. The fields do not say which object declares each, so a
+discriminator reads as one more field.
+[`test/allof-record.tsv`](../../test/allof-record.tsv) pins the rule in both
+builds, and the record-union tests pin it for a whole definition on
+[`ts/test/def/record-union-def.json`](../../ts/test/def/record-union-def.json).
 
 A field is required, with `r` true, only when every copy of the record
 requires it. A copy is the record a load, list, create, update, or patch
@@ -879,13 +893,12 @@ The body is the one a point's fields are read from: the media type
 Only a JSON body has `bf`. A Swagger 2 `body` parameter is that body, as an
 OpenAPI 3 request body is. Its properties include those of every `allOf`,
 `oneOf` and `anyOf` member, so a body that may be one of several objects
-names the properties of each, though the entity's fields read only `allOf`
-members and a union of one object beside null. A wrapped body, whose `t.req`
-sends the record under one key, names the record's properties. A JSON array
-has no properties, so an array body names the field its `t.req` sends the
-array from. The names need not be fields of the entity: an action's body
-holds the verb's arguments and a `QUERY` body a filter, and neither gives the
-entity a field.
+names the properties of each. A wrapped body, whose `t.req` sends the record
+under one key, names the record's properties. A JSON array has no
+properties, so an array body names the field its `t.req` sends the array
+from. The names need not be fields of the entity: an action's body holds the
+verb's arguments and a `QUERY` body a filter, and neither gives the entity a
+field.
 
 | the point | `bf` |
 |-----------|------|

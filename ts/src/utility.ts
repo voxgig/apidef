@@ -3380,6 +3380,7 @@ export {
   sortedEntries,
   collapseScalarAllOf,
   isEntityWrapperProp,
+  isObjectSchema,
   itemEnvelopeKey,
   itemEnvelopeTransform,
   itemEnvelopeOf,

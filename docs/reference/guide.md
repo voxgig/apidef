@@ -356,9 +356,10 @@ records, and the one nested object of a record is its data. A composed page
 with no data of its own is the exception, and reads its one array of records
 as a plain page does (see below). Lob's address list,
 `allOf[list, { data: [address] }]`, reads `body.data`. The entity's fields
-then come from the records the envelope holds. When those records are a
-`oneOf` with no properties of their own, the fields come from the response
-example, read through the same property. The rows of
+then come from the records the envelope holds, and a `oneOf` of two address
+objects gives the fields of each (see
+[What an answer gives the entity](./model.md#what-an-answer-gives-the-entity)).
+The rows of
 [`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv)
 and [`test/merged-properties.tsv`](../../test/merged-properties.tsv)
 pin the rule in both builds, and the `guide-allof-envelope` tests pin it
