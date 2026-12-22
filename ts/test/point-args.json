@@ -93,7 +93,7 @@
         "explode": true
       },
       {
-        "n": "resource_id",
+        "n": "resourceIds",
         "or": "resourceIds",
         "t": "`$ARRAY`",
         "k": "query",
@@ -104,7 +104,7 @@
     ],
     "header": [
       {
-        "n": "x_trace",
+        "n": "XTrace",
         "or": "XTrace",
         "t": "`$ANY`",
         "k": "header",

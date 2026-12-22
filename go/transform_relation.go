@@ -278,8 +278,8 @@ func activePoints(ment map[string]any, opname string) []map[string]any {
 	return out
 }
 
-// The argument is tested under the definition's spelling: the model name is
-// depluralized, and would read a list of ids as one.
+// The argument is tested under the definition's spelling, which no guide
+// rename changes.
 func queryReferences(ment map[string]any, entities map[string]bool) []relationReference {
 	found := []relationReference{}
 	for _, opname := range []string{"list", "load"} {

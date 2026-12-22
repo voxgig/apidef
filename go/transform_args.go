@@ -155,11 +155,7 @@ func resolveArgs(
 			continue
 		}
 
-		// THE SPEC NAME AS WRITTEN is what the rename map is keyed by; the
-		// snakified form is the user-friendly runtime identifier. Both are
-		// needed, and this port kept only the second.
-		specName := NormalizeFieldName(argName)
-		orig := Depluralize(Snakify(specName))
+		orig := CanonizeParam(argName)
 
 		if orig == "" {
 			if ctx != nil && ctx.Warn != nil {
@@ -215,6 +211,7 @@ func resolveArgs(
 
 		// Mirrors ts/src/transform/args.ts: a path argument is named by the
 		// lookup that names its segment, and is required when it fills a placeholder.
+		// The type is read from the snake form, which the name patterns match.
 		path := kind == "param"
 		fills := false
 		for _, p := range placeholders {
@@ -223,21 +220,18 @@ func resolveArgs(
 				break
 			}
 		}
-		name := orig
-		if path {
-			name = ParamName(argName, paramRename)
-		} else if rename != nil {
-			if kindRename, ok := rename[kind].(map[string]any); ok {
-				if rn, ok := kindRename[specName].(string); ok && "" != rn {
-					name = rn
-				} else if rn, ok := kindRename[orig].(string); ok && "" != rn {
-					name = rn
-				}
-			}
+		kindRename, _ := rename[kind].(map[string]any)
+		renamed, isRenamed := RenameTarget(argName, kindRename)
+		typedAs := orig
+		name := argName
+		if isRenamed {
+			name, typedAs = renamed, renamed
+		} else if path {
+			name = orig
 		}
 
 		schema := paramSchema(argdef)
-		var fieldType any = InferFieldType(name, Validator(schema["type"]))
+		var fieldType any = InferFieldType(typedAs, Validator(schema["type"]))
 
 		// Handle nullable parameters
 		if toBool(argdef["nullable"]) {

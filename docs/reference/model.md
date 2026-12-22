@@ -667,7 +667,7 @@ Required attributes use one character; optional metadata uses two, except
 | field | type | meaning |
 |-------|------|---------|
 | `k` | `string` | argument kind: `param`, `query`, `header`, or `cookie` |
-| `n` | `string` | canonical argument name (for example, `id`) |
+| `n` | `string` | argument name: the declared name of a `query`, `header`, or `cookie` argument, and a path parameter's canonical name (for example, `id`), unless the guide renames it |
 | `r` | `boolean` | required |
 | `t` | `any` | validator token or validator expression |
 | `a` | `boolean` | included in output; defaults to `true`, and `false` for a header a session's dialect sends itself |
@@ -754,6 +754,35 @@ its fields. `test/param-schema.tsv` pins each parameter,
 `ts/test/declared-type.test.ts` one file in both places, and
 `ts/test/swagger-twin.test.ts` a Swagger 2 definition that builds the model
 its OpenAPI 3 twin does.
+
+### Argument names, before 11.0.0
+
+Before 11.0.0, every argument's `n` was its declared name in snake case and
+singular, so a caller could not pass a name the API documents. 11.0.0 keeps
+the declared name of a `query`, `header`, or `cookie` argument, and a
+point's `q.exist` lists that name where the argument is required. A path
+parameter is named as before, and no argument's `or` or `t` changes. A
+consumer that read the old names reads:
+
+| before 11.0.0 | from 11.0.0 |
+|---------------|-------------|
+| `include_source`, for the query parameter `include_sources` | `include_sources` |
+| `page_size`, for `pageSize` | `pageSize` |
+| `x_request_id`, for the header `X-Request-Id` | `X-Request-Id` |
+| `metric_in`, for `metric[in]` | `metric[in]` |
+| `owner_id`, for the path parameter `{ownerIds}` | `owner_id` |
+
+A project that wants an old name keeps it with a rename in the guide, under
+the argument's path and location, keyed by the declared name:
+
+```aontu
+guide: entity: item: path: "/items": rename: query: { include_sources: include_source }
+```
+
+A rename keyed by the old name works too, so an argument a guide renamed
+before 11.0.0 keeps the name it gave. The
+[guide reference](./guide.md#query-header-and-cookie-names) lists the keys a
+rename accepts.
 
 ### `ModelBody`
 

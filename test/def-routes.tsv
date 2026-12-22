@@ -187,6 +187,9 @@ compound-def.json	GET /repos/{owner}/{repo}	repo	true	load
 compound-def.json	GET /user/repos	repo	true	list				
 created-answer-def.json	POST /badges	badge	true	create				
 created-answer-def.json	POST /transcripts	transcript	true	create				
+declared-names-def.json	GET /boxes/{box_id}/items	item	true	list				
+declared-names-def.json	GET /boxes/{box_id}/items/{item_id}	item	true	load		item_id->id		
+declared-names-def.json	PUT /boxes/{box_id}/items	item	true	update				
 declared-type-def.json	GET /uploads/{upload_id}	upload	true	load		upload_id->id		
 declared-type-def.json	POST /documents	document	true	create				
 declared-type-def.json	POST /uploads	upload	true	create				

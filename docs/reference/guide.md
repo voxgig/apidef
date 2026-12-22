@@ -44,7 +44,10 @@ correct [relations and areas](#relations-and-areas).
 |-------|------|---------|
 | `why_path` | `string[]` | trace of why this path joined this entity |
 | `action` | `{ [name]: GuidePathAction }` | present when the path is an entity *action* |
-| `rename.param` | `{ [orig]: target }` | parameter renames (e.g. `moon_id` → `id`) |
+| `rename.param` | `{ [orig]: target }` | path parameter renames (e.g. `moon_id` → `id`) |
+| `rename.query` | `{ [orig]: target }` | query argument renames; see [Query, header, and cookie names](#query-header-and-cookie-names) |
+| `rename.header` | `{ [orig]: target }` | header argument renames |
+| `rename.cookie` | `{ [orig]: target }` | cookie argument renames |
 | `op` | `{ [opname]: GuidePathOp }` | operations this path/method produces |
 
 ### `GuidePathAction`
@@ -299,6 +302,30 @@ spec on [`ts/test/def/param-names-def.json`](../../ts/test/def/param-names-def.j
 test, pinned by [`test/answers-page.tsv`](../../test/answers-page.tsv),
 and the `guide-page-param` tests pin the page, parent and `_id` rules on
 [`ts/test/def/page-param-def.json`](../../ts/test/def/page-param-def.json).
+
+### Query, header, and cookie names
+
+A query, header, or cookie argument keeps the name its parameter declares, so
+a caller passes `include_sources`, `pageSize`, or `X-Request-Id` as the API
+documents it. `rename.query`, `rename.header`, and `rename.cookie` give one
+another name, keyed by the declared name:
+
+```aontu
+guide: entity: item: path: "/boxes/{box_id}/items": rename: {
+  query: { include_sources: include_source }
+  header: { "X-Request-Id": request_id }
+}
+```
+
+The request still sends the declared name. A key may also be the declared
+name with its brackets and dots read as underscores, as `metric_in` for
+`metric[in]`, or that name in snake case and singular, as `include_source`,
+the name such an argument had before 11.0.0. Where two keys match, the
+declared name wins. A rename reaches only the arguments of its own
+location: a `rename.header` entry leaves a query argument of the same name
+as it is. The rows of [`test/rename-target.tsv`](../../test/rename-target.tsv)
+pin the lookup in both builds, and those of
+[`test/resolve-args.tsv`](../../test/resolve-args.tsv) the names it gives.
 
 ### Response envelopes
 

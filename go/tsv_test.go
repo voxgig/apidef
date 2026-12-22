@@ -2001,6 +2001,28 @@ func TestEntityParamNames(t *testing.T) {
 	}
 }
 
+func TestRenameTarget(t *testing.T) {
+	rows := loadTsv(t, "rename-target")
+	if len(rows) == 0 {
+		t.Fatal("no rename-target rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var renames map[string]any
+			var want any
+			unmarshalCol(t, row, "renames", &renames)
+			unmarshalCol(t, row, "expected", &want)
+			var got any
+			if target, ok := RenameTarget(row["wire"], renames); ok {
+				got = target
+			}
+			if got != want {
+				t.Errorf("RenameTarget(%q) = %v, want %v", row["wire"], got, want)
+			}
+		})
+	}
+}
+
 func TestNameParam(t *testing.T) {
 	rows := loadTsv(t, "name-param")
 	if len(rows) == 0 {
@@ -2065,8 +2087,14 @@ func TestTsvResolveArgs(t *testing.T) {
 			var parameters []any
 			unmarshalCol(t, row, "rename", &rename)
 			unmarshalCol(t, row, "parameters", &parameters)
+			var renames map[string]any
+			unmarshalCol(t, row, "renames", &renames)
+			r := map[string]any{"param": rename}
+			for kind, kindRenames := range renames {
+				r[kind] = kindRenames
+			}
 			point := map[string]any{
-				"o": row["path"], "m": "GET", "r": map[string]any{"param": rename},
+				"o": row["path"], "m": "GET", "r": r,
 				"g": map[string]any{}, "q": map[string]any{"exist": []any{}}, "t": map[string]any{},
 			}
 			warn := MakeWarner("warning", nil)
@@ -2098,7 +2126,7 @@ func TestTsvResolveArgs(t *testing.T) {
 				}
 				return out
 			}
-			for _, col := range []string{"params", "query"} {
+			for _, col := range []string{"params", "query", "header", "cookie"} {
 				var want any
 				unmarshalCol(t, row, col, &want)
 				if got := args(col); !jsonEqual(got, want) {

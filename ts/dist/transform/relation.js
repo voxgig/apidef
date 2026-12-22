@@ -141,8 +141,8 @@ function activePoints(ment, opname) {
     return (ment.op?.[opname]?.points ?? [])
         .filter((point) => false !== point.a && null == point.q?.$action);
 }
-// The argument is tested under the definition's spelling: the model name is
-// depluralized, and would read a list of ids as one.
+// The argument is tested under the definition's spelling, which no guide
+// rename changes.
 function queryReferences(ment, entities) {
     const found = [];
     for (const opname of ['list', 'load']) {

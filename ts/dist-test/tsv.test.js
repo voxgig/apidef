@@ -1110,6 +1110,15 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-rename-target', () => {
+    const rows = loadTsv('rename-target');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.deepStrictEqual((0, utility_1.renameTarget)(row.wire, JSON.parse(row.renames)) ?? null, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-name-param', () => {
     const rows = loadTsv('name-param');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -1146,7 +1155,7 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     for (const row of rows) {
         (0, node_test_1.test)(row.name, async () => {
             const point = {
-                o: row.path, m: 'GET', r: { param: JSON.parse(row.rename) },
+                o: row.path, m: 'GET', r: { param: JSON.parse(row.rename), ...JSON.parse(row.renames) },
                 g: {}, q: { exist: [] }, t: {},
             };
             const warnings = [];
@@ -1159,8 +1168,9 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
             });
             const args = (kind) => (point.g[kind] ?? [])
                 .map((arg) => ({ n: arg.n, or: arg.or, k: arg.k, r: arg.r }));
-            node_assert_1.default.deepStrictEqual(args('params'), JSON.parse(row.params));
-            node_assert_1.default.deepStrictEqual(args('query'), JSON.parse(row.query));
+            for (const kind of ['params', 'query', 'header', 'cookie']) {
+                node_assert_1.default.deepStrictEqual(args(kind), JSON.parse(row[kind]), kind);
+            }
             node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
         });
     }

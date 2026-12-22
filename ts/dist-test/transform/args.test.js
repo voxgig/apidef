@@ -94,7 +94,7 @@ function allargs(ctx) {
         await (0, args_1.argsTransform)(ctx);
         const point = ctx.apimodel.main[types_1.KIT].entity.kingdom.op.load.points[0];
         node_assert_1.default.deepStrictEqual(point.g.query.map((a) => a.n), ['page']);
-        node_assert_1.default.deepStrictEqual(point.g.header.map((a) => a.n), ['x_trace']);
+        node_assert_1.default.deepStrictEqual(point.g.header.map((a) => a.n), ['x-trace']);
     });
 });
 (0, node_test_1.test)('compact point arguments preserve renames, order, nullable types and examples', async () => {

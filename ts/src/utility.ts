@@ -1725,7 +1725,7 @@ function canonizeParam(name: string): string {
 
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-function paramName(wire: string, renames?: Record<string, any> | null): string {
+function renameTarget(wire: string, renames?: Record<string, any> | null): string | undefined {
   for (const key of [wire, normalizeFieldName(wire), canonizeParam(wire)]) {
     const target = null != renames && Object.prototype.hasOwnProperty.call(renames, key) ?
       renames[key] : undefined
@@ -1733,7 +1733,12 @@ function paramName(wire: string, renames?: Record<string, any> | null): string {
       return target
     }
   }
-  return canonizeParam(wire)
+  return undefined
+}
+
+
+function paramName(wire: string, renames?: Record<string, any> | null): string {
+  return renameTarget(wire, renames) ?? canonizeParam(wire)
 }
 
 
@@ -3349,6 +3354,7 @@ export {
   normalizeFieldName,
   canonizeParam,
   paramName,
+  renameTarget,
   humanTitle,
   foldName,
   prefixLeadingDigit,

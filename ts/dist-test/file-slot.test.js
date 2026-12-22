@@ -122,13 +122,13 @@ function headers(p) {
         node_assert_1.default.deepStrictEqual(kit.entity.upload.session, { dialect: 'tus', append: 'update', offset: 'load' });
         const append = point(bres, 'upload', 'PATCH', '/uploads/{upload_id}');
         node_assert_1.default.deepStrictEqual(append.q.exist, ['id']);
-        node_assert_1.default.deepStrictEqual(headers(append), { tus_resumable: false, upload_checksum: false, upload_offset: false, x_trace: true });
+        node_assert_1.default.deepStrictEqual(headers(append), { 'Tus-Resumable': false, 'Upload-Checksum': false, 'Upload-Offset': false, 'X-Trace': true });
         node_assert_1.default.deepStrictEqual(kit.entity.draft.session, { dialect: 'ietf', append: 'update', offset: 'load' });
         const draft = point(bres, 'draft', 'PATCH', '/drafts/{draft_id}');
         node_assert_1.default.deepStrictEqual(draft.q.exist, ['id']);
-        node_assert_1.default.deepStrictEqual(headers(draft), { upload_complete: false, upload_offset: false });
+        node_assert_1.default.deepStrictEqual(headers(draft), { 'Upload-Complete': false, 'Upload-Offset': false });
         node_assert_1.default.strictEqual(kit.entity.part.session, undefined);
-        node_assert_1.default.deepStrictEqual(point(bres, 'part', 'PATCH', '/parts/{part_id}').q.exist, ['id', 'tus_resumable']);
+        node_assert_1.default.deepStrictEqual(point(bres, 'part', 'PATCH', '/parts/{part_id}').q.exist, ['Tus-Resumable', 'id']);
         node_assert_1.default.strictEqual(kit.entity.track.session, undefined);
         node_assert_1.default.match(base, /\n  entity: upload: \{\n(.*\n)*? +session: dialect: \*"tus"\n/);
         node_assert_1.default.match(base, /\n  entity: part: \{\n(.*\n)*? +session: active: \*false\n/);
@@ -136,7 +136,7 @@ function headers(p) {
     (0, node_test_1.test)('session-guide', async () => {
         const off = (await build('guide: entity: upload: session: active: false\n')).bres;
         node_assert_1.default.strictEqual(off.apimodel.main.kit.entity.upload.session, undefined);
-        node_assert_1.default.deepStrictEqual(point(off, 'upload', 'PATCH', '/uploads/{upload_id}').q.exist, ['id', 'tus_resumable', 'upload_offset']);
+        node_assert_1.default.deepStrictEqual(point(off, 'upload', 'PATCH', '/uploads/{upload_id}').q.exist, ['Tus-Resumable', 'Upload-Offset', 'id']);
         const on = (await build('guide: entity: part: session: active: true\n')).bres;
         node_assert_1.default.deepStrictEqual(on.apimodel.main.kit.entity.part.session, { dialect: 'tus', append: 'update', offset: 'load' });
         node_assert_1.default.deepStrictEqual(point(on, 'part', 'PATCH', '/parts/{part_id}').q.exist, ['id']);

@@ -20,6 +20,7 @@ import {
   slugToPascalCase,
   transliterate,
   normalizeFieldName,
+  renameTarget,
   cleanComponentName,
   inferFieldType,
   nonNullType,
@@ -1379,6 +1380,18 @@ describe('tsv-entity-param-names', () => {
 })
 
 
+describe('tsv-rename-target', () => {
+  const rows = loadTsv('rename-target')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.deepStrictEqual(renameTarget(row.wire, JSON.parse(row.renames)) ?? null,
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-name-param', () => {
   const rows = loadTsv('name-param')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1422,7 +1435,7 @@ describe('tsv-resolve-args', () => {
   for (const row of rows) {
     test(row.name, async () => {
       const point: any = {
-        o: row.path, m: 'GET', r: { param: JSON.parse(row.rename) },
+        o: row.path, m: 'GET', r: { param: JSON.parse(row.rename), ...JSON.parse(row.renames) },
         g: {}, q: { exist: [] }, t: {},
       }
       const warnings: any[] = []
@@ -1435,8 +1448,9 @@ describe('tsv-resolve-args', () => {
       } as any)
       const args = (kind: string) => (point.g[kind] ?? [])
         .map((arg: any) => ({ n: arg.n, or: arg.or, k: arg.k, r: arg.r }))
-      assert.deepStrictEqual(args('params'), JSON.parse(row.params))
-      assert.deepStrictEqual(args('query'), JSON.parse(row.query))
+      for (const kind of ['params', 'query', 'header', 'cookie']) {
+        assert.deepStrictEqual(args(kind), JSON.parse(row[kind]), kind)
+      }
       assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
     })
   }

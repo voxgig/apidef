@@ -278,7 +278,7 @@
               {
                 "explode": true,
                 "k": "query",
-                "n": "tag",
+                "n": "tags",
                 "or": "tags",
                 "r": true,
                 "style": "form",
@@ -291,7 +291,7 @@
           "q": {
             "$action": "find_by_tag",
             "exist": [
-              "tag"
+              "tags"
             ]
           },
           "rs": {

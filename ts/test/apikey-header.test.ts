@@ -102,7 +102,7 @@ describe('apikey-header', () => {
       'POST /summaries': { header: [], exist: [], action: null, cr: 'required' },
       'POST /summaries/batch': { header: [], exist: [], action: 'batch', cr: 'required' },
       'GET /summaries/{id}': {
-        header: ['x-api-key'], exist: ['id', 'x_api_key'], action: null, cr: 'required',
+        header: ['x-api-key'], exist: ['id', 'x-api-key'], action: null, cr: 'required',
       },
     })
     assert.deepStrictEqual(notes(bres),
@@ -124,9 +124,9 @@ describe('apikey-header', () => {
   test('with no scheme the header stays an argument', async () => {
     const bres = await build('apikey-header-guide-def.json', '')
     assert.deepStrictEqual(points(bres), {
-      'POST /summaries': { header: ['X-API-Key'], exist: ['x_api_key'], action: null, cr: 'none' },
+      'POST /summaries': { header: ['X-API-Key'], exist: ['X-API-Key'], action: null, cr: 'none' },
       'POST /summaries/batch': {
-        header: ['X-API-Key'], exist: ['x_api_key'], action: 'batch', cr: 'none',
+        header: ['X-API-Key'], exist: ['X-API-Key'], action: 'batch', cr: 'none',
       },
     })
     assert.deepStrictEqual(notes(bres), [])

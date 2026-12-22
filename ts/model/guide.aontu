@@ -54,6 +54,9 @@ guide: entity: &: {
 
      rename?: {
        param?: {}
+       query?: {}
+       header?: {}
+       cookie?: {}
      }
 
      op: &: {

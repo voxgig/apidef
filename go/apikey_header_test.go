@@ -84,7 +84,7 @@ func apikeyHeaderBuild(t *testing.T, def string, guide string) (map[string]any, 
 func TestApikeyHeaderDefinitionDeclaresScheme(t *testing.T) {
 	points, notes := apikeyHeaderBuild(t, "apikey-header-def.json", "")
 	wantJSON(t, "points", points, `{`+
-		`"GET /summaries/{id}":{"action":null,"cr":"required","exist":["id","x_api_key"],"header":["x-api-key"]},`+
+		`"GET /summaries/{id}":{"action":null,"cr":"required","exist":["id","x-api-key"],"header":["x-api-key"]},`+
 		`"POST /summaries":{"action":null,"cr":"required","exist":[],"header":[]},`+
 		`"POST /summaries/batch":{"action":"batch","cr":"required","exist":[],"header":[]}}`)
 	wantJSON(t, "notes", notes, asJSON([]any{
@@ -103,7 +103,7 @@ func TestApikeyHeaderGuideDeclaresScheme(t *testing.T) {
 func TestApikeyHeaderWithoutScheme(t *testing.T) {
 	points, notes := apikeyHeaderBuild(t, "apikey-header-guide-def.json", "")
 	wantJSON(t, "points", points, `{`+
-		`"POST /summaries":{"action":null,"cr":"none","exist":["x_api_key"],"header":["X-API-Key"]},`+
-		`"POST /summaries/batch":{"action":"batch","cr":"none","exist":["x_api_key"],"header":["X-API-Key"]}}`)
+		`"POST /summaries":{"action":null,"cr":"none","exist":["X-API-Key"],"header":["X-API-Key"]},`+
+		`"POST /summaries/batch":{"action":"batch","cr":"none","exist":["X-API-Key"],"header":["X-API-Key"]}}`)
 	wantJSON(t, "notes", notes, `[]`)
 }

@@ -52,6 +52,7 @@ exports.inferFieldType = inferFieldType;
 exports.normalizeFieldName = normalizeFieldName;
 exports.canonizeParam = canonizeParam;
 exports.paramName = paramName;
+exports.renameTarget = renameTarget;
 exports.humanTitle = humanTitle;
 exports.foldName = foldName;
 exports.prefixLeadingDigit = prefixLeadingDigit;
@@ -1531,7 +1532,7 @@ function canonizeParam(name) {
 }
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-function paramName(wire, renames) {
+function renameTarget(wire, renames) {
     for (const key of [wire, normalizeFieldName(wire), canonizeParam(wire)]) {
         const target = null != renames && Object.prototype.hasOwnProperty.call(renames, key) ?
             renames[key] : undefined;
@@ -1539,7 +1540,10 @@ function paramName(wire, renames) {
             return target;
         }
     }
-    return canonizeParam(wire);
+    return undefined;
+}
+function paramName(wire, renames) {
+    return renameTarget(wire, renames) ?? canonizeParam(wire);
 }
 const MIN_ENTITY_NAME_LEN = 3;
 const MAX_ENTITY_NAME_LEN = 67;

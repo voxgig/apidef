@@ -1,16 +1,15 @@
 
 
-import { each, snakify } from 'jostraca'
+import { each } from 'jostraca'
 
 import type { TransformResult, Transform } from '../transform'
 
 import {
-  depluralize,
   canonizeParam,
   inferFieldType,
   isFileType,
-  normalizeFieldName,
   paramName,
+  renameTarget,
   routeParams,
   validator,
 } from '../utility'
@@ -175,8 +174,7 @@ function resolveArgs(
       return
     }
 
-    const specName = normalizeFieldName(argdef.name)
-    const orig = depluralize(snakify(specName))
+    const orig = canonizeParam(argdef.name)
 
     if ('' === orig) {
       const ref = (argdef as any)?.$ref
@@ -213,19 +211,18 @@ function resolveArgs(
     // A path argument is named by the lookup that names its segment, so the
     // two agree under a raw rename key, and one that fills a placeholder is
     // required, as OpenAPI requires; a GraphQL argument keeps its own flag.
-    // Any other rename map is keyed by the spec original or the snakified form.
+    // The type is read from the snake form, which the name patterns match.
     const path = 'param' === kind
     const fills = path && placeholders.some((p) => p === argdef.name || canonizeParam(p) === orig)
-    const renameMap = mpoint.r[kind]
-    const name = path ? paramName(argdef.name, mpoint.r.param) :
-      (renameMap?.[specName] ?? renameMap?.[orig] ?? orig)
+    const renamed = renameTarget(argdef.name, mpoint.r[kind])
+    const name = renamed ?? (path ? orig : String(argdef.name))
     const schema = paramSchema(argdef)
     // The name the definition gives, which the SDK sends on the wire. The
     // model name beside it is only what a caller writes.
     const marg: ModelArg = {
       n: name,
       or: String(argdef.name),
-      t: inferFieldType(name, validator(schema?.type)),
+      t: inferFieldType(renamed ?? orig, validator(schema?.type)),
       k: kind,
       r: fills || !!argdef.required
     }

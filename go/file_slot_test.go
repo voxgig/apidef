@@ -147,19 +147,19 @@ func TestFileSlotSessions(t *testing.T) {
 	appendPoint := fileSlotPoint(entities, "upload", "PATCH", "/uploads/{upload_id}")
 	fileSlotExpect(t, "append exist", appendPoint["q"].(map[string]any)["exist"], []any{"id"})
 	fileSlotExpect(t, "append headers", fileSlotHeaders(appendPoint), map[string]any{
-		"tus_resumable": false, "upload_checksum": false, "upload_offset": false, "x_trace": true})
+		"Tus-Resumable": false, "Upload-Checksum": false, "Upload-Offset": false, "X-Trace": true})
 
 	fileSlotExpect(t, "draft session", fileSlotSession(entities, "draft"),
 		map[string]any{"dialect": "ietf", "append": "update", "offset": "load"})
 	draft := fileSlotPoint(entities, "draft", "PATCH", "/drafts/{draft_id}")
 	fileSlotExpect(t, "draft exist", draft["q"].(map[string]any)["exist"], []any{"id"})
 	fileSlotExpect(t, "draft headers", fileSlotHeaders(draft),
-		map[string]any{"upload_complete": false, "upload_offset": false})
+		map[string]any{"Upload-Complete": false, "Upload-Offset": false})
 
 	fileSlotExpect(t, "part session", fileSlotSession(entities, "part"), nil)
 	fileSlotExpect(t, "part exist",
 		fileSlotPoint(entities, "part", "PATCH", "/parts/{part_id}")["q"].(map[string]any)["exist"],
-		[]any{"id", "tus_resumable"})
+		[]any{"Tus-Resumable", "id"})
 	fileSlotExpect(t, "track session", fileSlotSession(entities, "track"), nil)
 
 	for _, line := range []string{
@@ -177,7 +177,7 @@ func TestFileSlotSessionGuide(t *testing.T) {
 	fileSlotExpect(t, "off session", fileSlotSession(off, "upload"), nil)
 	fileSlotExpect(t, "off exist",
 		fileSlotPoint(off, "upload", "PATCH", "/uploads/{upload_id}")["q"].(map[string]any)["exist"],
-		[]any{"id", "tus_resumable", "upload_offset"})
+		[]any{"Tus-Resumable", "Upload-Offset", "id"})
 
 	on, _ := buildFileSlot(t, `guide: entity: part: session: active: true`)
 	fileSlotExpect(t, "on session", fileSlotSession(on, "part"),

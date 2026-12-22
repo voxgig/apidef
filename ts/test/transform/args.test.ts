@@ -122,7 +122,7 @@ describe('transform-args nameless parameters', () => {
 
     const point = ctx.apimodel.main[KIT].entity.kingdom.op.load.points[0]
     assert.deepStrictEqual(point.g.query.map((a: any) => a.n), ['page'])
-    assert.deepStrictEqual(point.g.header.map((a: any) => a.n), ['x_trace'])
+    assert.deepStrictEqual(point.g.header.map((a: any) => a.n), ['x-trace'])
   })
 
 })

@@ -1300,11 +1300,18 @@ func CanonizeParam(name string) string {
 
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-func ParamName(wire string, renames map[string]any) string {
+func RenameTarget(wire string, renames map[string]any) (string, bool) {
 	for _, key := range []string{wire, NormalizeFieldName(wire), CanonizeParam(wire)} {
 		if target, ok := renames[key].(string); ok && target != "" {
-			return target
+			return target, true
 		}
+	}
+	return "", false
+}
+
+func ParamName(wire string, renames map[string]any) string {
+	if target, ok := RenameTarget(wire, renames); ok {
+		return target
 	}
 	return CanonizeParam(wire)
 }
