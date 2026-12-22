@@ -494,6 +494,11 @@ namespace-prefix-def.json	GET /vaults/{id}	store	true	load	vault
 namespace-prefix-def.json	POST /check	check	true	create				
 namespace-prefix-def.json	POST /encode	encode	true	create				
 namespace-prefix-def.json	POST /hold	payment	true	create				0/response/hold<path
+no-body-def.json	DELETE /v1/things/{id}	thing	true	remove				
+no-body-def.json	GET /v1/things/{id}	thing	true	load				
+no-body-def.json	POST /v1/things	thing	true	create				
+no-body-def.json	POST /v1/things/{id}/rename	thing	true	create	rename			
+no-body-def.json	POST /v1/things/{id}/secrets	thing	true	create	secrets			
 no-noun-def.json	GET /aq	aq_index_result	true	load				
 no-noun-def.json	GET /catalog/{vendor}/{plugin}.json	plugin	true	load				0/response/catalog<path
 no-noun-def.json	GET /history	placed_order	true	list			{"res":"`body.bets`"}	0/response/history<path

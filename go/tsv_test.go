@@ -3563,6 +3563,24 @@ func TestBodyFields(t *testing.T) {
 	}
 }
 
+func TestNoBody(t *testing.T) {
+	rows := loadTsv(t, "no-body")
+	if len(rows) == 0 {
+		t.Fatal("no no-body rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			var want bool
+			unmarshalCol(t, row, "def", &def)
+			unmarshalCol(t, row, "expected", &want)
+			if got := declaresNoBody(def, row["method"], row["path"], row["media"]); got != want {
+				t.Errorf("declaresNoBody = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // The exported ModelPoint keeps a point's bodies through a round trip.
 func TestPointBody(t *testing.T) {
 	rows := loadTsv(t, "point-body")
@@ -3585,7 +3603,7 @@ func TestPointBody(t *testing.T) {
 				t.Fatalf("bad expected %q: %v", row["expected"], err)
 			}
 			bodies := map[string]any{}
-			for _, key := range []string{"rb", "bf", "rs"} {
+			for _, key := range []string{"rb", "bf", "nb", "rs"} {
 				if got[key] != nil {
 					bodies[key] = got[key]
 				}

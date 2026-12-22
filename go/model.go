@@ -113,6 +113,7 @@ type ModelPoint struct {
 	Select      map[string]any   `json:"q,omitempty"`
 	RequestBody *ModelBody       `json:"rb,omitempty"`
 	BodyFields  any              `json:"bf,omitempty"`
+	NoBody      bool             `json:"nb,omitempty"`
 	Response    *ModelBody       `json:"rs,omitempty"`
 }
 

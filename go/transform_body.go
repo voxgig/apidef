@@ -22,6 +22,9 @@ const (
 
 var successRE = regexp.MustCompile(`(?i)^2(\d\d|xx)$`)
 
+// The methods that give request content a defined meaning.
+var bodyMethods = map[string]bool{"POST": true, "PUT": true, "PATCH": true, "QUERY": true}
+
 var schemaTypingKeys = []string{
 	"type", "format", "properties", "additionalProperties", "items",
 	"allOf", "anyOf", "oneOf", "enum", "const", "contentMediaType", "contentEncoding",
@@ -65,6 +68,9 @@ func BodyTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				}
 				if bf := bodyFields(ctx.Def, point, bodyMedia); bf != nil {
 					point["bf"] = bf
+				}
+				if declaresNoBody(ctx.Def, method, path, bodyMedia) {
+					point["nb"] = true
 				}
 				if rs := responseBody(ctx.Def, method, path, responseMedia); rs != nil {
 					point["rs"] = rs
@@ -689,6 +695,15 @@ func requestFieldSchema(def map[string]any, mtarget map[string]any, media string
 		}
 	}
 	return schema
+}
+
+// declaresNoBody mirrors ts/src/transform/body.ts: a method that may carry a
+// body, on an operation that declares none, where the guide names no media type
+// for one.
+func declaresNoBody(def map[string]any, method string, path string, media string) bool {
+	offers, ok := requestOffers(def, method, path)
+	return bodyMethods[strings.ToUpper(method)] && ok && len(offers) == 0 &&
+		requestDecl(def, method, path) == nil && textOf(media) == ""
 }
 
 // bodyFields mirrors ts/src/transform/body.ts: the names of the properties a

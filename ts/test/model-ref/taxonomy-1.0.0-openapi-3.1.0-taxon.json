@@ -96,6 +96,7 @@
             ]
           },
           "m": "POST",
+          "nb": true,
           "o": "/{year}/domain/{did}/revoke",
           "q": {
             "$action": "revoke",

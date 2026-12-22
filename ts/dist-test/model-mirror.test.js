@@ -103,6 +103,15 @@ const MODEL_FILES = ['apidef.aontu', 'guide.aontu'];
         node_assert_1.default.throws(() => unify(true), /bf/);
         node_assert_1.default.throws(() => unify([1]), /bf/);
     });
+    (0, node_test_1.test)('a point says with a flag that its operation declares no request body', () => {
+        const unify = (nb) => new aontu_1.Aontu().generate((0, node_fs_1.readFileSync)(node_path_1.default.join(REPO, 'model', 'apidef.aontu'), 'utf8') + '\n' +
+            'main:kit:entity:thing:op:create:' + JSON.stringify({
+            name: 'create',
+            points: [{ m: 'POST', o: '/things', s: [{ lit: 'things' }], nb }],
+        })).main.kit.entity.thing.op.create.points[0];
+        node_assert_1.default.strictEqual(unify(true).nb, true);
+        node_assert_1.default.throws(() => unify('yes'), /nb/);
+    });
     (0, node_test_1.test)('entity-field alias uses compact keys and defaults activation', () => {
         const fields = {
             id: { n: 'id', h: 'Id', r: true, t: '`$STRING`' },

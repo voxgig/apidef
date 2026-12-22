@@ -6,6 +6,7 @@ exports.binaryBounds = binaryBounds;
 exports.binarySchema = binarySchema;
 exports.requestMedia = requestMedia;
 exports.bodyFields = bodyFields;
+exports.declaresNoBody = declaresNoBody;
 exports.guideMedia = guideMedia;
 exports.requestBody = requestBody;
 exports.responseBody = responseBody;
@@ -27,6 +28,8 @@ const FORM_MEDIA = 'application/x-www-form-urlencoded';
 const MULTIPART_MEDIA = 'multipart/form-data';
 const OCTET_MEDIA = 'application/octet-stream';
 const SUCCESS_RE = /^2(\d\d|xx)$/i;
+// The methods that give request content a defined meaning.
+const BODY_METHODS = ['POST', 'PUT', 'PATCH', 'QUERY'];
 const TYPING_KEYS = [
     'type', 'format', 'properties', 'additionalProperties', 'items',
     'allOf', 'anyOf', 'oneOf', 'enum', 'const', 'contentMediaType', 'contentEncoding',
@@ -50,6 +53,9 @@ const bodyTransform = async function (ctx) {
                 const bf = bodyFields(def, mpoint, media.body);
                 if (null != bf) {
                     mpoint.bf = bf;
+                }
+                if (declaresNoBody(def, mpoint.m, mpoint.o, media.body)) {
+                    mpoint.nb = true;
                 }
                 const rs = responseBody(def, mpoint.m, mpoint.o, media.response);
                 if (null != rs) {
@@ -358,6 +364,13 @@ function requestFieldSchema(def, mpoint, media) {
         (isMap(declared) ? declared.schema : undefined);
     const wrapper = (0, utility_1.requestWrapperOf)(mpoint.t?.req);
     return null == wrapper ? schema : (0, utility_1.mergedProperties)(schema)?.[wrapper] ?? schema;
+}
+// A method that may carry a body, on an operation that declares none, where
+// the guide names no media type for one.
+function declaresNoBody(def, method, path, media) {
+    const offers = requestOffers(def, method, path);
+    return BODY_METHODS.includes(String(method).toUpperCase()) && null != offers &&
+        0 === offers.length && null == requestDecl(def, method, path) && null == textOf(media);
 }
 // The names of the properties a point's JSON body declares, and of the field
 // an array body is sent from, as the entity's fields name them: false for

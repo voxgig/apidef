@@ -609,6 +609,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `t` | `{ req, res, page? }` | request/response envelope handling (defaults `` `reqdata` `` / `` `body` ``, and `` `reqdata.<field>` `` for a JSON array body); a list's `page` holds body paths to its page's `total`, `cursor`, `more` flag and `next` link, as the guide's `transform.page` names them |
 | `rb` | `ModelBody?` | the request body's media type and encoding, present only when the body is not JSON alone |
 | `bf` | `string[]` or `false`, optional | the [properties a JSON request body declares](#request-body-fields), named as the entity's fields are; `false` when it declares none |
+| `nb` | `boolean`, optional | `true` when the operation [declares no request body](#modelbody) and its method may carry one |
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
 | `sv` | `ModelServer[]?` | the [servers the operation, or its path item, declares](#modelserver) for itself, each variable at its default; present only when one of them declares a server |
@@ -764,6 +765,17 @@ body is sent as JSON. A point carries `rs` whenever a success response
 declares a body, JSON alone included, so a point without `rs` declares no
 response body at all.
 
+A point carries `nb: true` when its operation declares no request body and
+its method gives a body a meaning: a `POST`, `PUT`, `PATCH` or `QUERY` with
+no `requestBody` in OpenAPI 3, or with no `body` or `formData` parameter in
+Swagger 2. A generator reads it to leave the body out, since a server may
+refuse one it does not declare. An operation for which `guide.aontu` names a
+`body.media` takes a body, so its point carries no `nb`, and nor does a
+`GET`, `HEAD`, `DELETE` or `OPTIONS` point, where a body has no defined
+meaning. A model from an earlier apidef carries no `nb` at all, so an absent
+`nb` says nothing.
+[`test/no-body.tsv`](../../test/no-body.tsv) pins the rule in both builds.
+
 | field | type | meaning |
 |-------|------|---------|
 | `kind` | `string` | how the body is encoded: `json`, `raw`, `multipart`, or `form` |
@@ -907,7 +919,7 @@ field.
 | declares a request body with no content | `false` |
 | declares no request body, while `guide.aontu` names a JSON `body.media` for it | `false` |
 | sends a body that is not JSON | absent, since `rb` says how it is sent |
-| declares no request body, and the guide names no JSON media for it | absent |
+| declares no request body, and the guide names no JSON media for it | absent, and the point carries `nb` where its method may carry a body |
 | is a GraphQL point | absent |
 
 A body that declares nothing is `false` rather than an empty list because

@@ -75,7 +75,7 @@ import { sortPoints } from '../dist/transform/select'
 import { stringifyInfoScalars } from '../dist/transform/top'
 
 import { selectTransform } from '../dist/transform/select'
-import { bodyFields, bodyTransform, requestBody, responseBody } from '../dist/transform/body'
+import { bodyFields, bodyTransform, declaresNoBody, requestBody, responseBody } from '../dist/transform/body'
 import type {
   ModelPoint, ModelBody, ModelBodyField, BodyKind, ModelRelationLink, RelationKind,
 } from '../dist/apidef'
@@ -2103,6 +2103,19 @@ describe('tsv-body-fields', () => {
 })
 
 
+describe('tsv-no-body', () => {
+  const rows = loadTsv('no-body')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const media = '' === row.media ? undefined : row.media
+      assert.strictEqual(declaresNoBody(JSON.parse(row.def), row.method, row.path, media),
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 // The package root types a point's bodies, and the schema keeps them.
 describe('tsv-point-body', () => {
   const schema = Fs.readFileSync(Path.join(__dirname, '..', '..', 'model', 'apidef.aontu'), 'utf8')
@@ -2116,7 +2129,8 @@ describe('tsv-point-body', () => {
       const request: ModelBody | undefined = unified.rb
       const response: ModelBody | undefined = unified.rs
       const declared: string[] | false | undefined = unified.bf
-      assert.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, rs: response })),
+      const bodiless: boolean | undefined = unified.nb
+      assert.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, nb: bodiless, rs: response })),
         JSON.parse(row.expected))
       const kinds: BodyKind[] = [request, response].filter((body) => null != body).map((body) => body!.kind)
       const fields: ModelBodyField[] = [...(request?.fields ?? []), ...(response?.fields ?? [])]
