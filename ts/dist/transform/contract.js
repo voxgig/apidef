@@ -1,7 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.contractTransform = void 0;
-const resolved_1 = require("../resolved");
+exports.ownGuideOp = ownGuideOp;
 const credential_1 = require("../credential");
 const top_1 = require("./top");
 const contractTransform = async (ctx) => {
@@ -30,8 +30,7 @@ const contractTransform = async (ctx) => {
                 point.co = { version: 2, id: point.m + ' ' + point.o,
                     source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' };
                 point.cr = graphql ? (0, credential_1.graphqlCredential)(auth) :
-                    (0, credential_1.credential)((0, credential_1.correctsSecurity)(guideOp) ? guideOp.contract.security :
-                        (0, resolved_1.operationFacts)(def, point)?.security, declared);
+                    (0, credential_1.credential)((0, credential_1.pointSecurity)(def, guideOp, point), declared);
                 const servers = (0, top_1.pointServers)(def, point.o, point.m, (note) => notes.add(note));
                 if (null != servers) {
                     point.sv = servers;

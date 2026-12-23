@@ -1,0 +1,16 @@
+name	def	method	path	media	expected
+post-no-request-body	{"openapi":"3.1.0","paths":{"/things/{id}/secrets":{"post":{"responses":{"200":{"description":"OK"}}}}}}	POST	/things/{id}/secrets		true
+post-json-body	{"openapi":"3.1.0","paths":{"/things/{id}/rename":{"post":{"requestBody":{"content":{"application/json":{"schema":{"type":"object","properties":{"name":{"type":"string"}}}}}},"responses":{}}}}}	POST	/things/{id}/rename		false
+post-multipart-body	{"openapi":"3.1.0","paths":{"/uploads":{"post":{"requestBody":{"content":{"multipart/form-data":{"schema":{"type":"object"}}}}}}}}	POST	/uploads		false
+post-body-with-no-content	{"openapi":"3.1.0","paths":{"/x":{"post":{"requestBody":{"description":"Anything."}}}}}	POST	/x		false
+post-guide-names-media	{"openapi":"3.1.0","paths":{"/x":{"post":{}}}}	POST	/x	application/json	false
+put-no-request-body	{"openapi":"3.1.0","paths":{"/x":{"put":{}}}}	PUT	/x		true
+patch-no-request-body	{"openapi":"3.1.0","paths":{"/x":{"patch":{}}}}	PATCH	/x		true
+query-no-request-body	{"openapi":"3.1.0","paths":{"/x":{"query":{}}}}	QUERY	/x		true
+get-no-request-body	{"openapi":"3.1.0","paths":{"/x":{"get":{}}}}	GET	/x		false
+delete-no-request-body	{"openapi":"3.1.0","paths":{"/x":{"delete":{}}}}	DELETE	/x		false
+no-such-operation	{"openapi":"3.1.0","paths":{"/x":{"get":{}}}}	POST	/x		false
+swagger-post-path-params-only	{"swagger":"2.0","paths":{"/x/{id}":{"post":{"parameters":[{"name":"id","in":"path","required":true,"type":"string"}]}}}}	POST	/x/{id}		true
+swagger-post-body-parameter	{"swagger":"2.0","paths":{"/x":{"post":{"parameters":[{"name":"body","in":"body","schema":{"type":"object"}}]}}}}	POST	/x		false
+swagger-post-form-fields	{"swagger":"2.0","paths":{"/x":{"post":{"parameters":[{"name":"name","in":"formData","type":"string"}]}}}}	POST	/x		false
+swagger-body-on-path-item	{"swagger":"2.0","paths":{"/x":{"post":{},"parameters":[{"name":"body","in":"body","schema":{"type":"object"}}]}}}	POST	/x		false

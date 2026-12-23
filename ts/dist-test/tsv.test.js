@@ -45,6 +45,7 @@ const node_assert_1 = __importDefault(require("node:assert"));
 const utility_1 = require("../dist/utility");
 const field_1 = require("../dist/transform/field");
 const resolved_1 = require("../dist/resolved");
+const credential_1 = require("../dist/credential");
 const contract_1 = require("../dist/transform/contract");
 const select_1 = require("../dist/transform/select");
 const top_1 = require("../dist/transform/top");
@@ -832,6 +833,15 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-merged-required', () => {
+    const rows = loadTsv('merged-required');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(`mergedRequired(${row.schema}) => ${row.expected}`, () => {
+            node_assert_1.default.deepStrictEqual([...(0, utility_1.mergedRequired)(JSON.parse(row.schema))].sort(), JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-infer-fields-from-examples', () => {
     const rows = loadTsv('infer-fields-from-examples');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -922,7 +932,8 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     }
 });
 // The fields the transform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 (0, node_test_1.describe)('tsv-allof-record', () => {
     const rows = loadTsv('allof-record');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -1099,6 +1110,15 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-rename-target', () => {
+    const rows = loadTsv('rename-target');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.deepStrictEqual((0, utility_1.renameTarget)(row.wire, JSON.parse(row.renames)) ?? null, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-name-param', () => {
     const rows = loadTsv('name-param');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -1135,7 +1155,7 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
     for (const row of rows) {
         (0, node_test_1.test)(row.name, async () => {
             const point = {
-                o: row.path, m: 'GET', r: { param: JSON.parse(row.rename) },
+                o: row.path, m: 'GET', r: { param: JSON.parse(row.rename), ...JSON.parse(row.renames) },
                 g: {}, q: { exist: [] }, t: {},
             };
             const warnings = [];
@@ -1148,8 +1168,9 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
             });
             const args = (kind) => (point.g[kind] ?? [])
                 .map((arg) => ({ n: arg.n, or: arg.or, k: arg.k, r: arg.r }));
-            node_assert_1.default.deepStrictEqual(args('params'), JSON.parse(row.params));
-            node_assert_1.default.deepStrictEqual(args('query'), JSON.parse(row.query));
+            for (const kind of ['params', 'query', 'header', 'cookie']) {
+                node_assert_1.default.deepStrictEqual(args(kind), JSON.parse(row[kind]), kind);
+            }
             node_assert_1.default.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings));
         });
     }
@@ -1699,6 +1720,16 @@ function relationText(chains) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-no-body', () => {
+    const rows = loadTsv('no-body');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const media = '' === row.media ? undefined : row.media;
+            node_assert_1.default.strictEqual((0, body_1.declaresNoBody)(JSON.parse(row.def), row.method, row.path, media), JSON.parse(row.expected));
+        });
+    }
+});
 // The package root types a point's bodies, and the schema keeps them.
 (0, node_test_1.describe)('tsv-point-body', () => {
     const schema = Fs.readFileSync(Path.join(__dirname, '..', '..', 'model', 'apidef.aontu'), 'utf8');
@@ -1712,7 +1743,8 @@ function relationText(chains) {
             const request = unified.rb;
             const response = unified.rs;
             const declared = unified.bf;
-            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, rs: response })), JSON.parse(row.expected));
+            const bodiless = unified.nb;
+            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, nb: bodiless, rs: response })), JSON.parse(row.expected));
             const kinds = [request, response].filter((body) => null != body).map((body) => body.kind);
             const fields = [...(request?.fields ?? []), ...(response?.fields ?? [])];
             node_assert_1.default.deepStrictEqual([kinds, fields], [
@@ -1967,6 +1999,16 @@ function flowPoint(spec) {
                 node_assert_1.default.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), []);
                 node_assert_1.default.strictEqual(info.credential.none, routes.length);
             }
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-credential-headers', () => {
+    const rows = loadTsv('credential-headers');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const headers = (0, credential_1.credentialHeaders)(JSON.parse(row.schemes), JSON.parse(row.security));
+            node_assert_1.default.deepStrictEqual(Object.fromEntries(headers), JSON.parse(row.expected));
         });
     }
 });

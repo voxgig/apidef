@@ -218,6 +218,7 @@ type ModelPoint = {
   rb?: ModelBody
   // false for none, as aontu drops an optional key holding an empty list.
   bf?: string[] | false
+  nb?: boolean
   rs?: ModelBody
   bn?: ModelBinary
   sv?: ModelServer[]

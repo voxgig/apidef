@@ -1108,21 +1108,87 @@ func responseSchemaOf(resdef any) any {
 // holds records as its items.
 func transformPlace(schema any, res any) (any, string) {
 	keys := bodyKeys(res)
-	record := schema
+	record := throughNull(schema)
 	for _, key := range keys {
-		record = mergedProperties(record)[key]
+		record = throughNull(mergedProperties(record)[key])
 	}
 	if islist, known := propIsList(record); islist && known {
 		if items := record.(map[string]any)["items"]; items != nil {
-			record = items
+			record = throughNull(items)
 		}
 	}
 	if itemkey := itemEnvelopeOf(res); itemkey != "" {
-		if inner := mergedProperties(record)[itemkey]; inner != nil {
+		if inner := throughNull(mergedProperties(record)[itemkey]); inner != nil {
 			record = inner
 		}
 	}
 	return record, strings.Join(keys, ".")
+}
+
+// nullableBranch mirrors ts/src/transform/field.ts: the one branch of a oneOf
+// or anyOf whose other branches pass only null.
+func nullableBranch(schema any) any {
+	m, _ := schema.(map[string]any)
+	for _, key := range []string{"oneOf", "anyOf"} {
+		if branches := liveBranches(m[key]); len(branches) == 1 {
+			return branches[0]
+		}
+	}
+	return nil
+}
+
+// recordBranches mirrors ts/src/transform/field.ts: the branches of a oneOf or
+// anyOf of several objects, beside any null.
+func recordBranches(schema any) []any {
+	m, _ := schema.(map[string]any)
+	for _, key := range []string{"oneOf", "anyOf"} {
+		branches := liveBranches(m[key])
+		if len(branches) < 2 {
+			continue
+		}
+		objects := true
+		for _, branch := range branches {
+			objects = objects && isObjectSchema(branch)
+		}
+		if objects {
+			return branches
+		}
+	}
+	return nil
+}
+
+func liveBranches(one any) []any {
+	list, _ := one.([]any)
+	var out []any
+	for _, branch := range list {
+		if !nullOnly(branch) {
+			out = append(out, branch)
+		}
+	}
+	return out
+}
+
+// throughNull mirrors ts/src/transform/field.ts: a schema that holds nothing
+// but such a union reads as its branch.
+func throughNull(schema any) any {
+	seen := map[string]bool{}
+	node := schema
+	for {
+		m, ok := node.(map[string]any)
+		if !ok || m == nil {
+			return node
+		}
+		id := fmt.Sprintf("%p", m)
+		if seen[id] || m["properties"] != nil || m["allOf"] != nil || m["items"] != nil {
+			return node
+		}
+		seen[id] = true
+		branch := nullableBranch(m)
+		if branch == nil {
+			return node
+		}
+		node = branch
+	}
 }
 
 var bodyPathRE = regexp.MustCompile("^`body((?:\\.[^`.]+)*)`$")
@@ -1166,7 +1232,7 @@ func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
 	switch fs := fieldSets.(type) {
 	case map[string]any:
 		_, composed := fs["allOf"].([]any)
-		if _, ok := fs["properties"].(map[string]any); ok || composed {
+		if _, ok := fs["properties"].(map[string]any); ok || composed || recordBranches(fs) != nil {
 			extractFields(fs, fielddefs)
 			return
 		}
@@ -1184,12 +1250,14 @@ func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
 	}
 }
 
-// composedFields mirrors ts/src/transform/field.ts: a schema and its allOf
-// members describe one object, so a name any of them requires is required,
-// and a property declared more than once is one field taking each fact from
-// the first declaration that states it.
+// composedFields mirrors ts/src/transform/field.ts: a schema, its allOf
+// members and the branch of a union beside null describe one object, so a name
+// any of them requires is required, and a property declared more than once is
+// one field taking each fact from the first declaration that states it. A
+// union of several objects adds the fields of each.
 func composedFields(schema any) []map[string]any {
 	var parts []map[string]any
+	var unions [][]any
 	seen := map[string]bool{}
 	var visit func(node any)
 	visit = func(node any) {
@@ -1207,6 +1275,10 @@ func composedFields(schema any) []map[string]any {
 			for _, member := range allOf {
 				visit(member)
 			}
+		}
+		visit(nullableBranch(m))
+		if records := recordBranches(m); records != nil {
+			unions = append(unions, records)
 		}
 	}
 	visit(schema)
@@ -1247,6 +1319,25 @@ func composedFields(schema any) []map[string]any {
 			}
 		}
 	}
+	for _, records := range unions {
+		for _, decl := range unitedFields(records) {
+			name := fmt.Sprint(decl["key$"])
+			fd, has := defs[name]
+			if !has {
+				fd = map[string]any{"key$": name}
+				defs[name] = fd
+				names = append(names, name)
+			}
+			for k, v := range decl {
+				if !statesFact(k, fd[k]) && statesFact(k, v) {
+					fd[k] = v
+				}
+			}
+			if decl["required"] == true {
+				required[name] = true
+			}
+		}
+	}
 
 	out := make([]map[string]any, 0, len(names))
 	for _, name := range names {
@@ -1256,6 +1347,93 @@ func composedFields(schema any) []map[string]any {
 		out = append(out, defs[name])
 	}
 	return out
+}
+
+// unitedFields mirrors ts/src/transform/field.ts: a field of any of several
+// records, required only where each requires it, and typed as one of the types
+// they declare.
+func unitedFields(records []any) []map[string]any {
+	fieldsets := make([][]map[string]any, len(records))
+	var names []string
+	listed := map[string]bool{}
+	for i, record := range records {
+		fieldsets[i] = composedFields(record)
+		for _, fd := range fieldsets[i] {
+			if name := fmt.Sprint(fd["key$"]); !listed[name] {
+				listed[name] = true
+				names = append(names, name)
+			}
+		}
+	}
+
+	out := make([]map[string]any, 0, len(names))
+	for _, name := range names {
+		united := map[string]any{}
+		every, known := true, true
+		var types []any
+		for _, fields := range fieldsets {
+			var decl map[string]any
+			for _, fd := range fields {
+				if fmt.Sprint(fd["key$"]) == name {
+					decl = fd
+					break
+				}
+			}
+			if decl == nil {
+				every = false
+				continue
+			}
+			every = every && decl["required"] == true
+			for k, v := range decl {
+				if !statesFact(k, united[k]) && statesFact(k, v) {
+					united[k] = v
+				}
+			}
+			if typ := nullableType(decl); typ == nil {
+				known = false
+			} else {
+				for _, t := range typeList(typ) {
+					types = appendType(types, t)
+				}
+			}
+		}
+		delete(united, "required")
+		delete(united, "nullable")
+		if !known {
+			delete(united, "type")
+		} else if len(types) == 1 {
+			united["type"] = types[0]
+		} else {
+			united["type"] = types
+		}
+		own := 0
+		for _, t := range typeList(united["type"]) {
+			if t != "null" {
+				own++
+			}
+		}
+		if own != 1 {
+			delete(united, "format")
+		}
+		if every {
+			united["required"] = true
+		}
+		out = append(out, united)
+	}
+	return out
+}
+
+// appendType adds a type once, as a JavaScript Set does.
+func appendType(types []any, t any) []any {
+	switch t.(type) {
+	case string, float64, bool, nil:
+		for _, have := range types {
+			if have == t {
+				return types
+			}
+		}
+	}
+	return append(types, t)
 }
 
 func fieldSchema(property map[string]any) map[string]any {
@@ -1686,7 +1864,16 @@ func answeredProps(
 			return propsOf(items)
 		}
 
-		return nil
+		// An optional record, or one of several.
+		branches := recordBranches(node)
+		if branches == nil {
+			branches = []any{nullableBranch(node)}
+		}
+		var acc []map[string]any
+		for _, branch := range branches {
+			acc = append(acc, propsOf(branch)...)
+		}
+		return acc
 	}
 
 	add := func(schema any, opname string) {

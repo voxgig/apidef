@@ -481,8 +481,8 @@ describe('apidef', () => {
   })
 
 
-  // Lob's shape: a page composed with allOf, whose records are a oneOf, so
-  // the fields come from the list example read through the same `data`. A
+  // Lob's shape: a page composed with allOf, whose records are a oneOf of
+  // objects, so the fields are those of each, read through the same `data`. A
   // composed record keeps its one object (owner), and a page may hold a count
   // beside its records (notes).
   test('guide-allof-envelope', async () => {
@@ -520,7 +520,7 @@ describe('apidef', () => {
     assert.strictEqual(res('note', 'list'), '`body.data`')
 
     assert.deepStrictEqual(Object.keys(entities.address.fields), [
-      'address_line1', 'address_line2', 'address_zip', 'id', 'name',
+      'address_country', 'address_line1', 'address_zip', 'id', 'name',
     ])
     assert.deepStrictEqual(Object.keys(entities.owner.fields), ['id', 'name', 'settings'])
   })

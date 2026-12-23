@@ -4,6 +4,8 @@ package apidef
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 )
 
@@ -16,6 +18,9 @@ func ArgsTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	msg := "args "
 	defPaths, _ := def["paths"].(map[string]any)
 	swagger := def["swagger"] != nil
+	info, _ := kit["info"].(map[string]any)
+	notes := map[string]bool{}
+	note := func(text string) { notes[text] = true }
 
 	for _, entname := range sortedKeys(entityMap) {
 		ment := entityMap[entname]
@@ -37,12 +42,23 @@ func ArgsTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					continue
 				}
 
-				argdefs := routeArgdefs(defPaths, mtarget)
+				entityName, _ := mentMap["name"].(string)
+				opName, _ := mopMap["name"].(string)
+				credential := pointCredential(info["scheme"], ctx.Guide, def, entityName, opName, mtarget)
+				argdefs := routeArgdefs(defPaths, mtarget, credential, note)
 
 				resolveArgs(ctx, entname, opkey, mtarget, argdefs, swagger)
 			}
 		}
 		msg += entname + " "
+	}
+
+	if ctx.Warn != nil {
+		sorted := slices.Collect(maps.Keys(notes))
+		sortUTF16(sorted)
+		for _, text := range sorted {
+			ctx.Warn.Warn(map[string]any{"note": text})
+		}
 	}
 
 	return &TransformResult{OK: true, Msg: msg}, nil
@@ -56,27 +72,51 @@ var argKindMap = map[string]string{
 }
 
 // routeArgdefs mirrors ts/src/transform/args.ts: a route's path-level and
-// method-level parameters.
-func routeArgdefs(defPaths map[string]any, mtarget map[string]any) []map[string]any {
+// method-level parameters, past each header that carries the point's credential.
+func routeArgdefs(defPaths map[string]any, mtarget map[string]any,
+	credential map[string]string, note func(string)) []map[string]any {
 	orig, _ := mtarget["o"].(string)
 	method, _ := mtarget["m"].(string)
 	pathdef, _ := defPaths[orig].(map[string]any)
 	opdef, _ := pathdef[toLower(method)].(map[string]any)
 	var argdefs []map[string]any
 	for _, p := range routeParams(pathdef, opdef) {
-		if pm, ok := p.(map[string]any); ok {
-			argdefs = append(argdefs, pm)
+		pm, ok := p.(map[string]any)
+		if !ok {
+			continue
 		}
+		name, named := pm["name"].(string)
+		if scheme, has := credential[asciiLower(name)]; has && named && pm["in"] == "header" {
+			if note != nil {
+				note("header parameter `" + name + "` of " + method + " " + orig +
+					" ignored: scheme `" + scheme + "` sends the credential in it")
+			}
+			continue
+		}
+		argdefs = append(argdefs, pm)
 	}
 	return argdefs
 }
 
+// pointCredential mirrors ts/src/transform/args.ts: the headers an apiKey
+// scheme sends a REST point's key in.
+func pointCredential(schemes any, guide map[string]any, def map[string]any,
+	entname string, opname string, mtarget map[string]any) map[string]string {
+	ge, _ := guide["entity"].(map[string]any)
+	gent, _ := ge[entname].(map[string]any)
+	gp, _ := gent["path"].(map[string]any)
+	orig, _ := mtarget["o"].(string)
+	gpath, _ := gp[orig].(map[string]any)
+	method, _ := mtarget["m"].(string)
+	return credentialHeaders(schemes, pointSecurity(def, ownGuideOp(gpath, opname, method), mtarget))
+}
+
 // routeArgNames mirrors ts/src/transform/args.ts: the names a caller gives a
 // REST route's arguments, as this step names them.
-func routeArgNames(def map[string]any, mtarget map[string]any) []string {
+func routeArgNames(def map[string]any, mtarget map[string]any, credential map[string]string) []string {
 	defPaths, _ := def["paths"].(map[string]any)
 	route := map[string]any{"o": mtarget["o"], "m": mtarget["m"], "r": mtarget["r"], "k": mtarget["k"], "g": map[string]any{}}
-	resolveArgs(nil, "", "", route, routeArgdefs(defPaths, mtarget), def["swagger"] != nil)
+	resolveArgs(nil, "", "", route, routeArgdefs(defPaths, mtarget, credential, nil), def["swagger"] != nil)
 	names := []string{}
 	args, _ := route["g"].(map[string]any)
 	for _, kind := range sortedKeys(args) {
@@ -115,11 +155,7 @@ func resolveArgs(
 			continue
 		}
 
-		// THE SPEC NAME AS WRITTEN is what the rename map is keyed by; the
-		// snakified form is the user-friendly runtime identifier. Both are
-		// needed, and this port kept only the second.
-		specName := NormalizeFieldName(argName)
-		orig := Depluralize(Snakify(specName))
+		orig := CanonizeParam(argName)
 
 		if orig == "" {
 			if ctx != nil && ctx.Warn != nil {
@@ -175,6 +211,7 @@ func resolveArgs(
 
 		// Mirrors ts/src/transform/args.ts: a path argument is named by the
 		// lookup that names its segment, and is required when it fills a placeholder.
+		// The type is read from the snake form, which the name patterns match.
 		path := kind == "param"
 		fills := false
 		for _, p := range placeholders {
@@ -183,21 +220,18 @@ func resolveArgs(
 				break
 			}
 		}
-		name := orig
-		if path {
-			name = ParamName(argName, paramRename)
-		} else if rename != nil {
-			if kindRename, ok := rename[kind].(map[string]any); ok {
-				if rn, ok := kindRename[specName].(string); ok && "" != rn {
-					name = rn
-				} else if rn, ok := kindRename[orig].(string); ok && "" != rn {
-					name = rn
-				}
-			}
+		kindRename, _ := rename[kind].(map[string]any)
+		renamed, isRenamed := RenameTarget(argName, kindRename)
+		typedAs := orig
+		name := argName
+		if isRenamed {
+			name, typedAs = renamed, renamed
+		} else if path {
+			name = orig
 		}
 
 		schema := paramSchema(argdef)
-		var fieldType any = InferFieldType(name, Validator(schema["type"]))
+		var fieldType any = InferFieldType(typedAs, Validator(schema["type"]))
 
 		// Handle nullable parameters
 		if toBool(argdef["nullable"]) {

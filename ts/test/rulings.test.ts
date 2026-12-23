@@ -391,7 +391,7 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
       'GET /alerts/topics': 'topic list',
       'GET /search/notes': 'search list note',
       'GET /journal/{journal_id}/digest': 'digest load',
-      'GET /journal/{journal_id}/following': 'journal list following',
+      'GET /journal/{journal_id}/following': 'journal load following',
     },
   },
   {

@@ -531,6 +531,33 @@ else its `202`, so a create that answers only `201` gives the fields the
 server adds, such as the record's identifier. A list's request body is its
 filter, and gives no fields.
 
+A `oneOf` or `anyOf` of one schema beside members that pass only null, which
+is how FastAPI writes an optional record, reads as that schema at each step:
+the property a path names, the items of a list, and the record under an item
+envelope's key. So an envelope whose `data` is `anyOf[$ref Summary, null]`
+gives the fields a plain `$ref Summary` gives, each as required as `Summary`
+declares it. The fields of a record read such a union among its `allOf`
+members the same way, and so do those of a request body. A union of two
+records stays a union at each step, and gives the fields described next.
+[`test/transform-place.tsv`](../../test/transform-place.tsv) and
+[`test/allof-record.tsv`](../../test/allof-record.tsv) pin the rule in both
+builds, and the nullable-record tests pin it for a whole definition on
+[`ts/test/def/nullable-record-def.json`](../../ts/test/def/nullable-record-def.json).
+
+A `oneOf` or `anyOf` of several objects, beside any members that pass only
+null, gives the fields of each object. A field is required only where every
+object requires it, and its type is each type the objects declare for it, as
+a `` `$ONE` `` where they differ. So list items written as
+`anyOf[$ref ModelResponse, $ref TextModelResponse]` give the fields the two
+share and the fields each adds, and an object with no properties, such as an
+empty answer, leaves every field optional. The union counts wherever an
+`allOf` member would: in an answer, among a record's members, and in a
+request body. The fields do not say which object declares each, so a
+discriminator reads as one more field.
+[`test/allof-record.tsv`](../../test/allof-record.tsv) pins the rule in both
+builds, and the record-union tests pin it for a whole definition on
+[`ts/test/def/record-union-def.json`](../../ts/test/def/record-union-def.json).
+
 A field is required, with `r` true, only when every copy of the record
 requires it. A copy is the record a load, list, create, update, or patch
 reads from its answer, an action's answer when its record is the entity's,
@@ -582,6 +609,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `t` | `{ req, res, page? }` | request/response envelope handling (defaults `` `reqdata` `` / `` `body` ``, and `` `reqdata.<field>` `` for a JSON array body); a list's `page` holds body paths to its page's `total`, `cursor`, `more` flag and `next` link, as the guide's `transform.page` names them |
 | `rb` | `ModelBody?` | the request body's media type and encoding, present only when the body is not JSON alone |
 | `bf` | `string[]` or `false`, optional | the [properties a JSON request body declares](#request-body-fields), named as the entity's fields are; `false` when it declares none |
+| `nb` | `boolean`, optional | `true` when the operation [declares no request body](#modelbody) and its method may carry one |
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
 | `sv` | `ModelServer[]?` | the [servers the operation, or its path item, declares](#modelserver) for itself, each variable at its default; present only when one of them declares a server |
@@ -639,7 +667,7 @@ Required attributes use one character; optional metadata uses two, except
 | field | type | meaning |
 |-------|------|---------|
 | `k` | `string` | argument kind: `param`, `query`, `header`, or `cookie` |
-| `n` | `string` | canonical argument name (for example, `id`) |
+| `n` | `string` | argument name: the declared name of a `query`, `header`, or `cookie` argument, and a path parameter's canonical name (for example, `id`), unless the guide renames it |
 | `r` | `boolean` | required |
 | `t` | `any` | validator token or validator expression |
 | `a` | `boolean` | included in output; defaults to `true`, and `false` for a header a session's dialect sends itself |
@@ -660,6 +688,18 @@ a warning. So is a header parameter named `Accept`, `Content-Type` or
 `Authorization`, in any case, in an OpenAPI 3 definition, which the OpenAPI
 specification says to ignore: the responses, the request body, and the
 security schemes declare those. A Swagger 2 definition keeps them.
+
+A header parameter that carries the credential is dropped with a warning
+too, in either version: one named, in any case, as the header of an
+`apiKey` scheme the operation can be called with. Those are the schemes
+`info.scheme` describes that the operation's resolved `security` list names,
+or all of them where no list applies, so a scheme the guide declares counts.
+The client sends the credential in that header itself, so the parameter is
+neither an argument nor in `q.exist`. A parameter of an operation whose list
+names only other schemes, or is empty, stays an argument.
+`test/credential-headers.tsv` pins the choice of headers in both ports, and
+`ts/test/apikey-header.test.ts` the points of a definition that declares the
+scheme and of one whose guide does.
 
 OpenAPI 3 and Swagger 2 both forbid a parameter list to repeat a location and
 name. A list that does keeps its first declaration, and a warning names each
@@ -715,6 +755,35 @@ its fields. `test/param-schema.tsv` pins each parameter,
 `ts/test/swagger-twin.test.ts` a Swagger 2 definition that builds the model
 its OpenAPI 3 twin does.
 
+### Argument names, before 11.0.0
+
+Before 11.0.0, every argument's `n` was its declared name in snake case and
+singular, so a caller could not pass a name the API documents. 11.0.0 keeps
+the declared name of a `query`, `header`, or `cookie` argument, and a
+point's `q.exist` lists that name where the argument is required. A path
+parameter is named as before, and no argument's `or` or `t` changes. A
+consumer that read the old names reads:
+
+| before 11.0.0 | from 11.0.0 |
+|---------------|-------------|
+| `include_source`, for the query parameter `include_sources` | `include_sources` |
+| `page_size`, for `pageSize` | `pageSize` |
+| `x_request_id`, for the header `X-Request-Id` | `X-Request-Id` |
+| `metric_in`, for `metric[in]` | `metric[in]` |
+| `owner_id`, for the path parameter `{ownerIds}` | `owner_id` |
+
+A project that wants an old name keeps it with a rename in the guide, under
+the argument's path and location, keyed by the declared name:
+
+```aontu
+guide: entity: item: path: "/items": rename: query: { include_sources: include_source }
+```
+
+A rename keyed by the old name works too, so an argument a guide renamed
+before 11.0.0 keeps the name it gave. The
+[guide reference](./guide.md#query-header-and-cookie-names) lists the keys a
+rename accepts.
+
 ### `ModelBody`
 
 `rb`, the request body, and `rs`, the success response, share one shape. A
@@ -724,6 +793,17 @@ media type the operation accepts is JSON too, the point carries none, and its
 body is sent as JSON. A point carries `rs` whenever a success response
 declares a body, JSON alone included, so a point without `rs` declares no
 response body at all.
+
+A point carries `nb: true` when its operation declares no request body and
+its method gives a body a meaning: a `POST`, `PUT`, `PATCH` or `QUERY` with
+no `requestBody` in OpenAPI 3, or with no `body` or `formData` parameter in
+Swagger 2. A generator reads it to leave the body out, since a server may
+refuse one it does not declare. An operation for which `guide.aontu` names a
+`body.media` takes a body, so its point carries no `nb`, and nor does a
+`GET`, `HEAD`, `DELETE` or `OPTIONS` point, where a body has no defined
+meaning. A model from an earlier apidef carries no `nb` at all, so an absent
+`nb` says nothing.
+[`test/no-body.tsv`](../../test/no-body.tsv) pins the rule in both builds.
 
 | field | type | meaning |
 |-------|------|---------|
@@ -854,12 +934,12 @@ The body is the one a point's fields are read from: the media type
 Only a JSON body has `bf`. A Swagger 2 `body` parameter is that body, as an
 OpenAPI 3 request body is. Its properties include those of every `allOf`,
 `oneOf` and `anyOf` member, so a body that may be one of several objects
-names the properties of each, though the entity's fields read `allOf`
-members alone. A wrapped body, whose `t.req` sends the record under one key,
-names the record's properties. A JSON array has no properties, so an array
-body names the field its `t.req` sends the array from. The names need not be
-fields of the entity: an action's body holds the verb's arguments and a
-`QUERY` body a filter, and neither gives the entity a field.
+names the properties of each. A wrapped body, whose `t.req` sends the record
+under one key, names the record's properties. A JSON array has no
+properties, so an array body names the field its `t.req` sends the array
+from. The names need not be fields of the entity: an action's body holds the
+verb's arguments and a `QUERY` body a filter, and neither gives the entity a
+field.
 
 | the point | `bf` |
 |-----------|------|
@@ -868,7 +948,7 @@ fields of the entity: an action's body holds the verb's arguments and a
 | declares a request body with no content | `false` |
 | declares no request body, while `guide.aontu` names a JSON `body.media` for it | `false` |
 | sends a body that is not JSON | absent, since `rb` says how it is sent |
-| declares no request body, and the guide names no JSON media for it | absent |
+| declares no request body, and the guide names no JSON media for it | absent, and the point carries `nb` where its method may carry a body |
 | is a GraphQL point | absent |
 
 A body that declares nothing is `false` rather than an empty list because

@@ -5,10 +5,12 @@ package apidef
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -321,6 +323,29 @@ func TestTsvListedRecords(t *testing.T) {
 
 // A list over an object reads records and says which it dropped; one holding
 // none reads the whole body and says so.
+func TestTsvCredentialHeaders(t *testing.T) {
+	rows := loadTsv(t, "credential-headers")
+	if len(rows) == 0 {
+		t.Fatal("no credential-headers rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var schemes, security, want any
+			unmarshalCol(t, row, "schemes", &schemes)
+			unmarshalCol(t, row, "security", &security)
+			unmarshalCol(t, row, "expected", &want)
+			got := map[string]any{}
+			for header, scheme := range credentialHeaders(schemes, security) {
+				got[header] = scheme
+			}
+			if !jsonEqual(got, want) {
+				b, _ := json.Marshal(got)
+				t.Errorf("credentialHeaders = %s, want %s", b, row["expected"])
+			}
+		})
+	}
+}
+
 func TestTsvListBody(t *testing.T) {
 	rows := loadTsv(t, "list-body")
 	if len(rows) == 0 {
@@ -1376,6 +1401,25 @@ func TestMergedProperties(t *testing.T) {
 	}
 }
 
+func TestMergedRequired(t *testing.T) {
+	rows := loadTsv(t, "merged-required")
+	if len(rows) == 0 {
+		t.Fatal("no merged-required rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["schema"], func(t *testing.T) {
+			var schema any
+			var want []string
+			unmarshalCol(t, row, "schema", &schema)
+			unmarshalCol(t, row, "expected", &want)
+			got := slices.Sorted(maps.Keys(mergedRequired(schema)))
+			if !slices.Equal(got, want) {
+				t.Errorf("mergedRequired(%s) = %v, want %v", row["schema"], got, want)
+			}
+		})
+	}
+}
+
 func TestInferFieldsFromExamples(t *testing.T) {
 	rows := loadTsv(t, "infer-fields-from-examples")
 	if len(rows) == 0 {
@@ -1741,7 +1785,8 @@ func TestSingleIdentity(t *testing.T) {
 }
 
 // The fields FieldTransform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 func TestAllOfRecord(t *testing.T) {
 	rows := loadTsv(t, "allof-record")
 	if len(rows) == 0 {
@@ -1956,6 +2001,28 @@ func TestEntityParamNames(t *testing.T) {
 	}
 }
 
+func TestRenameTarget(t *testing.T) {
+	rows := loadTsv(t, "rename-target")
+	if len(rows) == 0 {
+		t.Fatal("no rename-target rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var renames map[string]any
+			var want any
+			unmarshalCol(t, row, "renames", &renames)
+			unmarshalCol(t, row, "expected", &want)
+			var got any
+			if target, ok := RenameTarget(row["wire"], renames); ok {
+				got = target
+			}
+			if got != want {
+				t.Errorf("RenameTarget(%q) = %v, want %v", row["wire"], got, want)
+			}
+		})
+	}
+}
+
 func TestNameParam(t *testing.T) {
 	rows := loadTsv(t, "name-param")
 	if len(rows) == 0 {
@@ -2020,8 +2087,14 @@ func TestTsvResolveArgs(t *testing.T) {
 			var parameters []any
 			unmarshalCol(t, row, "rename", &rename)
 			unmarshalCol(t, row, "parameters", &parameters)
+			var renames map[string]any
+			unmarshalCol(t, row, "renames", &renames)
+			r := map[string]any{"param": rename}
+			for kind, kindRenames := range renames {
+				r[kind] = kindRenames
+			}
 			point := map[string]any{
-				"o": row["path"], "m": "GET", "r": map[string]any{"param": rename},
+				"o": row["path"], "m": "GET", "r": r,
 				"g": map[string]any{}, "q": map[string]any{"exist": []any{}}, "t": map[string]any{},
 			}
 			warn := MakeWarner("warning", nil)
@@ -2053,7 +2126,7 @@ func TestTsvResolveArgs(t *testing.T) {
 				}
 				return out
 			}
-			for _, col := range []string{"params", "query"} {
+			for _, col := range []string{"params", "query", "header", "cookie"} {
 				var want any
 				unmarshalCol(t, row, col, &want)
 				if got := args(col); !jsonEqual(got, want) {
@@ -3518,6 +3591,24 @@ func TestBodyFields(t *testing.T) {
 	}
 }
 
+func TestNoBody(t *testing.T) {
+	rows := loadTsv(t, "no-body")
+	if len(rows) == 0 {
+		t.Fatal("no no-body rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			var want bool
+			unmarshalCol(t, row, "def", &def)
+			unmarshalCol(t, row, "expected", &want)
+			if got := declaresNoBody(def, row["method"], row["path"], row["media"]); got != want {
+				t.Errorf("declaresNoBody = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
 // The exported ModelPoint keeps a point's bodies through a round trip.
 func TestPointBody(t *testing.T) {
 	rows := loadTsv(t, "point-body")
@@ -3540,7 +3631,7 @@ func TestPointBody(t *testing.T) {
 				t.Fatalf("bad expected %q: %v", row["expected"], err)
 			}
 			bodies := map[string]any{}
-			for _, key := range []string{"rb", "bf", "rs"} {
+			for _, key := range []string{"rb", "bf", "nb", "rs"} {
 				if got[key] != nil {
 					bodies[key] = got[key]
 				}

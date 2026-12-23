@@ -12,6 +12,11 @@ allof-envelope-def.json	GET /addresses/{adr_id}	address	true	load		adr_id->id
 allof-envelope-def.json	GET /notes	note	true	list			{"page":{"total":"`body.count`"},"res":"`body.data`"}	
 allof-envelope-def.json	GET /owners/{id}	owner	true	load				
 allof-envelope-def.json	POST /addresses	address	true	create				
+apikey-header-def.json	GET /summaries/{id}	summary	true	load				
+apikey-header-def.json	POST /summaries	summary	true	create				
+apikey-header-def.json	POST /summaries/batch	summary	true	create	batch			
+apikey-header-guide-def.json	POST /summaries	summary	true	create				
+apikey-header-guide-def.json	POST /summaries/batch	summary	true	create	batch			
 array-body-def.json	DELETE /sessions	session	true	remove				
 array-body-def.json	GET /sessions/{session_id}	session	true	load		session_id->id		
 array-body-def.json	GET /users	user	true	list				
@@ -182,6 +187,9 @@ compound-def.json	GET /repos/{owner}/{repo}	repo	true	load
 compound-def.json	GET /user/repos	repo	true	list				
 created-answer-def.json	POST /badges	badge	true	create				
 created-answer-def.json	POST /transcripts	transcript	true	create				
+declared-names-def.json	GET /boxes/{box_id}/items	item	true	list				
+declared-names-def.json	GET /boxes/{box_id}/items/{item_id}	item	true	load		item_id->id		
+declared-names-def.json	PUT /boxes/{box_id}/items	item	true	update				
 declared-type-def.json	GET /uploads/{upload_id}	upload	true	load		upload_id->id		
 declared-type-def.json	POST /documents	document	true	create				
 declared-type-def.json	POST /uploads	upload	true	create				
@@ -489,12 +497,23 @@ namespace-prefix-def.json	GET /vaults/{id}	store	true	load	vault
 namespace-prefix-def.json	POST /check	check	true	create				
 namespace-prefix-def.json	POST /encode	encode	true	create				
 namespace-prefix-def.json	POST /hold	payment	true	create				0/response/hold<path
+no-body-def.json	DELETE /v1/things/{id}	thing	true	remove				
+no-body-def.json	GET /v1/things/{id}	thing	true	load				
+no-body-def.json	POST /v1/things	thing	true	create				
+no-body-def.json	POST /v1/things/{id}/rename	thing	true	create	rename			
+no-body-def.json	POST /v1/things/{id}/secrets	thing	true	create	secrets			
 no-noun-def.json	GET /aq	aq_index_result	true	load				
 no-noun-def.json	GET /catalog/{vendor}/{plugin}.json	plugin	true	load				0/response/catalog<path
 no-noun-def.json	GET /history	placed_order	true	list			{"res":"`body.bets`"}	0/response/history<path
 no-noun-def.json	GET /list.json	plugin	true	load				0/response/list<path
 no-noun-def.json	GET /{vendor}.json	plugin	true	load				
 no-noun-def.json	POST /deactivate	deactivate	true	create				
+nullable-record-def.json	GET /abstracts/{id}	abstract	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	GET /digests/{id}	digest	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	GET /summaries/{id}	summary	true	load			{"res":"`body.data`"}	
+nullable-record-def.json	POST /abstracts	abstract	true	create			{"res":"`body.data`"}	
+nullable-record-def.json	POST /digests	digest	true	create			{"res":"`body.data`"}	
+nullable-record-def.json	POST /summaries	summary	true	create			{"res":"`body.data`"}	
 open-object-def.json	DELETE /holidays/{id}	leave_record	true	remove				-1//holiday<path
 open-object-def.json	GET /holidays	leave_record	true	list			{"res":"`body.data`"}	0/response/holiday<path
 open-object-def.json	GET /holidays/{id}	leave_record	true	load				0/response/holiday<path
@@ -510,6 +529,16 @@ open-object-def.json	POST /holidays	leave_record	true	create				0/response/holid
 operation-id-def.json	POST /ra/{account}/{service_id}/sign	sign	true	create				
 operation-id-def.json	POST /signin-jwt/{service_id}/{account}/authenticate	session_key	true	create		service_id->signin_jwt_id		-1//authenticate<path
 operation-id-def.json	POST /signin/{account}/{login}/authenticate	session_key	true	create				-1//authenticate<path
+other-record-def.json	DELETE /accounts/{id}	account	true	remove				
+other-record-def.json	GET /accounts	account	true	list				
+other-record-def.json	GET /accounts/{id}	account	true	load				
+other-record-def.json	GET /deployments	deployment	true	list				
+other-record-def.json	GET /deployments/{id}	deployment	true	load				
+other-record-def.json	GET /releases/{id}	release	true	load				
+other-record-def.json	GET /tasks/{id}	task	true	load				
+other-record-def.json	POST /accounts	account	true	create				
+other-record-def.json	POST /accounts/{id}/restart	account	true	create	restart		{"res":"`body.account`"}	
+other-record-def.json	POST /deployments	deployment	true	create			{"res":"`body.deployment`"}	
 page-meta-def.json	GET /emails	email	true	list			{"page":{"cursor":"`body.next_cursor`","more":"`body.has_more`"},"res":"`body.data`"}	
 page-meta-def.json	GET /entries	entry	true	list			{"page":{"total":"`body.total`"},"res":"`body.entries`"}	
 page-meta-def.json	GET /forms	form	true	list			{"page":{"more":"`body.hasMore`","total":"`body.total`"},"res":"`body.items`"}	
@@ -680,6 +709,9 @@ record-name-def.json	GET /s/{shelf}/acl	shelf_access_control	true	list			{"res":
 record-name-def.json	GET /s/{shelf}/acl/{entity}	shelf_access_control	true	load				0/response/acl<path
 record-name-def.json	POST /s/{shelf}/acl	shelf_access_control	true	create				0/response/acl<path
 record-name-def.json	PUT /s/{shelf}/acl/{entity}	shelf_access_control	true	update				0/response/acl<path
+record-union-def.json	GET /v1/models	model	true	list			{"res":"`body.data`"}	
+record-union-def.json	GET /v1/models/{model_id}	model	true	load		model_id->id		
+record-union-def.json	GET /v1/voices/{voice_id}	voice	true	load		voice_id->id		
 relationship-def.json	DELETE /expenses/{expenseId}/relationships/tags	expense	true	remove	tags	expenseId->id		
 relationship-def.json	GET /expenses	expense	true	list				
 relationship-def.json	GET /expenses/{expenseId}	expense	true	load		expenseId->id		
@@ -748,7 +780,7 @@ ruling-gaps-def.json	GET /alerts/topics	topic	true	list
 ruling-gaps-def.json	GET /catalog/{vendor}/{plugin}.json	plugin	true	load				0/response/catalog<path
 ruling-gaps-def.json	GET /journal/{journal_id}	journal	true	load		journal_id->id		
 ruling-gaps-def.json	GET /journal/{journal_id}/digest	digest	true	load				
-ruling-gaps-def.json	GET /journal/{journal_id}/following	journal	true	list	following	journal_id->id	{"res":"`body.following`"}	
+ruling-gaps-def.json	GET /journal/{journal_id}/following	journal	true	load	following	journal_id->id		
 ruling-gaps-def.json	GET /search/notes	search	true	list	note			
 ruling-gaps-def.json	POST /LedgerLinks/ArchiveEntries	ledger_link	true	create	archive_entries			-1//archive_entry<path
 same-path-join-def.json	DELETE /orgs/{org}/vault/secrets/{secret_name}	secret	true	remove		org->org_id,secret_name->id		

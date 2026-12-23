@@ -116,15 +116,15 @@ describe('file-slot', () => {
     const append = point(bres, 'upload', 'PATCH', '/uploads/{upload_id}')
     assert.deepStrictEqual(append.q.exist, ['id'])
     assert.deepStrictEqual(headers(append),
-      { tus_resumable: false, upload_checksum: false, upload_offset: false, x_trace: true })
+      { 'Tus-Resumable': false, 'Upload-Checksum': false, 'Upload-Offset': false, 'X-Trace': true })
 
     assert.deepStrictEqual(kit.entity.draft.session, { dialect: 'ietf', append: 'update', offset: 'load' })
     const draft = point(bres, 'draft', 'PATCH', '/drafts/{draft_id}')
     assert.deepStrictEqual(draft.q.exist, ['id'])
-    assert.deepStrictEqual(headers(draft), { upload_complete: false, upload_offset: false })
+    assert.deepStrictEqual(headers(draft), { 'Upload-Complete': false, 'Upload-Offset': false })
 
     assert.strictEqual(kit.entity.part.session, undefined)
-    assert.deepStrictEqual(point(bres, 'part', 'PATCH', '/parts/{part_id}').q.exist, ['id', 'tus_resumable'])
+    assert.deepStrictEqual(point(bres, 'part', 'PATCH', '/parts/{part_id}').q.exist, ['Tus-Resumable', 'id'])
     assert.strictEqual(kit.entity.track.session, undefined)
 
     assert.match(base, /\n  entity: upload: \{\n(.*\n)*? +session: dialect: \*"tus"\n/)
@@ -136,7 +136,7 @@ describe('file-slot', () => {
     const off = (await build('guide: entity: upload: session: active: false\n')).bres
     assert.strictEqual(off.apimodel.main.kit.entity.upload.session, undefined)
     assert.deepStrictEqual(point(off, 'upload', 'PATCH', '/uploads/{upload_id}').q.exist,
-      ['id', 'tus_resumable', 'upload_offset'])
+      ['Tus-Resumable', 'Upload-Offset', 'id'])
 
     const on = (await build('guide: entity: part: session: active: true\n')).bres
     assert.deepStrictEqual(on.apimodel.main.kit.entity.part.session,

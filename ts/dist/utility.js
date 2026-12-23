@@ -52,6 +52,7 @@ exports.inferFieldType = inferFieldType;
 exports.normalizeFieldName = normalizeFieldName;
 exports.canonizeParam = canonizeParam;
 exports.paramName = paramName;
+exports.renameTarget = renameTarget;
 exports.humanTitle = humanTitle;
 exports.foldName = foldName;
 exports.prefixLeadingDigit = prefixLeadingDigit;
@@ -79,6 +80,7 @@ exports.stripNamespace = stripNamespace;
 exports.wordBreaks = wordBreaks;
 exports.collapseScalarAllOf = collapseScalarAllOf;
 exports.isEntityWrapperProp = isEntityWrapperProp;
+exports.isObjectSchema = isObjectSchema;
 exports.itemEnvelopeKey = itemEnvelopeKey;
 exports.itemEnvelopeTransform = itemEnvelopeTransform;
 exports.itemEnvelopeOf = itemEnvelopeOf;
@@ -96,6 +98,7 @@ exports.listingProps = listingProps;
 exports.answersRecordMap = answersRecordMap;
 exports.propIsList = propIsList;
 exports.mergedProperties = mergedProperties;
+exports.mergedRequired = mergedRequired;
 exports.closedBodyTransform = closedBodyTransform;
 exports.requestWrapperOf = requestWrapperOf;
 exports.untaggedUnionBranches = untaggedUnionBranches;
@@ -1529,7 +1532,7 @@ function canonizeParam(name) {
 }
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-function paramName(wire, renames) {
+function renameTarget(wire, renames) {
     for (const key of [wire, normalizeFieldName(wire), canonizeParam(wire)]) {
         const target = null != renames && Object.prototype.hasOwnProperty.call(renames, key) ?
             renames[key] : undefined;
@@ -1537,7 +1540,10 @@ function paramName(wire, renames) {
             return target;
         }
     }
-    return canonizeParam(wire);
+    return undefined;
+}
+function paramName(wire, renames) {
+    return renameTarget(wire, renames) ?? canonizeParam(wire);
 }
 const MIN_ENTITY_NAME_LEN = 3;
 const MAX_ENTITY_NAME_LEN = 67;
@@ -2360,6 +2366,11 @@ function singleEnvelope(resprops, opname) {
     if (null == islist || islist !== ('list' === opname)) {
         return null;
     }
+    // A list of values beside data of the object's own is one of its fields,
+    // such as the features a settings record enables.
+    if (islist && !isRecordList(prop) && holdsOwnData(resprops) && !holdsPagePosition(resprops)) {
+        return null;
+    }
     // Beside an `id` or other data, one object is the record's own, such as
     // Lob's link and its metadata. A single item sits beside status, paging or
     // its metadata.
@@ -2624,6 +2635,26 @@ function mergedProperties(schema) {
                     out[key] = props[key];
                 }
             }
+        }
+        if (Array.isArray(node.allOf)) {
+            node.allOf.forEach(visit);
+        }
+    };
+    visit(schema);
+    return out;
+}
+// The names a schema or one of its allOf members requires.
+function mergedRequired(schema) {
+    const out = new Set();
+    const seen = new Set();
+    const visit = (node) => {
+        if (null == node || 'object' !== typeof node || seen.has(node)) {
+            return;
+        }
+        seen.add(node);
+        if (Array.isArray(node.required)) {
+            node.required.filter((name) => 'string' === typeof name)
+                .forEach((name) => out.add(name));
         }
         if (Array.isArray(node.allOf)) {
             node.allOf.forEach(visit);

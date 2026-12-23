@@ -8,7 +8,7 @@ import {
 
 import { routeFieldNames } from './field'
 
-import { routeArgNames } from './args'
+import { pointCredential, routeArgNames } from './args'
 
 
 import { each } from 'jostraca'
@@ -70,7 +70,7 @@ const operationTransform: Transform = async function(
       patch: undefined,
     }
 
-    const on = { gent, def, entname, guide }
+    const on = { gent, def, entname, guide, schemes: kit.info?.scheme }
     resolveLoad(opm, on)
     resolveList(opm, on)
     resolveCreate(opm, on)
@@ -240,7 +240,7 @@ function onlyActionPaths(gent: GuideEntity, opname: OpName): boolean {
 }
 
 
-type OpEntity = { gent: GuideEntity, def: any, entname: string, guide: any }
+type OpEntity = { gent: GuideEntity, def: any, entname: string, guide: any, schemes?: any }
 
 
 function resolveOp(opname: OpName, on: OpEntity): undefined | ModelOp {
@@ -293,7 +293,8 @@ function requestDefault(
   const routes = Object.values(opm).flatMap((op) =>
     (op?.points ?? []).filter((q) => q !== mpoint).map((q) => ({ opname: op!.name, q })))
   const taken = [
-    ...mop.points.flatMap((q) => routeArgNames(on.def, q)),
+    ...mop.points.flatMap((q) => routeArgNames(on.def, q,
+      pointCredential(on.schemes, on.guide, on.def, on.entname, mop.name, q))),
     ...routes.flatMap(({ opname, q }) => routeFieldNames(ment, opname, q, on.def, media(opname, q))),
     ...others.map((q) => arrayCarrier(on.def, q, media(mop.name, q)))
       .filter((carrier) => null != carrier &&

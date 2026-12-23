@@ -1435,7 +1435,13 @@ function responseRead(data, mdesc, entdesc, opname) {
     const records = 'list' === opname && null != partprops ?
         (0, utility_1.envelopeProp)(partprops, opname, example) : null;
     const last = String(pathStr).split('/').filter((part) => '' !== part).pop() ?? '';
+    // The record of another entity, such as the job a write starts, holds this
+    // one only in a member it requires.
+    const required = named && utility_2.CMP_REF_RE.test(rescmp ?? '') &&
+        otherRecord(data.work, cleanCmp(data, (0, utility_2.cmpRefName)(rescmp)), entdesc.name) ?
+        (0, utility_2.mergedRequired)(resschema) : null;
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) &&
+        (null == required || required.has(key)) &&
         (null == records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
     if (null != listed) {
@@ -1478,6 +1484,11 @@ function responseRead(data, mdesc, entdesc, opname) {
         res = undefined;
     }
     return { res, props: partprops, listed: null == res ? null : listed };
+}
+// Whether a component is the record a route named for another entity reads,
+// as `GET /operations/{id}` reads Operation, known before any route is named.
+function otherRecord(work, cmp, entname) {
+    return cmp !== entname && Object.values(work.claimrecord).includes(cmp);
 }
 // Keyed as ResolveOperation keys a load.
 function loadOneRecord(mdesc, op) {

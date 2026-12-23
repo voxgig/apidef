@@ -44,7 +44,10 @@ correct [relations and areas](#relations-and-areas).
 |-------|------|---------|
 | `why_path` | `string[]` | trace of why this path joined this entity |
 | `action` | `{ [name]: GuidePathAction }` | present when the path is an entity *action* |
-| `rename.param` | `{ [orig]: target }` | parameter renames (e.g. `moon_id` → `id`) |
+| `rename.param` | `{ [orig]: target }` | path parameter renames (e.g. `moon_id` → `id`) |
+| `rename.query` | `{ [orig]: target }` | query argument renames; see [Query, header, and cookie names](#query-header-and-cookie-names) |
+| `rename.header` | `{ [orig]: target }` | header argument renames |
+| `rename.cookie` | `{ [orig]: target }` | cookie argument renames |
 | `op` | `{ [opname]: GuidePathOp }` | operations this path/method produces |
 
 ### `GuidePathAction`
@@ -300,6 +303,30 @@ test, pinned by [`test/answers-page.tsv`](../../test/answers-page.tsv),
 and the `guide-page-param` tests pin the page, parent and `_id` rules on
 [`ts/test/def/page-param-def.json`](../../ts/test/def/page-param-def.json).
 
+### Query, header, and cookie names
+
+A query, header, or cookie argument keeps the name its parameter declares, so
+a caller passes `include_sources`, `pageSize`, or `X-Request-Id` as the API
+documents it. `rename.query`, `rename.header`, and `rename.cookie` give one
+another name, keyed by the declared name:
+
+```aontu
+guide: entity: item: path: "/boxes/{box_id}/items": rename: {
+  query: { include_sources: include_source }
+  header: { "X-Request-Id": request_id }
+}
+```
+
+The request still sends the declared name. A key may also be the declared
+name with its brackets and dots read as underscores, as `metric_in` for
+`metric[in]`, or that name in snake case and singular, as `include_source`,
+the name such an argument had before 11.0.0. Where two keys match, the
+declared name wins. A rename reaches only the arguments of its own
+location: a `rename.header` entry leaves a query argument of the same name
+as it is. The rows of [`test/rename-target.tsv`](../../test/rename-target.tsv)
+pin the lookup in both builds, and those of
+[`test/resolve-args.tsv`](../../test/resolve-args.tsv) the names it gives.
+
 ### Response envelopes
 
 An envelope is a component schema that wraps one record. When a `200` or
@@ -356,9 +383,10 @@ records, and the one nested object of a record is its data. A composed page
 with no data of its own is the exception, and reads its one array of records
 as a plain page does (see below). Lob's address list,
 `allOf[list, { data: [address] }]`, reads `body.data`. The entity's fields
-then come from the records the envelope holds. When those records are a
-`oneOf` with no properties of their own, the fields come from the response
-example, read through the same property. The rows of
+then come from the records the envelope holds, and a `oneOf` of two address
+objects gives the fields of each (see
+[What an answer gives the entity](./model.md#what-an-answer-gives-the-entity)).
+The rows of
 [`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv)
 and [`test/merged-properties.tsv`](../../test/merged-properties.tsv)
 pin the rule in both builds, and the `guide-allof-envelope` tests pin it
@@ -488,6 +516,15 @@ is read by name through its parts, such as Neon's project create,
 entity's own composed component stays the record whatever its parts are
 called. The `guide-composed-part` tests pin both, on
 [`ts/test/def/composed-part-def.json`](../../ts/test/def/composed-part-def.json).
+A response that is the record of another entity, one a route named for that
+entity reads, as `GET /tasks/{id}` reads `Task`, unwraps only a property it
+requires. A write that starts a job answers with the job, and the account the
+job will make is an optional property of it, absent when the answer is sent,
+so `POST /accounts` reads the task whole. A release that always carries its
+deployment still reads `body.deployment`, and a component that no route reads
+as its own, such as a restart's result, is read by name as before. The
+`def-routes` tests pin these in both builds, on
+[`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
 A list reads records, so an object named after the entity yields to the one
 array of records beside it on a page that holds no data of its own, whether
 the page is flat or composed with `allOf`. A random quote that answers with
@@ -532,7 +569,11 @@ A `GET` that a list would read whole answers one record, so the guide calls
 it a `load`, and the `why_op` it records ends in `one-record`. Its body is
 an object that holds no array named for the entity, is no envelope and
 carries no item envelope. A workspace's settings, or one view of its
-activity, load for that reason although their paths end in no key. The
+activity, load for that reason although their paths end in no key. An array
+of values beside data of the object's own, such as the features a settings
+record enables, is one of the record's fields and not records to list, so
+such a body loads as well, unless a page position such as `next_cursor`
+sits beside the array. The
 operation takes the key `load`, or the method's lower-case name where the
 path holds a `load` already. A page is the exception: an object that holds
 one array beside nothing but the status, paging, and page metadata

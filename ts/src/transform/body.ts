@@ -26,6 +26,9 @@ const OCTET_MEDIA = 'application/octet-stream'
 
 const SUCCESS_RE = /^2(\d\d|xx)$/i
 
+// The methods that give request content a defined meaning.
+const BODY_METHODS = ['POST', 'PUT', 'PATCH', 'QUERY']
+
 const TYPING_KEYS = [
   'type', 'format', 'properties', 'additionalProperties', 'items',
   'allOf', 'anyOf', 'oneOf', 'enum', 'const', 'contentMediaType', 'contentEncoding',
@@ -69,6 +72,9 @@ const bodyTransform: Transform = async function(
         const bf = bodyFields(def, mpoint, media.body)
         if (null != bf) {
           mpoint.bf = bf
+        }
+        if (declaresNoBody(def, mpoint.m, mpoint.o, media.body)) {
+          mpoint.nb = true
         }
         const rs = responseBody(def, mpoint.m, mpoint.o, media.response)
         if (null != rs) {
@@ -487,6 +493,15 @@ function requestFieldSchema(def: any, mpoint: ModelPoint, media?: string): any {
 }
 
 
+// A method that may carry a body, on an operation that declares none, where
+// the guide names no media type for one.
+function declaresNoBody(def: any, method: string, path: string, media?: string): boolean {
+  const offers = requestOffers(def, method, path)
+  return BODY_METHODS.includes(String(method).toUpperCase()) && null != offers &&
+    0 === offers.length && null == requestDecl(def, method, path) && null == textOf(media)
+}
+
+
 // The names of the properties a point's JSON body declares, and of the field
 // an array body is sent from, as the entity's fields name them: false for
 // none, undefined for no body or a body that is not JSON.
@@ -731,6 +746,7 @@ export {
   requestMedia,
   bodyTransform,
   bodyFields,
+  declaresNoBody,
   guideMedia,
   requestBody,
   responseBody,
@@ -740,6 +756,7 @@ export {
   requestDecl,
   requestFieldSchema,
   nullableType,
+  nullOnly,
   sameType,
   selectedRequestSchema,
 }

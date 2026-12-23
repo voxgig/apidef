@@ -124,6 +124,17 @@ describe('model-mirror', () => {
     assert.throws(() => unify([1]), /bf/)
   })
 
+  test('a point says with a flag that its operation declares no request body', () => {
+    const unify = (nb: any) => new Aontu().generate(
+      readFileSync(Path.join(REPO, 'model', 'apidef.aontu'), 'utf8') + '\n' +
+      'main:kit:entity:thing:op:create:' + JSON.stringify({
+        name: 'create',
+        points: [{ m: 'POST', o: '/things', s: [{ lit: 'things' }], nb }],
+      })).main.kit.entity.thing.op.create.points[0]
+    assert.strictEqual(unify(true).nb, true)
+    assert.throws(() => unify('yes'), /nb/)
+  })
+
   test('entity-field alias uses compact keys and defaults activation', () => {
     const fields = {
       id: { n: 'id', h: 'Id', r: true, t: '`$STRING`' },

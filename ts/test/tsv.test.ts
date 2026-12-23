@@ -20,6 +20,7 @@ import {
   slugToPascalCase,
   transliterate,
   normalizeFieldName,
+  renameTarget,
   cleanComponentName,
   inferFieldType,
   nonNullType,
@@ -47,6 +48,7 @@ import {
   holdsPage,
   pageTransform,
   mergedProperties,
+  mergedRequired,
   closedBodyTransform,
   requestWrapperOf,
   wrapperOf,
@@ -68,12 +70,13 @@ import {
 } from '../dist/transform/field'
 
 import { makeResolved, operationIndex } from '../dist/resolved'
+import { credentialHeaders } from '../dist/credential'
 import { contractTransform } from '../dist/transform/contract'
 import { sortPoints } from '../dist/transform/select'
 import { stringifyInfoScalars } from '../dist/transform/top'
 
 import { selectTransform } from '../dist/transform/select'
-import { bodyFields, bodyTransform, requestBody, responseBody } from '../dist/transform/body'
+import { bodyFields, bodyTransform, declaresNoBody, requestBody, responseBody } from '../dist/transform/body'
 import type {
   ModelPoint, ModelBody, ModelBodyField, BodyKind, ModelRelationLink, RelationKind,
 } from '../dist/apidef'
@@ -1055,6 +1058,17 @@ describe('tsv-merged-properties', () => {
 })
 
 
+describe('tsv-merged-required', () => {
+  const rows = loadTsv('merged-required')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(`mergedRequired(${row.schema}) => ${row.expected}`, () => {
+      assert.deepStrictEqual([...mergedRequired(JSON.parse(row.schema))].sort(), JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-infer-fields-from-examples', () => {
   const rows = loadTsv('infer-fields-from-examples')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1160,7 +1174,8 @@ describe('tsv-allof-field', () => {
 
 
 // The fields the transform builds for one operation whose response, and
-// request when it has one, compose their properties with allOf.
+// request when it has one, compose their properties with allOf or a union
+// beside null.
 describe('tsv-allof-record', () => {
   const rows = loadTsv('allof-record')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1365,6 +1380,18 @@ describe('tsv-entity-param-names', () => {
 })
 
 
+describe('tsv-rename-target', () => {
+  const rows = loadTsv('rename-target')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.deepStrictEqual(renameTarget(row.wire, JSON.parse(row.renames)) ?? null,
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-name-param', () => {
   const rows = loadTsv('name-param')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -1408,7 +1435,7 @@ describe('tsv-resolve-args', () => {
   for (const row of rows) {
     test(row.name, async () => {
       const point: any = {
-        o: row.path, m: 'GET', r: { param: JSON.parse(row.rename) },
+        o: row.path, m: 'GET', r: { param: JSON.parse(row.rename), ...JSON.parse(row.renames) },
         g: {}, q: { exist: [] }, t: {},
       }
       const warnings: any[] = []
@@ -1421,8 +1448,9 @@ describe('tsv-resolve-args', () => {
       } as any)
       const args = (kind: string) => (point.g[kind] ?? [])
         .map((arg: any) => ({ n: arg.n, or: arg.or, k: arg.k, r: arg.r }))
-      assert.deepStrictEqual(args('params'), JSON.parse(row.params))
-      assert.deepStrictEqual(args('query'), JSON.parse(row.query))
+      for (const kind of ['params', 'query', 'header', 'cookie']) {
+        assert.deepStrictEqual(args(kind), JSON.parse(row[kind]), kind)
+      }
       assert.deepStrictEqual(warnings.map((warning) => warning.note), JSON.parse(row.warnings))
     })
   }
@@ -2089,6 +2117,19 @@ describe('tsv-body-fields', () => {
 })
 
 
+describe('tsv-no-body', () => {
+  const rows = loadTsv('no-body')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const media = '' === row.media ? undefined : row.media
+      assert.strictEqual(declaresNoBody(JSON.parse(row.def), row.method, row.path, media),
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 // The package root types a point's bodies, and the schema keeps them.
 describe('tsv-point-body', () => {
   const schema = Fs.readFileSync(Path.join(__dirname, '..', '..', 'model', 'apidef.aontu'), 'utf8')
@@ -2102,7 +2143,8 @@ describe('tsv-point-body', () => {
       const request: ModelBody | undefined = unified.rb
       const response: ModelBody | undefined = unified.rs
       const declared: string[] | false | undefined = unified.bf
-      assert.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, rs: response })),
+      const bodiless: boolean | undefined = unified.nb
+      assert.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, nb: bodiless, rs: response })),
         JSON.parse(row.expected))
       const kinds: BodyKind[] = [request, response].filter((body) => null != body).map((body) => body!.kind)
       const fields: ModelBodyField[] = [...(request?.fields ?? []), ...(response?.fields ?? [])]
@@ -2399,6 +2441,18 @@ describe('tsv-credential', () => {
         assert.deepStrictEqual(Object.values(points).filter((cr) => 'none' !== cr), [])
         assert.strictEqual(info.credential.none, routes.length)
       }
+    })
+  }
+})
+
+
+describe('tsv-credential-headers', () => {
+  const rows = loadTsv('credential-headers')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const headers = credentialHeaders(JSON.parse(row.schemes), JSON.parse(row.security))
+      assert.deepStrictEqual(Object.fromEntries(headers), JSON.parse(row.expected))
     })
   }
 })

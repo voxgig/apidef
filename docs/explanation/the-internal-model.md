@@ -83,7 +83,9 @@ otherwise, and `rb` is how it says so: a raw upload of bytes, text in a
 named media type, or a form, multipart or URL-encoded, whose fields it lists.
 An operation that accepts nothing but JSON records nothing, so its model is
 unchanged, and a generator that does not read `rb` sends what it always
-sent.
+sent. A point whose operation declares no body at all, where its method may
+carry one, says so in `nb`, so a generator can leave the body out rather
+than send JSON a server may refuse.
 
 An operation can accept several media types, and an SDK sends one by
 default, so the model chooses. JSON wins whenever it is offered, because

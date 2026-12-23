@@ -20,7 +20,8 @@ declare function tokenTarget(tokenUrl: string, server: any): {
     url: string;
 } | null;
 declare function pointServers(def: any, path: string, method: string, warn?: (note: string) => void): Record<string, any>[] | undefined;
+declare function asciiLower(text: string): string;
 declare function findAuthPrefix(text: unknown): string | null;
 declare function declaresScheme(def: any, guide: any): boolean;
 declare function stringifyInfoScalars(node: any): any;
-export { topTransform, stringifyInfoScalars, resolveSecurity, primaryScheme, declaresScheme, withGuideSecurity, withGuideServers, guideDeclarationErrors, templateTokens, resolveSummary, ensureDescription, resolveWebsite, homepageFromServer, findAuthPrefix, tokenTarget, pointServers, };
+export { topTransform, asciiLower, stringifyInfoScalars, resolveSecurity, primaryScheme, declaresScheme, withGuideSecurity, withGuideServers, guideDeclarationErrors, templateTokens, resolveSummary, ensureDescription, resolveWebsite, homepageFromServer, findAuthPrefix, tokenTarget, pointServers, };

@@ -2876,8 +2876,17 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 			lastPart = part
 		}
 	}
+	// Mirrors ts/src/guide/heuristic01.ts: the record of another entity holds
+	// this one only in a member it requires.
+	var required map[string]bool
+	if m := xrefRE.FindStringSubmatch(resref); named && m != nil {
+		work, _ := data["work"].(map[string]any)
+		if otherRecord(work, cleanCmp(data, CanonizeCmpName(m[2])), ename) {
+			required = mergedRequired(resschema)
+		}
+	}
 	holdsRecord := func(prop any, key string) bool {
-		if !isEntityWrapperProp(prop) {
+		if !isEntityWrapperProp(prop) || (required != nil && !required[key]) {
 			return false
 		}
 		islist, known := propIsList(prop)
@@ -2931,6 +2940,21 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		listed = ""
 	}
 	return res, partprops, listed
+}
+
+// otherRecord mirrors ts/src/guide/heuristic01.ts: whether a component is the
+// record a route named for another entity reads, known before any route is named.
+func otherRecord(work map[string]any, cmp string, entname string) bool {
+	if cmp == entname {
+		return false
+	}
+	claimrecord, _ := work["claimrecord"].(map[string]string)
+	for _, name := range claimrecord {
+		if name == cmp {
+			return true
+		}
+	}
+	return false
 }
 
 // loadOneRecord mirrors ts/src/guide/heuristic01.ts: keyed as resolveOperation

@@ -1,15 +1,20 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.argsTransform = void 0;
+exports.pointCredential = pointCredential;
 exports.resolveArgExample = resolveArgExample;
 exports.routeArgNames = routeArgNames;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const types_1 = require("../types");
+const credential_1 = require("../credential");
+const contract_1 = require("./contract");
+const top_1 = require("./top");
 const argsTransform = async function (ctx) {
     const { apimodel, def } = ctx;
     const kit = apimodel.main[types_1.KIT];
     const swagger = null != def?.swagger;
+    const notes = new Set();
     let msg = 'args ';
     (0, jostraca_1.each)(kit.entity, (ment, entname) => {
         (0, jostraca_1.each)(ment.op, (mop, opname) => {
@@ -38,25 +43,42 @@ const argsTransform = async function (ctx) {
                     }
                 }
                 else {
-                    argdefs.push(...routeArgdefs(def, mpoint));
+                    argdefs.push(...routeArgdefs(def, mpoint, pointCredential(kit.info?.scheme, ctx.guide, def, ment.name, mop.name, mpoint), (note) => notes.add(note)));
                 }
                 resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger);
             });
         });
         msg += ment.name + ' ';
     });
+    for (const note of [...notes].sort()) {
+        ctx.warn?.({ note });
+    }
     return { ok: true, msg };
 };
 exports.argsTransform = argsTransform;
-function routeArgdefs(def, mpoint) {
+// A route's parameters, past each header that carries the point's credential.
+function routeArgdefs(def, mpoint, credential = new Map(), note) {
     const pathdef = def.paths?.[mpoint.o];
     const opdef = pathdef?.[mpoint.m.toLowerCase()];
-    return (0, utility_1.routeParams)(pathdef, opdef);
+    return (0, utility_1.routeParams)(pathdef, opdef).filter((argdef) => {
+        const scheme = 'header' === argdef?.in && 'string' === typeof argdef.name ?
+            credential.get((0, top_1.asciiLower)(argdef.name)) : undefined;
+        if (null != scheme) {
+            note?.('header parameter `' + argdef.name + '` of ' + mpoint.m + ' ' + mpoint.o +
+                ' ignored: scheme `' + scheme + '` sends the credential in it');
+        }
+        return null == scheme;
+    });
+}
+// The headers an apiKey scheme sends a REST point's key in.
+function pointCredential(schemes, guide, def, entname, opname, mpoint) {
+    const guideOp = (0, contract_1.ownGuideOp)(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m);
+    return (0, credential_1.credentialHeaders)(schemes, (0, credential_1.pointSecurity)(def, guideOp, mpoint));
 }
 // The names a caller gives a REST route's arguments, as this step names them.
-function routeArgNames(def, mpoint) {
+function routeArgNames(def, mpoint, credential) {
     const route = { ...mpoint, g: {} };
-    resolveArgs(undefined, { name: '' }, { name: '', points: [] }, route, routeArgdefs(def, mpoint), null != def?.swagger);
+    resolveArgs(undefined, { name: '' }, { name: '', points: [] }, route, routeArgdefs(def, mpoint, credential), null != def?.swagger);
     return Object.values(route.g).flat().map((arg) => arg.n);
 }
 // Locate the normalised root-field descriptor a GraphQL point came from.
@@ -86,8 +108,7 @@ function resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger) {
         if ('body' === argdef.in || 'formData' === argdef.in) {
             return;
         }
-        const specName = (0, utility_1.normalizeFieldName)(argdef.name);
-        const orig = (0, utility_1.depluralize)((0, jostraca_1.snakify)(specName));
+        const orig = (0, utility_1.canonizeParam)(argdef.name);
         if ('' === orig) {
             const ref = argdef?.$ref;
             ctx?.warn?.({
@@ -122,19 +143,18 @@ function resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger) {
         // A path argument is named by the lookup that names its segment, so the
         // two agree under a raw rename key, and one that fills a placeholder is
         // required, as OpenAPI requires; a GraphQL argument keeps its own flag.
-        // Any other rename map is keyed by the spec original or the snakified form.
+        // The type is read from the snake form, which the name patterns match.
         const path = 'param' === kind;
         const fills = path && placeholders.some((p) => p === argdef.name || (0, utility_1.canonizeParam)(p) === orig);
-        const renameMap = mpoint.r[kind];
-        const name = path ? (0, utility_1.paramName)(argdef.name, mpoint.r.param) :
-            (renameMap?.[specName] ?? renameMap?.[orig] ?? orig);
+        const renamed = (0, utility_1.renameTarget)(argdef.name, mpoint.r[kind]);
+        const name = renamed ?? (path ? orig : String(argdef.name));
         const schema = paramSchema(argdef);
         // The name the definition gives, which the SDK sends on the wire. The
         // model name beside it is only what a caller writes.
         const marg = {
             n: name,
             or: String(argdef.name),
-            t: (0, utility_1.inferFieldType)(name, (0, utility_1.validator)(schema?.type)),
+            t: (0, utility_1.inferFieldType)(renamed ?? orig, (0, utility_1.validator)(schema?.type)),
             k: kind,
             r: fills || !!argdef.required
         };

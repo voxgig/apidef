@@ -7,3 +7,4 @@ no-body	{"m":"POST","o":"/uploads","s":[{"lit":"uploads"}]}	{}
 json-body-fields	{"m":"POST","o":"/notes","s":[{"lit":"notes"}],"bf":["text","title"]}	{"bf":["text","title"]}
 json-body-declares-none	{"m":"POST","o":"/notes","s":[{"lit":"notes"}],"bf":false}	{"bf":false}
 json-body-beside-alternatives	{"m":"POST","o":"/notes","s":[{"lit":"notes"}],"rb":{"kind":"json","media":"application/json","alternatives":[{"kind":"raw","media":"application/xml"}]},"bf":["title"],"rs":{"kind":"json","media":"application/json"}}	{"rb":{"kind":"json","media":"application/json","alternatives":[{"kind":"raw","media":"application/xml"}]},"bf":["title"],"rs":{"kind":"json","media":"application/json"}}
+no-request-body	{"m":"POST","o":"/things/{id}/secrets","s":[{"lit":"things"},{"var":"id"},{"lit":"secrets"}],"nb":true}	{"nb":true}

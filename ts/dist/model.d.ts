@@ -154,6 +154,7 @@ type ModelPoint = {
     };
     rb?: ModelBody;
     bf?: string[] | false;
+    nb?: boolean;
     rs?: ModelBody;
     bn?: ModelBinary;
     sv?: ModelServer[];

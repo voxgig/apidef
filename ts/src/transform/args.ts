@@ -1,22 +1,27 @@
 
 
-import { each, snakify } from 'jostraca'
+import { each } from 'jostraca'
 
 import type { TransformResult, Transform } from '../transform'
 
 import {
-  depluralize,
   canonizeParam,
   inferFieldType,
   isFileType,
-  normalizeFieldName,
   paramName,
+  renameTarget,
   routeParams,
   validator,
 } from '../utility'
 
 
 import { KIT } from '../types'
+
+import { credentialHeaders, pointSecurity } from '../credential'
+
+import { ownGuideOp } from './contract'
+
+import { asciiLower } from './top'
 
 import type { KitModel } from '../types'
 
@@ -42,6 +47,7 @@ const argsTransform: Transform = async function(
   const { apimodel, def } = ctx
   const kit: KitModel = apimodel.main[KIT]
   const swagger = null != def?.swagger
+  const notes = new Set<string>()
 
   let msg = 'args '
 
@@ -74,7 +80,9 @@ const argsTransform: Transform = async function(
           }
         }
         else {
-          argdefs.push(...routeArgdefs(def, mpoint))
+          argdefs.push(...routeArgdefs(def, mpoint,
+            pointCredential(kit.info?.scheme, ctx.guide, def, ment.name, mop.name, mpoint),
+            (note: string) => notes.add(note)))
         }
 
         resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger)
@@ -85,22 +93,44 @@ const argsTransform: Transform = async function(
     msg += ment.name + ' '
   })
 
+  for (const note of [...notes].sort()) {
+    ctx.warn?.({ note })
+  }
+
   return { ok: true, msg }
 }
 
 
-function routeArgdefs(def: any, mpoint: ModelPoint): ParameterDef[] {
+// A route's parameters, past each header that carries the point's credential.
+function routeArgdefs(def: any, mpoint: ModelPoint, credential: Map<string, string> = new Map(),
+  note?: (text: string) => void): ParameterDef[] {
   const pathdef: PathDef = def.paths?.[mpoint.o]
   const opdef: MethodDef = (pathdef as any)?.[mpoint.m.toLowerCase()]
-  return routeParams(pathdef, opdef)
+  return routeParams(pathdef, opdef).filter((argdef: any) => {
+    const scheme = 'header' === argdef?.in && 'string' === typeof argdef.name ?
+      credential.get(asciiLower(argdef.name)) : undefined
+    if (null != scheme) {
+      note?.('header parameter `' + argdef.name + '` of ' + mpoint.m + ' ' + mpoint.o +
+        ' ignored: scheme `' + scheme + '` sends the credential in it')
+    }
+    return null == scheme
+  })
+}
+
+
+// The headers an apiKey scheme sends a REST point's key in.
+function pointCredential(schemes: any, guide: any, def: any, entname: string, opname: string,
+  mpoint: ModelPoint): Map<string, string> {
+  const guideOp = ownGuideOp(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m)
+  return credentialHeaders(schemes, pointSecurity(def, guideOp, mpoint))
 }
 
 
 // The names a caller gives a REST route's arguments, as this step names them.
-function routeArgNames(def: any, mpoint: ModelPoint): string[] {
+function routeArgNames(def: any, mpoint: ModelPoint, credential?: Map<string, string>): string[] {
   const route = { ...mpoint, g: {} } as ModelPoint
   resolveArgs(undefined, { name: '' } as ModelEntity, { name: '', points: [] } as unknown as ModelOp, route,
-    routeArgdefs(def, mpoint), null != def?.swagger)
+    routeArgdefs(def, mpoint, credential), null != def?.swagger)
   return Object.values(route.g).flat().map((arg: any) => arg.n)
 }
 
@@ -144,8 +174,7 @@ function resolveArgs(
       return
     }
 
-    const specName = normalizeFieldName(argdef.name)
-    const orig = depluralize(snakify(specName))
+    const orig = canonizeParam(argdef.name)
 
     if ('' === orig) {
       const ref = (argdef as any)?.$ref
@@ -182,19 +211,18 @@ function resolveArgs(
     // A path argument is named by the lookup that names its segment, so the
     // two agree under a raw rename key, and one that fills a placeholder is
     // required, as OpenAPI requires; a GraphQL argument keeps its own flag.
-    // Any other rename map is keyed by the spec original or the snakified form.
+    // The type is read from the snake form, which the name patterns match.
     const path = 'param' === kind
     const fills = path && placeholders.some((p) => p === argdef.name || canonizeParam(p) === orig)
-    const renameMap = mpoint.r[kind]
-    const name = path ? paramName(argdef.name, mpoint.r.param) :
-      (renameMap?.[specName] ?? renameMap?.[orig] ?? orig)
+    const renamed = renameTarget(argdef.name, mpoint.r[kind])
+    const name = renamed ?? (path ? orig : String(argdef.name))
     const schema = paramSchema(argdef)
     // The name the definition gives, which the SDK sends on the wire. The
     // model name beside it is only what a caller writes.
     const marg: ModelArg = {
       n: name,
       or: String(argdef.name),
-      t: inferFieldType(name, validator(schema?.type)),
+      t: inferFieldType(renamed ?? orig, validator(schema?.type)),
       k: kind,
       r: fills || !!argdef.required
     }
@@ -313,6 +341,7 @@ function resolveArgExample(argdef: any, schema: any): any {
 
 export {
   argsTransform,
+  pointCredential,
   resolveArgExample,
   routeArgNames,
 }

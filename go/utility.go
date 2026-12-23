@@ -1300,11 +1300,18 @@ func CanonizeParam(name string) string {
 
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-func ParamName(wire string, renames map[string]any) string {
+func RenameTarget(wire string, renames map[string]any) (string, bool) {
 	for _, key := range []string{wire, NormalizeFieldName(wire), CanonizeParam(wire)} {
 		if target, ok := renames[key].(string); ok && target != "" {
-			return target
+			return target, true
 		}
+	}
+	return "", false
+}
+
+func ParamName(wire string, renames map[string]any) string {
+	if target, ok := RenameTarget(wire, renames); ok {
+		return target
 	}
 	return CanonizeParam(wire)
 }
@@ -3036,6 +3043,12 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 		return ""
 	}
 
+	// Mirrors ts/src/utility.ts: a list of values beside data of the object's
+	// own is one of its fields.
+	if islist && !isRecordList(prop) && holdsOwnData(resprops) && !holdsPagePosition(resprops) {
+		return ""
+	}
+
 	// Mirrors ts/src/utility.ts: beside an `id` or other data, one object is
 	// the record's own. A single item sits beside status, paging or its
 	// metadata.
@@ -3458,6 +3471,43 @@ func mergedProperties(schema any) map[string]any {
 				}
 				if _, has := out[key]; !has {
 					out[key] = props[key]
+				}
+			}
+		}
+
+		if allOf, ok := m["allOf"].([]any); ok {
+			for _, member := range allOf {
+				visit(member)
+			}
+		}
+	}
+
+	visit(schema)
+	return out
+}
+
+// mergedRequired mirrors ts/src/utility.ts: the names a schema or one of its
+// allOf members requires.
+func mergedRequired(schema any) map[string]bool {
+	out := map[string]bool{}
+	seen := map[string]bool{}
+
+	var visit func(node any)
+	visit = func(node any) {
+		m, ok := node.(map[string]any)
+		if !ok || m == nil {
+			return
+		}
+		id := fmt.Sprintf("%p", m)
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+
+		if names, ok := m["required"].([]any); ok {
+			for _, name := range names {
+				if s, ok := name.(string); ok {
+					out[s] = true
 				}
 			}
 		}

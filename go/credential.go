@@ -43,6 +43,58 @@ func correctsSecurity(op map[string]any) bool {
 	return ok
 }
 
+// pointSecurity mirrors ts/src/credential.ts: the security list a REST point
+// is called under.
+func pointSecurity(def map[string]any, guideOp map[string]any, point map[string]any) any {
+	if correctsSecurity(guideOp) {
+		contract, _ := guideOp["contract"].(map[string]any)
+		return contract["security"]
+	}
+	return OperationFacts(def, point)["security"]
+}
+
+// credentialHeaders mirrors ts/src/credential.ts: the header each apiKey
+// scheme sends its key in, in lower case, and that scheme.
+func credentialHeaders(schemes any, security any) map[string]string {
+	described, _ := schemes.(map[string]any)
+	seen := map[string]bool{}
+	names := []string{}
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if reqs, ok := security.([]any); ok {
+		for _, req := range reqs {
+			if set, ok := req.(map[string]any); ok {
+				for name := range set {
+					add(name)
+				}
+			}
+		}
+	} else {
+		for name := range described {
+			add(name)
+		}
+	}
+	sortUTF16(names)
+	headers := map[string]string{}
+	for _, name := range names {
+		scheme, _ := described[name].(map[string]any)
+		kind, _ := scheme["type"].(string)
+		in, _ := scheme["in"].(string)
+		header, named := scheme["name"].(string)
+		if scheme == nil || !named || "apikey" != asciiLower(kind) || "header" != asciiLower(in) {
+			continue
+		}
+		if _, has := headers[asciiLower(header)]; !has {
+			headers[asciiLower(header)] = name
+		}
+	}
+	return headers
+}
+
 func routeSecurity(guide map[string]any, method, path string, security any) any {
 	corrections := guideOps(guide, method, path, false, correctsSecurity, nil)
 	if 1 == len(corrections) {

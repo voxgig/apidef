@@ -74,3 +74,6 @@ resprops	opname	expected
 {"data":{"$ref":"#/components/schemas/Character"},"info":{"type":"array","items":{"$ref":"#/components/schemas/Note"}}}	load	
 {"info":{"type":"object"},"results":{"type":"array","items":{"$ref":"#/components/schemas/Character"}}}	load	
 {"info":{"$ref":"#/components/schemas/PaginationInfo"},"data":{"type":"array","items":{"$ref":"#/components/schemas/Character"}}}	list	data
+{"mode":{"type":"string","enum":["off","on"]},"enabled_features":{"type":"array","items":{"type":"string","enum":["search","export","audit"]}},"strict":{"type":"boolean"}}	list	
+{"names":{"type":"array","items":{"type":"string"}},"next_cursor":{"type":"string"},"has_more":{"type":"boolean"}}	list	names
+{"names":{"type":"array","items":{"type":"string"}},"sampled":{"type":"boolean"},"next_cursor":{"type":"string"}}	list	names

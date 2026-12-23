@@ -1725,7 +1725,7 @@ function canonizeParam(name: string): string {
 
 // A guide may key a rename by the definition's spelling, its normalized form
 // or its canonical form.
-function paramName(wire: string, renames?: Record<string, any> | null): string {
+function renameTarget(wire: string, renames?: Record<string, any> | null): string | undefined {
   for (const key of [wire, normalizeFieldName(wire), canonizeParam(wire)]) {
     const target = null != renames && Object.prototype.hasOwnProperty.call(renames, key) ?
       renames[key] : undefined
@@ -1733,7 +1733,12 @@ function paramName(wire: string, renames?: Record<string, any> | null): string {
       return target
     }
   }
-  return canonizeParam(wire)
+  return undefined
+}
+
+
+function paramName(wire: string, renames?: Record<string, any> | null): string {
+  return renameTarget(wire, renames) ?? canonizeParam(wire)
 }
 
 
@@ -2743,6 +2748,12 @@ function singleEnvelope(resprops: any, opname: string): string | null {
     return null
   }
 
+  // A list of values beside data of the object's own is one of its fields,
+  // such as the features a settings record enables.
+  if (islist && !isRecordList(prop) && holdsOwnData(resprops) && !holdsPagePosition(resprops)) {
+    return null
+  }
+
   // Beside an `id` or other data, one object is the record's own, such as
   // Lob's link and its metadata. A single item sits beside status, paging or
   // its metadata.
@@ -3085,6 +3096,32 @@ function mergedProperties(schema: any): Record<string, any> | undefined {
 }
 
 
+// The names a schema or one of its allOf members requires.
+function mergedRequired(schema: any): Set<string> {
+  const out = new Set<string>()
+  const seen = new Set<any>()
+
+  const visit = (node: any) => {
+    if (null == node || 'object' !== typeof node || seen.has(node)) {
+      return
+    }
+    seen.add(node)
+
+    if (Array.isArray(node.required)) {
+      node.required.filter((name: any) => 'string' === typeof name)
+        .forEach((name: string) => out.add(name))
+    }
+
+    if (Array.isArray(node.allOf)) {
+      node.allOf.forEach(visit)
+    }
+  }
+
+  visit(schema)
+  return out
+}
+
+
 function isRecordSchema(schema: any): boolean {
   return null != schema && 'object' === typeof schema && (
     null != schema.properties || null != schema.allOf || 'object' === schema.type)
@@ -3317,6 +3354,7 @@ export {
   normalizeFieldName,
   canonizeParam,
   paramName,
+  renameTarget,
   humanTitle,
   foldName,
   prefixLeadingDigit,
@@ -3348,6 +3386,7 @@ export {
   sortedEntries,
   collapseScalarAllOf,
   isEntityWrapperProp,
+  isObjectSchema,
   itemEnvelopeKey,
   itemEnvelopeTransform,
   itemEnvelopeOf,
@@ -3366,6 +3405,7 @@ export {
   answersRecordMap,
   propIsList,
   mergedProperties,
+  mergedRequired,
   closedBodyTransform,
   requestWrapperOf,
   untaggedUnionBranches,

@@ -81,7 +81,7 @@
                 "ex": 20,
                 "explode": true,
                 "k": "query",
-                "n": "page_size",
+                "n": "pageSize",
                 "or": "pageSize",
                 "r": false,
                 "style": "form",
