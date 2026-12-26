@@ -308,10 +308,10 @@ func TestRelationSchemaRefusals(t *testing.T) {
 
 	refused := [][2]string{
 		{`ancestors:[[{kind:"param",entity:path($.main.kit.entity.moon)}]]`, "constraint"},
-		{`ancestors:[[{kind:"param",entity:path($.main.kit.entity.missing)}]]`, "rel_unresolved"},
+		{`ancestors:[[{kind:"param",entity:path($.main.kit.entity.missing)}]]`, "refer_unresolved"},
 		{`ancestors:[[{kind:"param",entity:path($.main.kit.entity.planet.fields)}]]`, "constraint"},
-		{`ancestors:[[{kind:"param",entity:path($.main.kit.flow.other)}]]`, "scalar_value"},
-		{`ancestors:[[{kind:"param",entity:"planet"}]]`, "rel_address"},
+		{`ancestors:[[{kind:"param",entity:path($.main.kit.flow.other)}]]`, "constraint"},
+		{`ancestors:[[{kind:"param",entity:"planet"}]]`, "refer_address"},
 		{`ancestors:[[{kind:"parent",entity:path($.main.kit.entity.planet)}]]`, ""},
 		{`ancestors:[[{entity:path($.main.kit.entity.planet)}]]`, ""},
 		{`ancestors:[[path($.main.kit.entity.planet)]]`, ""},
@@ -323,6 +323,31 @@ func TestRelationSchemaRefusals(t *testing.T) {
 	for _, row := range refused {
 		if _, err := unify(moon(row[0])); err == nil || !strings.Contains(err.Error(), row[1]) {
 			t.Errorf("%s: want a %q refusal, got %v", row[0], row[1], err)
+		}
+	}
+
+	// A project's own keys on the entity declare it again.
+	link := func(to string) string {
+		return moon(`ancestors:[[{kind:"param",entity:path($.main.kit.`+to+`)}]]`) + "\n"
+	}
+	for _, more := range []string{
+		"main:kit:entity:moon:{}",
+		"main:kit:entity:moon:active:false",
+		"main:kit:entity:moon:active:false\nmain:kit:entity:moon:short:\"A moon\"",
+		link("entity.planet"),
+	} {
+		kit, err := unify(link("entity.planet") + more)
+		if err != nil {
+			t.Errorf("%s: %v", more, err)
+			continue
+		}
+		wantJSON(t, more, relationsOf(kit, "moon"),
+			`{"ancestors":[[{"kind":"param","entity":"$.main.kit.entity.planet"}]]}`)
+
+		for _, wrong := range []string{"entity.missing", "entity.planet.fields", "area.sky"} {
+			if _, err := unify(link(wrong) + strings.ReplaceAll(more, "entity.planet", wrong)); err == nil {
+				t.Errorf("%s: not refused beside %s", wrong, more)
+			}
 		}
 	}
 
