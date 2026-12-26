@@ -60,6 +60,11 @@ function operationFacts(def: any, point: { m: string, o: string }): OperationFac
     facts.field = graphql
     facts.types = graphqlInputTypes(graphql, def.types || {})
     facts.typesScope = 'inputs'
+    // A schema declares no security, so a list here is the guide's.
+    if (undefined !== def.security) {
+      facts.security = def.security
+      facts.securitySource = 'definition'
+    }
     return facts
   }
 
@@ -82,6 +87,19 @@ function operationFacts(def: any, point: { m: string, o: string }): OperationFac
   facts.produces ??= def.produces
 
   return facts
+}
+
+
+// Whether the guide says which credential every operation needs. aontu drops
+// an empty list, so one says nothing.
+function guideRequires(guide: any): boolean {
+  return Array.isArray(guide?.require) && 0 < guide.require.length
+}
+
+
+// The definition with what the guide requires as its top-level security list.
+function guidedDef(def: any, guide: any): any {
+  return guideRequires(guide) ? { ...def, security: guide.require } : def
 }
 
 
@@ -140,13 +158,19 @@ function makeResolved(kind: string, def: any, guide: () => any = () => undefined
     kind,
     def,
     operation: (method: string, path: string, selector?: OperationSelector) => {
-      const facts = operationFacts(def, { m: method, o: path })
+      const given = guide()
+      const facts = operationFacts(guidedDef(def, given), { m: method, o: path })
       if (!facts) return undefined
-      const op = operationGuide(guide(), method, path, facts.protocol === 'graphql', selector)
+      const op = operationGuide(given, method, path, facts.protocol === 'graphql', selector)
+      const fromGuide = (key: string) => {
+        ;(facts.factSources ??= {})[key] = 'guide'
+        if ('security' === key) facts.securitySource = 'guide'
+      }
+      if ('definition' === facts.securitySource && guideRequires(given)) fromGuide('security')
       for (const key of ['requestBody', 'responses', 'parameters', 'security']) {
         if (op?.contract?.[key] !== undefined) {
           facts[key] = op.contract[key]
-          ;(facts.factSources ??= {})[key] = 'guide'
+          fromGuide(key)
         }
       }
       if (op?.live !== undefined) facts.live = op.live
@@ -185,6 +209,8 @@ export type {
 export {
   METHODS,
   guideOps,
+  guideRequires,
+  guidedDef,
   operationFacts,
   operationIndex,
   makeResolved,

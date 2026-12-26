@@ -2,7 +2,7 @@
 
 import { credential, routeSecurity } from './credential'
 import { isPathItem, METHOD_CONSIDER_ORDER } from './guide/heuristic01'
-import { operationFacts } from './resolved'
+import { guidedDef, operationFacts } from './resolved'
 import { sortedEntries } from './utility'
 
 
@@ -51,6 +51,7 @@ function leftOut(def: any, guide: any, declared: boolean): LeftOut {
   if (0 === on.length) return out
 
   const held: string[] = guide.leave.credential?.except ?? []
+  const given = guidedDef(def, guide)
 
   for (const [path, pdef] of sortedEntries(def?.paths ?? {})) {
     if (!isPathItem(path, pdef)) continue
@@ -58,7 +59,7 @@ function leftOut(def: any, guide: any, declared: boolean): LeftOut {
       const method = m.toUpperCase()
       if (null == METHOD_CONSIDER_ORDER[method] || !isObject(mdef)) continue
       const security = routeSecurity(guide, method, path,
-        operationFacts(def, { m: method, o: path })?.security)
+        operationFacts(given, { m: method, o: path })?.security)
       const by = on.filter((sw) => leaves(sw, mdef, security, declared, held))
       if (0 < by.length) out[method + ' ' + path] = by
     }

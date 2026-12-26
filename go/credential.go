@@ -28,9 +28,12 @@ func credential(security any, declared bool) string {
 	return "required"
 }
 
-// A GraphQL schema cannot say, so only a build option that makes the API
-// public settles it.
-func graphqlCredential(auth any) string {
+// A GraphQL schema cannot say, so only a list of the guide's settles it, or a
+// build option that makes the API public.
+func graphqlCredential(auth any, security any) string {
+	if security != nil {
+		return credential(security, true)
+	}
 	if auth == false {
 		return "none"
 	}
@@ -43,8 +46,8 @@ func correctsSecurity(op map[string]any) bool {
 	return ok
 }
 
-// pointSecurity mirrors ts/src/credential.ts: the security list a REST point
-// is called under.
+// pointSecurity mirrors ts/src/credential.ts: the security list a point is
+// called under.
 func pointSecurity(def map[string]any, guideOp map[string]any, point map[string]any) any {
 	if correctsSecurity(guideOp) {
 		contract, _ := guideOp["contract"].(map[string]any)
@@ -95,8 +98,8 @@ func credentialHeaders(schemes any, security any) map[string]string {
 	return headers
 }
 
-func routeSecurity(guide map[string]any, method, path string, security any) any {
-	corrections := guideOps(guide, method, path, false, correctsSecurity, nil)
+func routeSecurity(guide map[string]any, method, path string, security any, graphql bool) any {
+	corrections := guideOps(guide, method, path, graphql, correctsSecurity, nil)
 	if 1 == len(corrections) {
 		contract, _ := corrections[0]["contract"].(map[string]any)
 		return contract["security"]
@@ -106,12 +109,14 @@ func routeSecurity(guide map[string]any, method, path string, security any) any 
 
 func credentialCounts(def, guide map[string]any, declared bool, auth any) map[string]any {
 	counts := map[string]int{"required": 0, "optional": 0, "none": 0, "unspecified": 0}
-	for id, facts := range OperationIndex(def) {
+	for id, facts := range OperationIndex(guidedDef(def, guide)) {
 		method, path, _ := strings.Cut(id, " ")
-		if facts["protocol"] == "graphql" {
-			counts[graphqlCredential(auth)]++
+		graphql := facts["protocol"] == "graphql"
+		security := routeSecurity(guide, method, path, facts["security"], graphql)
+		if graphql {
+			counts[graphqlCredential(auth, security)]++
 		} else {
-			counts[credential(routeSecurity(guide, method, path, facts["security"]), declared)]++
+			counts[credential(security, declared)]++
 		}
 	}
 	return map[string]any{"required": counts["required"], "optional": counts["optional"],

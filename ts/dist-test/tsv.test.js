@@ -1399,16 +1399,27 @@ function relationText(chains) {
         });
     }
 });
+// Each row and, for one whose definition has a top-level security list, the
+// row again with that list as what its guide requires, which reads the same.
+function guidedRows(rows) {
+    return rows.flatMap((row) => 0 < (JSON.parse(row.spec).security?.length ?? 0) && null == JSON.parse(row.guide ?? '{}').require ?
+        [row, { ...row, name: row.name + ', its list in the guide', moves: true }] : [row]);
+}
+function movedList(row, def) {
+    const guide = JSON.parse(row.guide ?? '{}');
+    const { security, ...bare } = def;
+    return row.moves ? { def: bare, guide: { ...guide, require: security } } : { def, guide };
+}
 (0, node_test_1.describe)('tsv-security', () => {
     const rows = loadTsv('security');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
+    for (const row of guidedRows(rows)) {
         (0, node_test_1.test)(row.name, async () => {
-            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            const security = (0, top_2.resolveSecurity)(def);
+            const { def, guide } = movedList(row, await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }));
+            const security = (0, top_2.resolveSecurity)(def, guide);
             node_assert_1.default.deepStrictEqual(security?.scheme ?? null, JSON.parse(row.scheme));
             node_assert_1.default.deepStrictEqual(security?.requirement ?? null, JSON.parse(row.requirement));
-            node_assert_1.default.deepStrictEqual((0, top_2.primaryScheme)(def) ?? null, JSON.parse(row.primary));
+            node_assert_1.default.deepStrictEqual((0, top_2.primaryScheme)((0, resolved_1.guidedDef)(def, guide)) ?? null, JSON.parse(row.primary));
         });
     }
 });
@@ -1441,13 +1452,13 @@ function relationText(chains) {
 (0, node_test_1.describe)('tsv-client-credentials', () => {
     const rows = loadTsv('client-credentials');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
+    for (const row of guidedRows(rows)) {
         (0, node_test_1.test)(row.name, async () => {
             const warnings = [];
             const apimodel = { main: { kit: {} } };
             await (0, top_2.topTransform)({
                 apimodel,
-                def: await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }),
+                ...movedList(row, await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name })),
                 warn: (warning) => warnings.push(warning),
             });
             const exchanges = Object.fromEntries(Object.entries(apimodel.main.kit.info.scheme ?? {})
@@ -1955,11 +1966,14 @@ function flowPoint(spec) {
 (0, node_test_1.describe)('tsv-guide-security', () => {
     const rows = loadTsv('guide-security');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
+    for (const row of guidedRows(rows)) {
         (0, node_test_1.test)(row.name, async () => {
-            const def = await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
+            const spec = JSON.parse(row.spec);
+            const given = movedList(row, true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }));
+            const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) };
             const apimodel = { main: { kit: {} } };
-            await (0, top_2.topTransform)({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined });
+            await (0, top_2.topTransform)({ apimodel, ...given, opts, warn: () => undefined });
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.scheme ?? null, JSON.parse(row.scheme));
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.requirement ?? null, JSON.parse(row.requirement));
             node_assert_1.default.deepStrictEqual(apimodel.main.kit.info.auth ?? null, '' === row.auth ? null : JSON.parse(row.auth));
@@ -1971,12 +1985,11 @@ function flowPoint(spec) {
 (0, node_test_1.describe)('tsv-credential', () => {
     const rows = loadTsv('credential');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
+    for (const row of guidedRows(rows)) {
         (0, node_test_1.test)(row.name, async () => {
             const spec = JSON.parse(row.spec);
-            const def = true === spec.graphql ? spec :
-                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            const guide = JSON.parse(row.guide);
+            const { def, guide } = movedList(row, true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }));
             const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) };
             const apimodel = { main: { kit: {} } };
             await (0, top_2.topTransform)({ apimodel, def, guide, opts, warn: () => undefined });
@@ -2076,12 +2089,11 @@ function flowPoint(spec) {
 (0, node_test_1.describe)('tsv-leave-out', () => {
     const rows = loadTsv('leave-out');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
-    for (const row of rows) {
+    for (const row of guidedRows(rows)) {
         (0, node_test_1.test)(row.name, async () => {
             const spec = JSON.parse(row.spec);
-            const def = true === spec.graphql ? spec :
-                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name });
-            const guide = JSON.parse(row.guide);
+            const { def, guide } = movedList(row, true === spec.graphql ? spec :
+                await (0, parse_1.parse)('OpenAPI', row.spec, { file: row.name }));
             node_assert_1.default.deepStrictEqual((0, leave_1.leftOut)(def, guide, (0, top_2.declaresScheme)(def, guide)), JSON.parse(row.routes));
             const apimodel = { main: { kit: {} } };
             await (0, top_2.topTransform)({ apimodel, def, guide, opts: {}, warn: () => undefined });

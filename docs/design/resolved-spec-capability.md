@@ -49,8 +49,9 @@ file says at that path:
 - **Parameters merge two levels.** An OpenAPI path item may declare parameters
   shared by every operation under it; the operation adds its own. A consumer
   reading only the operation would miss the shared ones.
-- **Security defaults from the document**, and `securitySource` records
-  whether it came from the operation, the document, or neither. The model
+- **Security defaults from the document**, or from the guide's `require`
+  where that stands in for it, and `securitySource` records whether it came
+  from the operation, the document, the guide, or none of them. The model
   carries one resolved `kit.info.security`, which cannot express an operation
   that needs no authentication — and Vercel has such operations.
 - **Two names for one fact.** swagger2 writes `securityDefinitions`; OpenAPI 3

@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Voxgig Ltd, MIT License */
 
-import { guideOps, operationFacts, operationIndex } from './resolved'
+import { guidedDef, guideOps, operationFacts, operationIndex } from './resolved'
 import { asciiLower } from './transform/top'
 
 
@@ -27,10 +27,11 @@ function credential(security: any, declared: boolean): Credential {
 }
 
 
-// A GraphQL schema cannot say, so only a build option that makes the API
-// public settles it.
-function graphqlCredential(auth: any): Credential {
-  return false === auth ? 'none' : 'unspecified'
+// A GraphQL schema cannot say, so only a list of the guide's settles it, or a
+// build option that makes the API public.
+function graphqlCredential(auth: any, security?: any): Credential {
+  return null != security ? credential(security, true) :
+    false === auth ? 'none' : 'unspecified'
 }
 
 
@@ -39,8 +40,8 @@ function correctsSecurity(op: any): boolean {
 }
 
 
-// The security list a REST point is called under: its guide op's, else the
-// definition's.
+// The security list a point is called under: its guide op's, else the
+// definition's, as `guidedDef` gives it.
 function pointSecurity(def: any, guideOp: any, point: { m: string, o: string }): any {
   return correctsSecurity(guideOp) ? guideOp.contract.security : operationFacts(def, point)?.security
 }
@@ -72,19 +73,21 @@ function lowerText(value: any): string | undefined {
 }
 
 
-function routeSecurity(guide: any, method: string, path: string, security: any): any {
-  const corrections = guideOps(guide, method, path, false, correctsSecurity)
+function routeSecurity(guide: any, method: string, path: string, security: any,
+  graphql = false): any {
+  const corrections = guideOps(guide, method, path, graphql, correctsSecurity)
   return 1 === corrections.length ? corrections[0].contract.security : security
 }
 
 
 function credentialCounts(def: any, guide: any, declared: boolean, auth: any): CredentialCounts {
   const counts: CredentialCounts = { required: 0, optional: 0, none: 0, unspecified: 0 }
-  for (const [id, facts] of Object.entries(operationIndex(def))) {
+  for (const [id, facts] of Object.entries(operationIndex(guidedDef(def, guide)))) {
     const space = id.indexOf(' ')
-    counts['graphql' === facts.protocol ? graphqlCredential(auth) :
-      credential(routeSecurity(guide, id.slice(0, space), id.slice(space + 1), facts.security),
-        declared)]++
+    const graphql = 'graphql' === facts.protocol
+    const security =
+      routeSecurity(guide, id.slice(0, space), id.slice(space + 1), facts.security, graphql)
+    counts[graphql ? graphqlCredential(auth, security) : credential(security, declared)]++
   }
   return counts
 }

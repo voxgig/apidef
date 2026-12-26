@@ -133,6 +133,10 @@ guide: security: &: {
 }
 
 
+# Stands in for the definition's top-level security list. aontu drops an empty one, which says nothing.
+guide: require?: [ &: { &: [ &: string ] } ]
+
+
 # Servers by name: a url the definition declares names its server, and any other adds one.
 guide: server: &: {
   url?: string

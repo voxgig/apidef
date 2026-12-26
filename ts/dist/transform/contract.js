@@ -3,11 +3,13 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.contractTransform = void 0;
 exports.ownGuideOp = ownGuideOp;
 const credential_1 = require("../credential");
+const resolved_1 = require("../resolved");
 const top_1 = require("./top");
 const contractTransform = async (ctx) => {
     const def = ctx.def || {};
     const auth = ctx.apimodel.main.kit.info?.auth;
     const declared = (0, top_1.declaresScheme)(def, ctx.guide);
+    const given = (0, resolved_1.guidedDef)(def, ctx.guide);
     // A path item's servers reach each of its points: each note once, sorted so
     // the warnings do not depend on the order the points are visited in.
     const notes = new Set();
@@ -29,8 +31,8 @@ const contractTransform = async (ctx) => {
                 // docs/design/resolved-spec-capability.md
                 point.co = { version: 2, id: point.m + ' ' + point.o,
                     source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' };
-                point.cr = graphql ? (0, credential_1.graphqlCredential)(auth) :
-                    (0, credential_1.credential)((0, credential_1.pointSecurity)(def, guideOp, point), declared);
+                const security = (0, credential_1.pointSecurity)(given, guideOp, point);
+                point.cr = graphql ? (0, credential_1.graphqlCredential)(auth, security) : (0, credential_1.credential)(security, declared);
                 const servers = (0, top_1.pointServers)(def, point.o, point.m, (note) => notes.add(note));
                 if (null != servers) {
                     point.sv = servers;

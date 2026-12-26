@@ -25,16 +25,17 @@ function credential(security, declared) {
         return 'none';
     return security.every(namesScheme) ? 'required' : 'optional';
 }
-// A GraphQL schema cannot say, so only a build option that makes the API
-// public settles it.
-function graphqlCredential(auth) {
-    return false === auth ? 'none' : 'unspecified';
+// A GraphQL schema cannot say, so only a list of the guide's settles it, or a
+// build option that makes the API public.
+function graphqlCredential(auth, security) {
+    return null != security ? credential(security, true) :
+        false === auth ? 'none' : 'unspecified';
 }
 function correctsSecurity(op) {
     return op?.contract?.security !== undefined;
 }
-// The security list a REST point is called under: its guide op's, else the
-// definition's.
+// The security list a point is called under: its guide op's, else the
+// definition's, as `guidedDef` gives it.
 function pointSecurity(def, guideOp, point) {
     return correctsSecurity(guideOp) ? guideOp.contract.security : (0, resolved_1.operationFacts)(def, point)?.security;
 }
@@ -60,16 +61,17 @@ function credentialHeaders(schemes, security) {
 function lowerText(value) {
     return 'string' === typeof value ? (0, top_1.asciiLower)(value) : undefined;
 }
-function routeSecurity(guide, method, path, security) {
-    const corrections = (0, resolved_1.guideOps)(guide, method, path, false, correctsSecurity);
+function routeSecurity(guide, method, path, security, graphql = false) {
+    const corrections = (0, resolved_1.guideOps)(guide, method, path, graphql, correctsSecurity);
     return 1 === corrections.length ? corrections[0].contract.security : security;
 }
 function credentialCounts(def, guide, declared, auth) {
     const counts = { required: 0, optional: 0, none: 0, unspecified: 0 };
-    for (const [id, facts] of Object.entries((0, resolved_1.operationIndex)(def))) {
+    for (const [id, facts] of Object.entries((0, resolved_1.operationIndex)((0, resolved_1.guidedDef)(def, guide)))) {
         const space = id.indexOf(' ');
-        counts['graphql' === facts.protocol ? graphqlCredential(auth) :
-            credential(routeSecurity(guide, id.slice(0, space), id.slice(space + 1), facts.security), declared)]++;
+        const graphql = 'graphql' === facts.protocol;
+        const security = routeSecurity(guide, id.slice(0, space), id.slice(space + 1), facts.security, graphql);
+        counts[graphql ? graphqlCredential(auth, security) : credential(security, declared)]++;
     }
     return counts;
 }

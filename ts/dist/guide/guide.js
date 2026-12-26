@@ -187,7 +187,8 @@ async function unifyGuide(ctx) {
             return model;
         };
         let guideModel = unify();
-        errs.push(...(0, top_1.guideDeclarationErrors)(guideModel.guide, ctx.def).map((msg) => new Error(msg)));
+        errs.push(...(0, top_1.guideDeclarationErrors)(guideModel.guide, ctx.def, ctx.opts?.auth)
+            .map((msg) => new Error(msg)));
         handleErrors(ctx, errs);
         // The switches are read from the project's guide, so the base guide
         // marks what they leave out only after a first unification.

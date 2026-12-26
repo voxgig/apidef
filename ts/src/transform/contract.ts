@@ -1,12 +1,14 @@
 // Point contracts. See docs/design/resolved-spec-capability.md
 import type { Transform } from '../transform'
 import { credential, graphqlCredential, pointSecurity } from '../credential'
+import { guidedDef } from '../resolved'
 import { declaresScheme, pointServers } from './top'
 
 export const contractTransform: Transform = async (ctx: any) => {
   const def = ctx.def || {}
   const auth = ctx.apimodel.main.kit.info?.auth
   const declared = declaresScheme(def, ctx.guide)
+  const given = guidedDef(def, ctx.guide)
   // A path item's servers reach each of its points: each note once, sorted so
   // the warnings do not depend on the order the points are visited in.
   const notes = new Set<string>()
@@ -27,8 +29,8 @@ export const contractTransform: Transform = async (ctx: any) => {
         // docs/design/resolved-spec-capability.md
         point.co = { version: 2, id: point.m + ' ' + point.o,
           source: graphql ? 'graphql' : def.swagger ? 'swagger2' : 'openapi3' }
-        point.cr = graphql ? graphqlCredential(auth) :
-          credential(pointSecurity(def, guideOp, point), declared)
+        const security = pointSecurity(given, guideOp, point)
+        point.cr = graphql ? graphqlCredential(auth, security) : credential(security, declared)
         const servers = pointServers(def, point.o, point.m, (note) => notes.add(note))
         if (null != servers) {
           point.sv = servers

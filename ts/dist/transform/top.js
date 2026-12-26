@@ -84,6 +84,7 @@ const topTransform = async function (ctx) {
     }
     let security = null;
     let unsecured = false;
+    const given = (0, resolved_1.guidedDef)(def, guide);
     if (true === def.graphql) {
         // A GraphQL schema NEVER declares HTTP auth, so specDeclaresAuth would
         // report every secured GraphQL API (Linear included) as public and
@@ -96,7 +97,7 @@ const topTransform = async function (ctx) {
                 unsecured = true;
             }
             else {
-                const name = authopt.scheme ?? 'apikey';
+                const name = graphqlScheme(authopt);
                 security = {
                     scheme: {
                         [name]: {
@@ -110,17 +111,20 @@ const topTransform = async function (ctx) {
                 };
             }
         }
+        if ((0, resolved_1.guideRequires)(guide)) {
+            security = resolveSecurity(def, guide, security?.scheme);
+        }
     }
-    else if (!specDeclaresAuth(def)) {
+    else if (!specDeclaresAuth(given)) {
         unsecured = true;
     }
     else {
-        security = resolveSecurity(def);
+        security = resolveSecurity(def, guide);
     }
     // A scheme the guide declares secures even an API the definition leaves open.
     security = withGuideSecurity(security, guide, def);
     if (null != security) {
-        withExchanges(ctx, def, security, kit.info.servers[0]);
+        withExchanges(ctx, given, security, kit.info.servers[0]);
         kit.info.scheme = security.scheme;
         kit.info.requirement = security.requirement;
     }
@@ -334,12 +338,15 @@ function isHttpUrl(v) {
 // Each set of schemes the operations accept, read from each operation's list,
 // else the definition's: the primary's set first, the rest as they first
 // appear. A definition that applies no scheme falls back to its primary one,
-// alone.
-function resolveSecurity(def) {
-    const schemes = securitySchemes(def);
-    const opsecurity = operationSecurity(def);
-    const primary = primaryScheme(def);
-    let requirement = primaryFirst(schemeSets(0 < opsecurity.length ? opsecurity : [def.security], declaredIn(schemes)), primary);
+// alone. A list the guide requires may name the guide's schemes too; `option`
+// describes those a build option declares for a GraphQL schema.
+function resolveSecurity(def, guide, option) {
+    const given = (0, resolved_1.guidedDef)(def, guide);
+    const own = (0, resolved_1.guideRequires)(guide) && isObject(guide.security) ? guide.security : {};
+    const defined = option ?? securitySchemes(def);
+    const opsecurity = operationSecurity(given);
+    const primary = primaryScheme(given, defined, own);
+    let requirement = primaryFirst(schemeSets(0 < opsecurity.length ? opsecurity : [given.security], declaredIn({ ...defined, ...own })), primary);
     if (0 === requirement.length) {
         if (null == primary) {
             return null;
@@ -349,7 +356,8 @@ function resolveSecurity(def) {
     const scheme = {};
     for (const name of requirement.flat()) {
         if (!hasOwn(scheme, name)) {
-            putOwn(scheme, name, describeScheme(def, schemes[name]));
+            putOwn(scheme, name, hasOwn(own, name) ? guideScheme(def, own[name]) :
+                null != option ? option[name] : describeScheme(def, defined[name]));
         }
     }
     return { scheme, requirement };
@@ -367,10 +375,10 @@ function primaryFirst(sets, primary) {
     return 0 < at ? [sets[at], ...sets.slice(0, at), ...sets.slice(at + 1)] : sets;
 }
 // The scheme a client would send alone: the one every secured operation lists
-// first, else the definition's first, else the first declared scheme.
-function primaryScheme(def) {
-    const schemes = securitySchemes(def);
-    const declared = declaredIn(schemes);
+// first, else the definition's first, else the first declared scheme. A list
+// may name one of `guided` as well.
+function primaryScheme(def, schemes = securitySchemes(def), guided = {}) {
+    const declared = declaredIn({ ...schemes, ...guided });
     const firsts = new Set(operationSecurity(def).map((reqs) => firstSingleScheme(reqs, declared)));
     firsts.delete(undefined);
     const name = (1 === firsts.size ? [...firsts][0] : undefined) ??
@@ -491,7 +499,8 @@ function definedScheme(def, name) {
 // A guide scheme marked primary comes first, then the definition's sets, then
 // every other guide scheme in key order. A server's set follows when it holds
 // a definition scheme no set holds, so the model describes every scheme a
-// server names.
+// server names. Of a guide that says what operations require, a scheme one of
+// those sets holds is sent as that set says: one marked primary leads with it.
 function withGuideSecurity(security, guide, def) {
     const declared = isObject(guide?.security) ? guide.security : {};
     const names = (0, utility_1.sortedKeys)(declared).filter((name) => isObject(declared[name]));
@@ -512,13 +521,16 @@ function withGuideSecurity(security, guide, def) {
         }
     };
     const fromGuide = (name) => guideScheme(def, declared[name]);
-    for (const name of primary) {
+    const accepted = security?.requirement ?? [];
+    const held = new Set((0, resolved_1.guideRequires)(guide) ? accepted.flat() : []);
+    const alone = (name) => !held.has(name);
+    for (const name of primary.filter(alone)) {
         add([name], fromGuide);
     }
-    for (const set of security?.requirement ?? []) {
+    for (const set of primaryFirst(accepted, primary.find((name) => held.has(name)))) {
         add(set, (name) => security.scheme[name]);
     }
-    for (const name of names) {
+    for (const name of names.filter(alone)) {
         add([name], fromGuide);
     }
     const described = (name) => hasOwn(out.scheme, name);
@@ -637,8 +649,9 @@ function guideError(...parts) {
 function tick(name) {
     return '`' + name + '`';
 }
-// The guide stage fails on these as it does on a schema error.
-function guideDeclarationErrors(guide, def) {
+// The guide stage fails on these as it does on a schema error. `auth` is the
+// build option that declares a GraphQL schema's scheme.
+function guideDeclarationErrors(guide, def, auth) {
     const errs = [];
     const security = isObject(guide?.security) ? guide.security : {};
     const servers = isObject(guide?.server) ? guide.server : {};
@@ -687,7 +700,19 @@ function guideDeclarationErrors(guide, def) {
                 ' is not a security scheme the definition or the guide declares'));
         }
     }
+    const option = true === def?.graphql && null != auth ? graphqlScheme(auth) : undefined;
+    const required = (0, resolved_1.guideRequires)(guide) ? guide.require.flatMap((req) => schemeSet(req) ?? []) : [];
+    for (const scheme of new Set(required)) {
+        if (!declared(scheme) && scheme !== option) {
+            errs.push(guideError('require', 'scheme ' + tick(scheme) +
+                ' is not a security scheme the definition or the guide declares'));
+        }
+    }
     return errs;
+}
+// The name of the scheme a build option declares for a GraphQL schema.
+function graphqlScheme(auth) {
+    return false === auth.active ? undefined : auth.scheme ?? 'apikey';
 }
 function serverSchemeErrors(where, scheme, declared) {
     if (declared(scheme)) {
@@ -1082,7 +1107,7 @@ function specDeclaresAuth(def) {
 // A guide entry counts as a scheme when withGuideSecurity reads it as one.
 function declaresScheme(def, guide) {
     const declared = isObject(guide?.security) ? guide.security : {};
-    return specDeclaresAuth(def) || Object.values(declared).some(isObject);
+    return specDeclaresAuth((0, resolved_1.guidedDef)(def, guide)) || Object.values(declared).some(isObject);
 }
 function stringifyInfoScalars(node) {
     if (null == node)

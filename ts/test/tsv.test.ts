@@ -69,7 +69,7 @@ import {
   transformPlace,
 } from '../dist/transform/field'
 
-import { makeResolved, operationIndex } from '../dist/resolved'
+import { guidedDef, makeResolved, operationIndex } from '../dist/resolved'
 import { credentialHeaders } from '../dist/credential'
 import { contractTransform } from '../dist/transform/contract'
 import { sortPoints } from '../dist/transform/select'
@@ -1737,16 +1737,33 @@ describe('tsv-select', () => {
 })
 
 
+// Each row and, for one whose definition has a top-level security list, the
+// row again with that list as what its guide requires, which reads the same.
+function guidedRows(rows: any[]): any[] {
+  return rows.flatMap((row) =>
+    0 < (JSON.parse(row.spec).security?.length ?? 0) && null == JSON.parse(row.guide ?? '{}').require ?
+      [row, { ...row, name: row.name + ', its list in the guide', moves: true }] : [row])
+}
+
+
+function movedList(row: any, def: any): { def: any, guide: any } {
+  const guide = JSON.parse(row.guide ?? '{}')
+  const { security, ...bare } = def
+  return row.moves ? { def: bare, guide: { ...guide, require: security } } : { def, guide }
+}
+
+
 describe('tsv-security', () => {
   const rows = loadTsv('security')
   test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
+  for (const row of guidedRows(rows)) {
     test(row.name, async () => {
-      const def = await parse('OpenAPI', row.spec, { file: row.name })
-      const security = resolveSecurity(def)
+      const { def, guide } =
+        movedList(row, await parse('OpenAPI', row.spec, { file: row.name }))
+      const security = resolveSecurity(def, guide)
       assert.deepStrictEqual(security?.scheme ?? null, JSON.parse(row.scheme))
       assert.deepStrictEqual(security?.requirement ?? null, JSON.parse(row.requirement))
-      assert.deepStrictEqual(primaryScheme(def) ?? null, JSON.parse(row.primary))
+      assert.deepStrictEqual(primaryScheme(guidedDef(def, guide)) ?? null, JSON.parse(row.primary))
     })
   }
 })
@@ -1786,13 +1803,13 @@ describe('tsv-token-target', () => {
 describe('tsv-client-credentials', () => {
   const rows = loadTsv('client-credentials')
   test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
+  for (const row of guidedRows(rows)) {
     test(row.name, async () => {
       const warnings: any[] = []
       const apimodel: any = { main: { kit: {} } }
       await topTransform({
         apimodel,
-        def: await parse('OpenAPI', row.spec, { file: row.name }),
+        ...movedList(row, await parse('OpenAPI', row.spec, { file: row.name })),
         warn: (warning: any) => warnings.push(warning),
       })
       const exchanges = Object.fromEntries(Object.entries<any>(apimodel.main.kit.info.scheme ?? {})
@@ -2392,11 +2409,14 @@ describe('tsv-flow-textfield', () => {
 describe('tsv-guide-security', () => {
   const rows = loadTsv('guide-security')
   test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
+  for (const row of guidedRows(rows)) {
     test(row.name, async () => {
-      const def = await parse('OpenAPI', row.spec, { file: row.name })
+      const spec = JSON.parse(row.spec)
+      const given = movedList(row, true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name }))
+      const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) }
       const apimodel: any = { main: { kit: {} } }
-      await topTransform({ apimodel, def, guide: JSON.parse(row.guide), warn: () => undefined })
+      await topTransform({ apimodel, ...given, opts, warn: () => undefined })
       assert.deepStrictEqual(apimodel.main.kit.info.scheme ?? null, JSON.parse(row.scheme))
       assert.deepStrictEqual(apimodel.main.kit.info.requirement ?? null, JSON.parse(row.requirement))
       assert.deepStrictEqual(apimodel.main.kit.info.auth ?? null,
@@ -2411,12 +2431,11 @@ describe('tsv-guide-security', () => {
 describe('tsv-credential', () => {
   const rows = loadTsv('credential')
   test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
+  for (const row of guidedRows(rows)) {
     test(row.name, async () => {
       const spec = JSON.parse(row.spec)
-      const def = true === spec.graphql ? spec :
-        await parse('OpenAPI', row.spec, { file: row.name })
-      const guide = JSON.parse(row.guide)
+      const { def, guide } = movedList(row, true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name }))
       const opts = '' === row.option ? {} : { auth: JSON.parse(row.option) }
       const apimodel: any = { main: { kit: {} } }
       await topTransform({ apimodel, def, guide, opts, warn: () => undefined })
@@ -2533,12 +2552,11 @@ describe('tsv-guide-declaration-errors', () => {
 describe('tsv-leave-out', () => {
   const rows = loadTsv('leave-out')
   test('has rows', () => assert.ok(0 < rows.length))
-  for (const row of rows) {
+  for (const row of guidedRows(rows)) {
     test(row.name, async () => {
       const spec = JSON.parse(row.spec)
-      const def = true === spec.graphql ? spec :
-        await parse('OpenAPI', row.spec, { file: row.name })
-      const guide = JSON.parse(row.guide)
+      const { def, guide } = movedList(row, true === spec.graphql ? spec :
+        await parse('OpenAPI', row.spec, { file: row.name }))
       assert.deepStrictEqual(leftOut(def, guide, declaresScheme(def, guide)),
         JSON.parse(row.routes))
 

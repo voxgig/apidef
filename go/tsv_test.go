@@ -2720,22 +2720,64 @@ func TestTsvSelect(t *testing.T) {
 	}
 }
 
+// guidedRows mirrors ts/test/tsv.test.ts: each row and, for one whose
+// definition has a top-level security list, the row again with that list as
+// what its guide requires, which reads the same.
+func guidedRows(t *testing.T, rows []tsvRow) []tsvRow {
+	t.Helper()
+	out := []tsvRow{}
+	for _, row := range rows {
+		out = append(out, row)
+		var spec map[string]any
+		unmarshalCol(t, row, "spec", &spec)
+		list, _ := spec["security"].([]any)
+		if 0 < len(list) && rowGuide(t, row)["require"] == nil {
+			moved := maps.Clone(row)
+			moved["name"] += ", its list in the guide"
+			moved["moves"] = "true"
+			out = append(out, moved)
+		}
+	}
+	return out
+}
+
+func rowGuide(t *testing.T, row tsvRow) map[string]any {
+	t.Helper()
+	guide := map[string]any{}
+	if row["guide"] != "" {
+		unmarshalCol(t, row, "guide", &guide)
+	}
+	return guide
+}
+
+func movedList(t *testing.T, row tsvRow, def map[string]any) (map[string]any, map[string]any) {
+	t.Helper()
+	guide := rowGuide(t, row)
+	if row["moves"] != "" {
+		def = maps.Clone(def)
+		guide["require"] = def["security"]
+		delete(def, "security")
+	}
+	return def, guide
+}
+
 func TestTsvSecurity(t *testing.T) {
 	rows := loadTsv(t, "security")
 	if len(rows) == 0 {
 		t.Fatal("no security rows loaded")
 	}
-	for _, row := range rows {
+	for _, row := range guidedRows(t, rows) {
 		t.Run(row["name"], func(t *testing.T) {
 			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
 			if err != nil {
 				t.Fatal(err)
 			}
+			def, guide := movedList(t, row, def)
 			var scheme, requirement, primary any
-			if found := resolveSecurity(def); found != nil {
+			if found := resolveSecurity(def, guide, nil); found != nil {
 				scheme, requirement = found.scheme, found.requirement
 			}
-			if name, ok := primaryScheme(def); ok {
+			if name, ok := primaryScheme(guidedDef(def, guide)); ok {
 				primary = name
 			}
 			for _, col := range []struct {
@@ -2782,15 +2824,17 @@ func TestTsvClientCredentials(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("no client-credentials rows loaded")
 	}
-	for _, row := range rows {
+	for _, row := range guidedRows(t, rows) {
 		t.Run(row["name"], func(t *testing.T) {
 			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
 			if err != nil {
 				t.Fatal(err)
 			}
+			def, guide := movedList(t, row, def)
 			warn := MakeWarner("warning", nil)
 			ctx := &ApiDefContext{
 				Def:      def,
+				Guide:    guide,
 				Warn:     warn,
 				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{}}},
 			}
@@ -2873,17 +2917,26 @@ func TestTsvGuideSecurity(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("no guide-security rows loaded")
 	}
-	for _, row := range rows {
+	for _, row := range guidedRows(t, rows) {
 		t.Run(row["name"], func(t *testing.T) {
-			def, err := Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]})
-			if err != nil {
-				t.Fatal(err)
+			var def map[string]any
+			unmarshalCol(t, row, "spec", &def)
+			if def["graphql"] != true {
+				var err error
+				if def, err = Parse("OpenAPI", row["spec"], map[string]string{"file": row["name"]}); err != nil {
+					t.Fatal(err)
+				}
 			}
-			var guide map[string]any
-			unmarshalCol(t, row, "guide", &guide)
+			def, guide := movedList(t, row, def)
+			opts := ApiDefOptions{}
+			if row["option"] != "" {
+				opts.Auth = &ApiDefAuthOption{}
+				unmarshalCol(t, row, "option", opts.Auth)
+			}
 			ctx := &ApiDefContext{
 				Def:      def,
 				Guide:    guide,
+				Opts:     opts,
 				Warn:     MakeWarner("warning", nil),
 				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{}}},
 			}
@@ -2917,7 +2970,7 @@ func TestTsvCredential(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("no credential rows loaded")
 	}
-	for _, row := range rows {
+	for _, row := range guidedRows(t, rows) {
 		t.Run(row["name"], func(t *testing.T) {
 			var def map[string]any
 			unmarshalCol(t, row, "spec", &def)
@@ -2927,8 +2980,7 @@ func TestTsvCredential(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			var guide map[string]any
-			unmarshalCol(t, row, "guide", &guide)
+			def, guide := movedList(t, row, def)
 			opts := ApiDefOptions{}
 			if row["option"] != "" {
 				opts.Auth = &ApiDefAuthOption{}
@@ -3146,7 +3198,7 @@ func TestTsvGuideDeclarationErrors(t *testing.T) {
 			var want []string
 			unmarshalCol(t, row, "guide", &guide)
 			unmarshalCol(t, row, "errors", &want)
-			if got := guideDeclarationErrors(guide, def); !reflect.DeepEqual(got, want) {
+			if got := guideDeclarationErrors(guide, def, nil); !reflect.DeepEqual(got, want) {
 				t.Errorf("errors\ngot  %q\nwant %q", got, want)
 			}
 		})
@@ -3158,7 +3210,7 @@ func TestTsvLeaveOut(t *testing.T) {
 	if len(rows) == 0 {
 		t.Fatal("no leave-out rows loaded")
 	}
-	for _, row := range rows {
+	for _, row := range guidedRows(t, rows) {
 		t.Run(row["name"], func(t *testing.T) {
 			var def map[string]any
 			unmarshalCol(t, row, "spec", &def)
@@ -3168,9 +3220,8 @@ func TestTsvLeaveOut(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			var guide map[string]any
+			def, guide := movedList(t, row, def)
 			var wantRoutes, wantCounts any
-			unmarshalCol(t, row, "guide", &guide)
 			unmarshalCol(t, row, "routes", &wantRoutes)
 			unmarshalCol(t, row, "counts", &wantCounts)
 			if got := leftOut(def, guide, declaresScheme(def, guide)); !jsonEqual(got, wantRoutes) {

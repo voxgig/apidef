@@ -2,6 +2,7 @@ package apidef
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 )
 
@@ -63,8 +64,14 @@ func OperationFacts(def map[string]any, point map[string]any) ResolvedOperation 
 	}
 	if graphql != nil {
 		types, _ := def["types"].(map[string]any)
-		return ResolvedOperation{"protocol": "graphql", "field": graphql,
+		facts := ResolvedOperation{"protocol": "graphql", "field": graphql,
 			"types": graphqlInputTypes(graphql, types), "typesScope": "inputs"}
+		// A schema declares no security, so a list here is the guide's.
+		if value, ok := def["security"]; ok {
+			facts["security"] = value
+			facts["securitySource"] = "definition"
+		}
+		return facts
 	}
 	if method == nil {
 		return nil
@@ -102,6 +109,23 @@ func OperationFacts(def map[string]any, point map[string]any) ResolvedOperation 
 		}
 	}
 	return facts
+}
+
+// guideRequires mirrors ts/src/resolved.ts.
+func guideRequires(guide map[string]any) bool {
+	require, _ := guide["require"].([]any)
+	return 0 < len(require)
+}
+
+// guidedDef mirrors ts/src/resolved.ts.
+func guidedDef(def, guide map[string]any) map[string]any {
+	if !guideRequires(guide) {
+		return def
+	}
+	out := map[string]any{}
+	maps.Copy(out, def)
+	out["security"] = guide["require"]
+	return out
 }
 
 func OperationIndex(def map[string]any) map[string]ResolvedOperation {
@@ -186,13 +210,13 @@ func MakeResolved(kind string, def map[string]any, guide ...func() map[string]an
 }
 
 func (r *ResolvedSpec) Operation(method, path string, selection ...OperationSelector) (ResolvedOperation, error) {
-	facts := OperationFacts(r.Def, map[string]any{"m": method, "o": path})
-	if facts == nil {
-		return nil, nil
-	}
 	var guide map[string]any
 	if r.guide != nil {
 		guide = r.guide()
+	}
+	facts := OperationFacts(guidedDef(r.Def, guide), map[string]any{"m": method, "o": path})
+	if facts == nil {
+		return nil, nil
 	}
 	var selector *OperationSelector
 	if len(selection) > 0 {
@@ -204,10 +228,19 @@ func (r *ResolvedSpec) Operation(method, path string, selection ...OperationSele
 	}
 	corrections, _ := op["contract"].(map[string]any)
 	sources := map[string]any{}
+	fromGuide := func(key string) {
+		sources[key] = "guide"
+		if "security" == key {
+			facts["securitySource"] = "guide"
+		}
+	}
+	if "definition" == facts["securitySource"] && guideRequires(guide) {
+		fromGuide("security")
+	}
 	for _, key := range []string{"requestBody", "responses", "parameters", "security"} {
 		if value, ok := corrections[key]; ok {
 			facts[key] = value
-			sources[key] = "guide"
+			fromGuide(key)
 		}
 	}
 	if len(sources) > 0 {

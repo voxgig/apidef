@@ -283,7 +283,8 @@ async function unifyGuide(ctx: ApiDefContext): Promise<any> {
 
     let guideModel = unify()
 
-    errs.push(...guideDeclarationErrors(guideModel.guide, ctx.def).map((msg) => new Error(msg)))
+    errs.push(...guideDeclarationErrors(guideModel.guide, ctx.def, ctx.opts?.auth)
+      .map((msg) => new Error(msg)))
     handleErrors(ctx, errs)
 
     // The switches are read from the project's guide, so the base guide

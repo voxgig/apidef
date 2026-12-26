@@ -260,6 +260,7 @@ type Guide = {
   entity: Record<string, GuideEntity>
   control: GuideControl
   security?: Record<string, GuideSecurity>
+  require?: Record<string, string[]>[]
   server?: Record<string, GuideServer>
   area?: Record<string, { active?: boolean }>
   leave?: GuideLeave
