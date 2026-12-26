@@ -44,7 +44,7 @@ main: kit: entity: &: { # Entities indexed by name.
     ancestors: [ &: [ &: { # Ordered chains of links to other entities, root first.
       kind: 'param' | 'segment' | 'query' | 'body' | 'field' # What in the definition makes the link.
       via?: string # Parameter or field that holds the ancestor's id.
-      entity: rel() & path($.main.kit.entity) & # The ancestor.
+      entity: refer() & # The ancestor.
         neq(path("$.main.kit.entity." + key(5))) &
         re("^\\$\\.main\\.kit\\.entity\\.[^.]+$")
     } ] ]

@@ -55,11 +55,11 @@ test('ancestors must link to existing other entities', () => {
     'main:kit:entity:{planet:{} moon:relations:ancestors:[[' + link + ']]}'
   const refused: [string, RegExp][] = [
     ['{kind:"param",entity:path($.main.kit.entity.moon)}', /aontu\/constraint/],
-    ['{kind:"param",entity:path($.main.kit.entity.missing)}', /aontu\/rel_unresolved/],
+    ['{kind:"param",entity:path($.main.kit.entity.missing)}', /aontu\/refer_unresolved/],
     ['{kind:"param",entity:path($.main.kit.entity.planet.fields)}', /aontu\/constraint/],
-    ['{kind:"param",entity:path($.main.kit.flow.other)}', /aontu\/scalar_value/],
-    ['{kind:"param",entity:"planet"}', /aontu\/rel_address/],
-    ['{kind:"param",entity:"$.main.kit.entity.planet"}', /aontu\/rel_address/],
+    ['{kind:"param",entity:path($.main.kit.flow.other)}', /aontu\/constraint/],
+    ['{kind:"param",entity:"planet"}', /aontu\/refer_address/],
+    ['{kind:"param",entity:"$.main.kit.entity.planet"}', /aontu\/refer_address/],
     ['{kind:"parent",entity:path($.main.kit.entity.planet)}', /aontu\/empty/],
     ['{entity:path($.main.kit.entity.planet)}', /aontu\/disjunct_no_gen/],
     ['path($.main.kit.entity.planet)', /aontu\/scalar_kind/],
@@ -74,6 +74,29 @@ test('ancestors must link to existing other entities', () => {
     { kind: 'param', entity: '$.main.kit.entity.planet' },
     { kind: 'query', via: 'planetId', entity: '$.main.kit.entity.planet' },
   ]])
+})
+
+test('an entity with an ancestor takes what a project adds to it', () => {
+  const moon = (to: string) => 'main:kit:area:sky:{segment:"sky"}\n' +
+    'main:kit:entity:{planet:{} moon:relations:ancestors:[[{kind:"param",entity:path($.main.kit.' +
+    to + ')}]]}\n'
+  const added: [string, object][] = [
+    ['main:kit:entity:moon:{}', { active: true }],
+    ['main:kit:entity:moon:active:false', { active: false }],
+    ['main:kit:entity:moon:active:false\nmain:kit:entity:moon:short:"A moon"',
+      { active: false, short: 'A moon' }],
+    [moon('entity.planet'), { active: true }],
+  ]
+  for (const [more, want] of added) {
+    const { ancestors } = resolve(moon('entity.planet') + more).main.kit.entity.moon.relations
+    assert.deepEqual(ancestors, [[{ kind: 'param', entity: '$.main.kit.entity.planet' }]], more)
+    assert.partialDeepStrictEqual(resolve(moon('entity.planet') + more).main.kit.entity.moon, want)
+
+    for (const wrong of ['entity.missing', 'entity.planet.fields', 'area.sky']) {
+      assert.throws(() => resolve(moon(wrong) + more.replace('entity.planet', wrong)),
+        /aontu\/(refer_unresolved|constraint)/, wrong + ' ' + more)
+    }
+  }
 })
 
 test('an area link must name an area', () => {

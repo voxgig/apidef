@@ -377,9 +377,11 @@ relations: {
 }
 ```
 
-The schema applies `rel()` to each link's `entity` and rejects a missing
-entity, a link to the entity itself, an entity's child, and a target
-outside `main.kit.entity`. The `area` must be a node of `main.kit.area`.
+The schema applies `refer()` to each link's `entity` and rejects a
+missing entity, an entity's child, a target outside `main.kit.entity`, and,
+in the entity's own file, a link to the entity itself. The `area` must be a
+node of `main.kit.area`. A project can declare the entity again, to add keys
+of its own such as `active: false`.
 `result.apimodel` holds entity and area names, and the file builder
 writes the paths. An entity with no chain and no area has no `relations`,
 in `result.apimodel` or in its file, and the schema gives the unified
