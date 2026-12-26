@@ -100,6 +100,15 @@ func TestApikeyHeaderGuideDeclaresScheme(t *testing.T) {
 		apikeyHeaderIgnored("POST /summaries"), apikeyHeaderIgnored("POST /summaries/batch")}))
 }
 
+func TestApikeyHeaderGuideRequiresOtherScheme(t *testing.T) {
+	points, notes := apikeyHeaderBuild(t, "apikey-header-guide-def.json", apikeyHeaderGuideScheme+
+		"guide: security: bearer: { type: 'http', scheme: 'bearer' }\nguide: require: [{ bearer: [] }]\n")
+	wantJSON(t, "points", points, `{`+
+		`"POST /summaries":{"action":null,"cr":"required","exist":["X-API-Key"],"header":["X-API-Key"]},`+
+		`"POST /summaries/batch":{"action":"batch","cr":"required","exist":["X-API-Key"],"header":["X-API-Key"]}}`)
+	wantJSON(t, "notes", notes, `[]`)
+}
+
 func TestApikeyHeaderWithoutScheme(t *testing.T) {
 	points, notes := apikeyHeaderBuild(t, "apikey-header-guide-def.json", "")
 	wantJSON(t, "points", points, `{`+

@@ -47,6 +47,8 @@ const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const apidef_1 = require("../dist/apidef");
 const GUIDE_SCHEME = "guide: security: apikey: { type: 'apiKey', in: 'header', name: 'X-API-Key', primary: true }\n";
+const GUIDE_OTHER = GUIDE_SCHEME +
+    "guide: security: bearer: { type: 'http', scheme: 'bearer' }\nguide: require: [{ bearer: [] }]\n";
 const IGNORED = (route) => 'header parameter `X-API-Key` of ' + route +
     ' ignored: scheme `apikey` sends the credential in it';
 const staged = [];
@@ -130,6 +132,16 @@ function notes(bres) {
             'POST /summaries/batch': { header: [], exist: [], action: 'batch', cr: 'unspecified' },
         });
         node_assert_1.default.deepStrictEqual(notes(bres), [IGNORED('POST /summaries'), IGNORED('POST /summaries/batch')]);
+    });
+    (0, node_test_1.test)('the guide requires another scheme, so the header stays an argument', async () => {
+        const bres = await build('apikey-header-guide-def.json', GUIDE_OTHER);
+        node_assert_1.default.deepStrictEqual(points(bres), {
+            'POST /summaries': { header: ['X-API-Key'], exist: ['X-API-Key'], action: null, cr: 'required' },
+            'POST /summaries/batch': {
+                header: ['X-API-Key'], exist: ['X-API-Key'], action: 'batch', cr: 'required',
+            },
+        });
+        node_assert_1.default.deepStrictEqual(notes(bres), []);
     });
     (0, node_test_1.test)('with no scheme the header stays an argument', async () => {
         const bres = await build('apikey-header-guide-def.json', '');

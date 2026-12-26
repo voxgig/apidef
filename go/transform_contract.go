@@ -11,6 +11,7 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 	paths, _ := ctx.Def["paths"].(map[string]any)
 	info, _ := getKit(ctx)["info"].(map[string]any)
 	declared := declaresScheme(ctx.Def, ctx.Guide)
+	given := guidedDef(ctx.Def, ctx.Guide)
 	// A path item's servers reach each of its points: each note once, sorted so
 	// the warnings do not depend on the order the points are visited in.
 	notes := map[string]bool{}
@@ -57,10 +58,11 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					source = "graphql"
 				}
 				point["co"] = map[string]any{"version": 2, "id": verb + " " + orig, "source": source}
+				security := pointSecurity(given, gop, point)
 				if graphql != nil {
-					point["cr"] = graphqlCredential(info["auth"])
+					point["cr"] = graphqlCredential(info["auth"], security)
 				} else {
-					point["cr"] = credential(pointSecurity(ctx.Def, gop, point), declared)
+					point["cr"] = credential(security, declared)
 				}
 				if servers := pointServers(ctx.Def, orig, verb, note); servers != nil {
 					point["sv"] = servers

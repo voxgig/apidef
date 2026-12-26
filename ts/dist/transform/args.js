@@ -8,6 +8,7 @@ const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const types_1 = require("../types");
 const credential_1 = require("../credential");
+const resolved_1 = require("../resolved");
 const contract_1 = require("./contract");
 const top_1 = require("./top");
 const argsTransform = async function (ctx) {
@@ -73,7 +74,7 @@ function routeArgdefs(def, mpoint, credential = new Map(), note) {
 // The headers an apiKey scheme sends a REST point's key in.
 function pointCredential(schemes, guide, def, entname, opname, mpoint) {
     const guideOp = (0, contract_1.ownGuideOp)(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m);
-    return (0, credential_1.credentialHeaders)(schemes, (0, credential_1.pointSecurity)(def, guideOp, mpoint));
+    return (0, credential_1.credentialHeaders)(schemes, (0, credential_1.pointSecurity)((0, resolved_1.guidedDef)(def, guide), guideOp, mpoint));
 }
 // The names a caller gives a REST route's arguments, as this step names them.
 function routeArgNames(def, mpoint, credential) {

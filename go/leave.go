@@ -69,6 +69,7 @@ func leftOut(def, guide map[string]any, declared bool) map[string][]string {
 	leave, _ := guide["leave"].(map[string]any)
 	cred, _ := leave["credential"].(map[string]any)
 	held, _ := cred["except"].([]any)
+	given := guidedDef(def, guide)
 
 	paths, _ := def["paths"].(map[string]any)
 	for _, path := range sortedKeys(paths) {
@@ -83,7 +84,7 @@ func leftOut(def, guide map[string]any, declared bool) map[string][]string {
 				continue
 			}
 			security := routeSecurity(guide, method, path,
-				OperationFacts(def, map[string]any{"m": method, "o": path})["security"])
+				OperationFacts(given, map[string]any{"m": method, "o": path})["security"], false)
 			by := []string{}
 			for _, sw := range on {
 				if leaves(sw, mdef, security, declared, held) {

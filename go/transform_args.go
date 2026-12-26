@@ -108,7 +108,8 @@ func pointCredential(schemes any, guide map[string]any, def map[string]any,
 	orig, _ := mtarget["o"].(string)
 	gpath, _ := gp[orig].(map[string]any)
 	method, _ := mtarget["m"].(string)
-	return credentialHeaders(schemes, pointSecurity(def, ownGuideOp(gpath, opname, method), mtarget))
+	return credentialHeaders(schemes,
+		pointSecurity(guidedDef(def, guide), ownGuideOp(gpath, opname, method), mtarget))
 }
 
 // routeArgNames mirrors ts/src/transform/args.ts: the names a caller gives a

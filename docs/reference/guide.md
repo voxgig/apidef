@@ -12,6 +12,7 @@ decision. Types live in [`ts/src/types.ts`](../../ts/src/types.ts) (`Guide`,
 guide
 ├─ entity { <name>: GuideEntity }
 ├─ security { <name>: GuideSecurity }
+├─ require [ { <scheme>: [ <scope> ] } ]
 ├─ server { <name>: GuideServer }
 ├─ area { <name>: { active? } }
 ├─ leave GuideLeave
@@ -22,7 +23,9 @@ guide
 The heuristic writes `entity` and `metrics`. The `security` and `server`
 sections are yours alone: they declare
 [security schemes and servers the definition omits](#security-schemes-and-servers-the-definition-omits).
-So is `leave`, whose switches
+So is `require`, which says
+[what every operation requires](#what-every-operation-requires), and
+`leave`, whose switches
 [leave operations out](#leaving-operations-out) by what the definition says
 of them, and so are `area` and an entity's `relation` and `area`, which
 correct [relations and areas](#relations-and-areas).
@@ -1396,13 +1399,16 @@ literal braces. The rows of
 [`test/template-tokens.tsv`](../../test/template-tokens.tsv) pin how a
 template is read.
 
-A guide scheme with `primary: true` comes first in `info.requirement`, as
-a set of its own, before the definition's sets. Every other guide scheme
-follows them, each a set of its own, in code point order of the names, so
-in a definition that declares no security the first guide scheme in that
-order comes first. A token exchange stays on the definition's scheme it
-belongs to, even where a guide scheme comes first. Any guide scheme makes
-the API one that authenticates, so `auth` is never `false` beside one.
+A guide scheme with `primary: true` comes first in `info.requirement`,
+as a set of its own, before the definition's sets. Every other guide
+scheme follows them, each a set of its own, in code point order of the
+names, so in a definition that declares no security the first guide
+scheme in that order comes first. A scheme that
+[`require`](#what-every-operation-requires) names is listed as `require`
+says instead. A token exchange stays on the definition's scheme it
+belongs to, even where a guide scheme comes first. Any guide scheme
+makes the API one that authenticates, so `auth` is never `false` beside
+one.
 
 A `server` entry is a `GuideServer`:
 
@@ -1444,8 +1450,8 @@ message naming the entry, when the guide:
   guide declares, or a set that holds one;
 - names, as a server's `scheme`, a set that joins an empty name, as
   `hmac+` does, or that names one scheme twice;
-- names, in `leave.credential.except`, a scheme neither the definition nor
-  the guide declares.
+- names, in `require` or in `leave.credential.except`, a scheme neither the
+  definition nor the guide declares.
 
 A value outside the schema, such as `digest: 'md5'` or `type: 'hamc'`,
 fails as aontu reports it. The rows of
@@ -1455,6 +1461,47 @@ fails as aontu reports it. The rows of
 pin each case in both builds, and
 [`ts/test/hmac-guide.test.ts`](../../ts/test/hmac-guide.test.ts) runs the
 preceding example through the whole pipeline.
+
+### What every operation requires
+
+A definition can say nothing of which calls need a credential. One that a
+framework writes from an API's routes, for example, leaves out a check that
+runs before any of them. Each operation is then
+[`unspecified`](./model.md#what-a-point-says-about-its-credential). `require`
+says it once, in the form of a definition's top-level `security`:
+
+```jsonic
+guide: security: bearer: { type: 'http', scheme: 'bearer' }
+guide: require: [{ bearer: [] }]
+guide: entity: token: path: '/oauth2/token': op: create: contract: security: []
+```
+
+Over a definition of 25 operations that declares no security,
+[`info.credential`](./model.md#infocredential) then counts 24 `required` and
+one `none`, the operation that hands out the token.
+
+The list stands in for the definition's own top-level one, for every
+operation that has no `security` of its own. A `contract.security` in the
+guide replaces either. Each entry is an alternative, which names the schemes
+that a call sends together, each with the scopes it asks for, and an empty
+`{}` accepts a call without a credential. So `[{ bearer: [] }, {}]` makes the
+credential of such an operation optional. An empty list says nothing: the
+definition's own list still applies.
+
+An entry may name a scheme the definition declares, one the guide declares,
+or, for a GraphQL schema, the one that the `auth` build option describes.
+[`info.requirement`](./model.md#inforequirement) then holds the sets as
+`require` gives them, so a guide scheme that one of them names is not listed
+again as a set of its own. A guide scheme marked `primary: true` brings the
+set that holds it to the front.
+
+The rows of [`test/credential.tsv`](../../test/credential.tsv),
+[`test/guide-security.tsv`](../../test/guide-security.tsv) and
+[`test/resolved.tsv`](../../test/resolved.tsv) pin each case in both builds.
+Both suites also read each row whose definition has a top-level list a second
+time with that list in the guide, and expect the same.
+[`ts/test/guide-require.test.ts`](../../ts/test/guide-require.test.ts) runs an
+example through the whole pipeline.
 
 ### Leaving operations out
 
@@ -1483,8 +1530,9 @@ apidef reads, and it reads it only while `internal` is set.
 
 The credential switch reads the security an operation requires as
 [a point's `cr`](./model.md#what-a-point-says-about-its-credential) does:
-the operation's own list, else the definition's, with a guide
-`contract.security` correction in their place. An alternative is met when
+the operation's own list, else the one the guide
+[requires](#what-every-operation-requires), else the definition's, with a
+guide `contract.security` correction in their place. An alternative is met when
 `except` names every scheme it lists. An operation stays when a call needs
 no credential: its list is empty, one of its alternatives is an empty `{}`,
 or neither the definition nor the guide declares a scheme. It also stays

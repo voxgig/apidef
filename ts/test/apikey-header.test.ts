@@ -17,6 +17,9 @@ import { ApiDef } from '../dist/apidef'
 const GUIDE_SCHEME =
   "guide: security: apikey: { type: 'apiKey', in: 'header', name: 'X-API-Key', primary: true }\n"
 
+const GUIDE_OTHER = GUIDE_SCHEME +
+  "guide: security: bearer: { type: 'http', scheme: 'bearer' }\nguide: require: [{ bearer: [] }]\n"
+
 const IGNORED = (route: string) => 'header parameter `X-API-Key` of ' + route +
   ' ignored: scheme `apikey` sends the credential in it'
 
@@ -118,6 +121,18 @@ describe('apikey-header', () => {
     })
     assert.deepStrictEqual(notes(bres),
       [IGNORED('POST /summaries'), IGNORED('POST /summaries/batch')])
+  })
+
+
+  test('the guide requires another scheme, so the header stays an argument', async () => {
+    const bres = await build('apikey-header-guide-def.json', GUIDE_OTHER)
+    assert.deepStrictEqual(points(bres), {
+      'POST /summaries': { header: ['X-API-Key'], exist: ['X-API-Key'], action: null, cr: 'required' },
+      'POST /summaries/batch': {
+        header: ['X-API-Key'], exist: ['X-API-Key'], action: 'batch', cr: 'required',
+      },
+    })
+    assert.deepStrictEqual(notes(bres), [])
   })
 
 

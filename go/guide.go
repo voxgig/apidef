@@ -312,7 +312,7 @@ func unifyGuide(ctx *ApiDefContext) (map[string]any, error) {
 		return nil, err
 	}
 
-	if msgs := guideDeclarationErrors(guide, ctx.Def); 0 < len(msgs) {
+	if msgs := guideDeclarationErrors(guide, ctx.Def, ctx.Opts.Auth); 0 < len(msgs) {
 		errs := make([]error, len(msgs))
 		for i, msg := range msgs {
 			errs[i] = errors.New(msg)

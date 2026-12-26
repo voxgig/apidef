@@ -8,12 +8,12 @@ type Security = {
     scheme: Record<string, Record<string, any>>;
     requirement: string[][];
 };
-declare function resolveSecurity(def: any): Security | null;
-declare function primaryScheme(def: any): string | undefined;
+declare function resolveSecurity(def: any, guide?: any, option?: Record<string, Record<string, any>>): Security | null;
+declare function primaryScheme(def: any, schemes?: Record<string, any>, guided?: Record<string, any>): string | undefined;
 declare function withGuideSecurity(security: Security | null, guide: any, def: any): Security | null;
 declare function withGuideServers(servers: any[], guide: any): any[];
 declare function templateTokens(template: string): string[];
-declare function guideDeclarationErrors(guide: any, def: any): string[];
+declare function guideDeclarationErrors(guide: any, def: any, auth?: any): string[];
 declare function tokenTarget(tokenUrl: string, server: any): {
     path: string;
 } | {

@@ -41,6 +41,7 @@ function leftOut(def, guide, declared) {
     if (0 === on.length)
         return out;
     const held = guide.leave.credential?.except ?? [];
+    const given = (0, resolved_1.guidedDef)(def, guide);
     for (const [path, pdef] of (0, utility_1.sortedEntries)(def?.paths ?? {})) {
         if (!(0, heuristic01_1.isPathItem)(path, pdef))
             continue;
@@ -48,7 +49,7 @@ function leftOut(def, guide, declared) {
             const method = m.toUpperCase();
             if (null == heuristic01_1.METHOD_CONSIDER_ORDER[method] || !isObject(mdef))
                 continue;
-            const security = (0, credential_1.routeSecurity)(guide, method, path, (0, resolved_1.operationFacts)(def, { m: method, o: path })?.security);
+            const security = (0, credential_1.routeSecurity)(guide, method, path, (0, resolved_1.operationFacts)(given, { m: method, o: path })?.security);
             const by = on.filter((sw) => leaves(sw, mdef, security, declared, held));
             if (0 < by.length)
                 out[method + ' ' + path] = by;

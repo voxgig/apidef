@@ -72,7 +72,9 @@ declared names in code point order, sent together. A pair such as
 `X-Auth-Email` with `X-Auth-Key` is one set, beside a set that holds a
 bearer token alone. The sets come from each operation's `security` list,
 or the spec's own list when the operation has none, reading the paths in
-code point order and each path's methods in the order OpenAPI lists them.
+code point order and each path's methods in the order OpenAPI lists
+them. A guide's [`require`](./guide.md#what-every-operation-requires)
+stands in for the spec's own list here and in the rest of this section.
 The first set is the one that holds the primary scheme: the scheme that
 every operation accepting a scheme alone lists first, else the first
 scheme the spec's own list accepts alone, else the first scheme the spec
@@ -84,7 +86,8 @@ counts how many operations accept a set.
 An entry that names no scheme, as `{}` does, makes a credential optional
 rather than naming a set, so it is left out, and
 [the operation's `cr`](#what-a-point-says-about-its-credential) records
-it. So is an entry that names a scheme the spec does not declare. When no
+it. So is an entry that names a scheme the spec does not declare; an
+entry of `require` may also name one that the guide declares. When no
 list names a declared scheme, as in a spec that declares a scheme and
 applies it nowhere, `requirement` holds the first scheme the spec
 declares, alone. Each case is a row in `test/security.tsv`.
@@ -190,12 +193,14 @@ no exchange is written. Each case is a row in
 
 The guide can declare schemes the spec omits. A guide scheme marked
 `primary` comes first in `requirement`, as a set of its own, and every
-other guide scheme follows the spec's sets, each a set of its own, in code
-point order of the names. A guide scheme takes no exchange: an exchange
+other guide scheme follows the spec's sets, each a set of its own, in
+code point order of the names. One that the guide's
+[`require`](./guide.md#what-every-operation-requires) names is sent as
+that list says instead. A guide scheme takes no exchange: an exchange
 stays on the scheme it belongs to. `in`, `name` and `prefix` describe an
-OpenAPI type only. An `hmac` scheme carries instead an `hmac` block, every
-field filled, which says how each request is signed. A PayConex guide, as
-the
+OpenAPI type only. An `hmac` scheme carries instead an `hmac` block,
+every field filled, which says how each request is signed. A PayConex
+guide, as the
 [guide reference](./guide.md#security-schemes-and-servers-the-definition-omits)
 writes it, gives:
 
@@ -252,7 +257,10 @@ Four integers, always written: how many of the spec's operations are
 method of each path is one operation, and so is each root field of a
 GraphQL schema; an operation no entity models still counts. A guide
 `contract.security` changes a route's count only when exactly one guide
-entry corrects that route; otherwise the count reads the spec's own list.
+entry corrects that route; otherwise the count reads the operation's own
+list, else the guide's
+[`require`](./guide.md#what-every-operation-requires), else the spec's
+list.
 
 When `info.auth` is `false`, every operation is `none`. The converse does
 not hold: a spec that declares a scheme and gives every operation
@@ -637,19 +645,21 @@ list. Required attributes use one character; optional metadata uses two.
 ### What a point says about its credential
 
 `cr` states what the API definition says about one operation, never what
-the API accepts in practice. It reads the operation's resolved `security`
-list: the operation's own, else the spec's top-level list, replaced by the
-`contract.security` of the guide entry the point came from when that entry
-gives one. A Swagger 2.0 spec reads the same way, with
-`securityDefinitions` for its schemes. Each entry of the list is one
-alternative, and an alternative names the schemes it sends together.
+the API accepts in practice. It reads the operation's resolved
+`security` list: the operation's own, else the one the guide
+[requires](./guide.md#what-every-operation-requires) of every operation,
+else the spec's top-level list, replaced by the `contract.security` of
+the guide entry the point came from when that entry gives one. A Swagger
+2.0 spec reads the same way, with `securityDefinitions` for its schemes.
+Each entry of the list is one alternative, and an alternative names the
+schemes it sends together.
 
 | `cr` | when |
 |---|---|
 | `required` | the list is not empty, and every alternative names at least one scheme |
 | `optional` | an alternative names no scheme, as `{}` does, so a call without a credential is one of the alternatives |
 | `none` | the list is empty, as `security: []` is, or neither the spec nor the guide declares a scheme |
-| `unspecified` | the source does not say: a scheme is declared and no list applies to the operation, or the spec is a GraphQL schema, which cannot say |
+| `unspecified` | the source does not say: a scheme is declared and no list applies to the operation, as in every GraphQL schema whose guide gives none |
 
 A scheme counts as declared when the spec has a `securitySchemes` or
 `securityDefinitions` entry, or a `security` list with an entry anywhere,
@@ -661,12 +671,14 @@ operation `required`, and a spec that defines no scheme and whose only
 `unspecified` is not `none`. A spec that declares an API key and gives no
 operation a list says nothing about whether a call needs the key, so its
 operations are `unspecified`. Only an empty list, or an API with no scheme
-at all, says that a call needs none.
+at all, says that a call needs none. Where you know what the calls need, the
+guide's `require` says it for all of them at once.
 
 A GraphQL schema declares no HTTP authentication, so its points are
-`unspecified`, unless the `auth` build option sets `active: false` and the
-guide declares no scheme: then `info.auth` is `false` and every point is
-`none`.
+`unspecified`, unless the guide's `require` or a field's `contract.security`
+gives a list, which they then read as any other point does. Where the `auth`
+build option sets `active: false` and the guide declares no scheme,
+`info.auth` is `false` and every point is `none`.
 
 Four public definitions in
 [`ts/test/authshape/`](../../ts/test/authshape/) run through the whole

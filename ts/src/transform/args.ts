@@ -18,6 +18,7 @@ import {
 import { KIT } from '../types'
 
 import { credentialHeaders, pointSecurity } from '../credential'
+import { guidedDef } from '../resolved'
 
 import { ownGuideOp } from './contract'
 
@@ -122,7 +123,7 @@ function routeArgdefs(def: any, mpoint: ModelPoint, credential: Map<string, stri
 function pointCredential(schemes: any, guide: any, def: any, entname: string, opname: string,
   mpoint: ModelPoint): Map<string, string> {
   const guideOp = ownGuideOp(guide?.entity?.[entname]?.path?.[mpoint.o], opname, mpoint.m)
-  return credentialHeaders(schemes, pointSecurity(def, guideOp, mpoint))
+  return credentialHeaders(schemes, pointSecurity(guidedDef(def, guide), guideOp, mpoint))
 }
 
 
