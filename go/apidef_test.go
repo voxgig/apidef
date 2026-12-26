@@ -1209,12 +1209,15 @@ func TestGuidePageMeta(t *testing.T) {
 		{"email", "list", page("`body.data`", map[string]any{
 			"cursor": "`body.next_cursor`", "more": "`body.has_more`"})},
 		{"form", "list", page("`body.items`", map[string]any{
-			"total": "`body.total`", "more": "`body.hasMore`"})},
+			"total": "`body.total`", "more": "`body.hasMore`", "size": "`body.limit`"})},
 		{"result", "list", page("`body.results`", map[string]any{
 			"total": "`body.count`", "next": "`body.next`"})},
 		{"entry", "list", page("`body.entries`", map[string]any{"total": "`body.total`"})},
 		{"order", "list", page("`body.data`", map[string]any{
 			"total": "`body.meta.total`", "cursor": "`body.meta.next_cursor`", "next": "`body.links.next`"})},
+		{"course", "list", page("`body.data`", map[string]any{
+			"total": "`body.meta.totalItems`", "next": "`body._links.next`",
+			"pages": "`body.meta.totalPages`", "size": "`body.meta.itemsPerPage`"})},
 		{"node", "list", page("`body.nodes`", map[string]any{
 			"cursor": "`body.pageInfo.endCursor`", "more": "`body.pageInfo.hasNextPage`"})},
 		{"stat", "load", page("`body`", nil)},

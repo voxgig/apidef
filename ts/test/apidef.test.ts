@@ -1258,13 +1258,16 @@ describe('apidef', () => {
     assert.deepStrictEqual(read('email', 'list'), [{ res: '`body.data`',
       page: { cursor: '`body.next_cursor`', more: '`body.has_more`' } }])
     assert.deepStrictEqual(read('form', 'list'), [{ res: '`body.items`',
-      page: { total: '`body.total`', more: '`body.hasMore`' } }])
+      page: { total: '`body.total`', more: '`body.hasMore`', size: '`body.limit`' } }])
     assert.deepStrictEqual(read('result', 'list'), [{ res: '`body.results`',
       page: { total: '`body.count`', next: '`body.next`' } }])
     assert.deepStrictEqual(read('entry', 'list'), [{ res: '`body.entries`',
       page: { total: '`body.total`' } }])
     assert.deepStrictEqual(read('order', 'list'), [{ res: '`body.data`', page: {
       total: '`body.meta.total`', cursor: '`body.meta.next_cursor`', next: '`body.links.next`' } }])
+    assert.deepStrictEqual(read('course', 'list'), [{ res: '`body.data`', page: {
+      total: '`body.meta.totalItems`', next: '`body._links.next`',
+      pages: '`body.meta.totalPages`', size: '`body.meta.itemsPerPage`' } }])
     assert.deepStrictEqual(read('node', 'list'), [{ res: '`body.nodes`', page: {
       cursor: '`body.pageInfo.endCursor`', more: '`body.pageInfo.hasNextPage`' } }])
     assert.deepStrictEqual(read('stat', 'load'), [{ res: '`body`', page: null }])

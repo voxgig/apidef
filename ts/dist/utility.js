@@ -2559,14 +2559,23 @@ const PAGE_ROLES = [
     ['cursor', ['nextcursor', 'cursor', 'nextpagetoken', 'nexttoken', 'endcursor']],
     ['more', ['hasmore', 'hasnext', 'hasnextpage']],
     ['next', ['next', 'nexturl', 'nextlink', 'nextpageurl']],
+    ['pages', ['totalpages', 'pagecount', 'lastpage', 'numpages', 'pages']],
+    ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit']],
 ];
 exports.PAGE_ROLES = PAGE_ROLES;
 function isPageRoleName(name) {
     const norm = name.toLowerCase().replace(/[_-]/g, '');
     return PAGE_ROLES.some(([, names]) => names.includes(norm));
 }
-// Where a page keeps its total, the cursor or link to the next page, and
-// whether there is one: beside the records, else in the page's metadata.
+// HAL and JSON:API can write a link as an object that holds its URL.
+function holdsLink(schema) {
+    const props = mergedProperties(schema) ?? {};
+    return ['href', 'url'].some((k) => null != props[k] && !isObjectSchema(props[k]) && false === propIsList(props[k])) ||
+        ['oneOf', 'anyOf'].some((k) => Array.isArray(schema?.[k]) && schema[k].some(holdsLink));
+}
+// Where a page keeps its total, the cursor or link to the next page, whether
+// there is one, how many pages there are and how many records each holds:
+// beside the records, else in the page's metadata.
 function pageTransform(props, records) {
     if (null == props || 'object' !== typeof props) {
         return undefined;
@@ -2580,14 +2589,14 @@ function pageTransform(props, records) {
     }
     // A `count` beside data of its own counts that data, as GitHub's traffic does.
     const ownData = holdsOwnData(Object.fromEntries(Object.entries(props).filter(([k]) => !isPageRoleName(k))));
-    const find = (name) => {
+    const find = (name, role) => {
         for (const [prefix, level] of levels) {
             if ('count' === name && '' === prefix && ownData) {
                 continue;
             }
             const key = (0, struct_1.keysof)(level).find((k) => ('' !== prefix || k !== records) &&
-                name === k.toLowerCase().replace(/[_-]/g, '') &&
-                !isObjectSchema(level[k]) && false === propIsList(level[k]));
+                name === k.toLowerCase().replace(/[_-]/g, '') && false === propIsList(level[k]) &&
+                (!isObjectSchema(level[k]) || ('next' === role && holdsLink(level[k]))));
             if (null != key) {
                 return '`body.' + prefix + key + '`';
             }
@@ -2596,7 +2605,7 @@ function pageTransform(props, records) {
     };
     const page = {};
     for (const [role, names] of PAGE_ROLES) {
-        const path = names.map(find).find((found) => null != found);
+        const path = names.map((name) => find(name, role)).find((found) => null != found);
         if (null != path) {
             page[role] = path;
         }

@@ -123,6 +123,8 @@ type ModelPage = {
   cursor?: string
   more?: string
   next?: string
+  pages?: string
+  size?: string
 }
 
 

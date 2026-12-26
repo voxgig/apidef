@@ -3351,6 +3351,8 @@ var pageRoles = []struct {
 	{"cursor", []string{"nextcursor", "cursor", "nextpagetoken", "nexttoken", "endcursor"}},
 	{"more", []string{"hasmore", "hasnext", "hasnextpage"}},
 	{"next", []string{"next", "nexturl", "nextlink", "nextpageurl"}},
+	{"pages", []string{"totalpages", "pagecount", "lastpage", "numpages", "pages"}},
+	{"size", []string{"pagesize", "perpage", "itemsperpage", "limit"}},
 }
 
 func isPageRoleName(name string) bool {
@@ -3365,9 +3367,33 @@ func isPageRoleName(name string) bool {
 	return false
 }
 
+// holdsLink mirrors ts/src/utility.ts: HAL and JSON:API can write a link as an
+// object that holds its URL.
+func holdsLink(schema any) bool {
+	props := mergedProperties(schema)
+	for _, k := range []string{"href", "url"} {
+		if v := props[k]; v != nil && !isObjectSchema(v) {
+			if islist, known := propIsList(v); known && !islist {
+				return true
+			}
+		}
+	}
+	sch, _ := schema.(map[string]any)
+	for _, k := range []string{"oneOf", "anyOf"} {
+		branches, _ := sch[k].([]any)
+		for _, branch := range branches {
+			if holdsLink(branch) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // pageTransform mirrors ts/src/utility.ts: where a page keeps its total, the
-// cursor or link to the page after it, and whether there is one, as body
-// paths; nil when it keeps none of them.
+// cursor or link to the page after it, whether there is one, how many pages
+// there are and how many records each holds, as body paths; nil when it keeps
+// none of them.
 func pageTransform(props map[string]any, records string) map[string]any {
 	if props == nil {
 		return nil
@@ -3392,7 +3418,7 @@ func pageTransform(props map[string]any, records string) map[string]any {
 		}
 	}
 	ownData := holdsOwnData(rest)
-	find := func(name string) string {
+	find := func(name string, role string) string {
 		for _, lv := range levels {
 			if name == "count" && lv.prefix == "" && ownData {
 				continue
@@ -3402,8 +3428,8 @@ func pageTransform(props map[string]any, records string) map[string]any {
 					continue
 				}
 				islist, known := propIsList(lv.props[k])
-				if name == envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "") &&
-					!isObjectSchema(lv.props[k]) && known && !islist {
+				if name == envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "") && known && !islist &&
+					(!isObjectSchema(lv.props[k]) || (role == "next" && holdsLink(lv.props[k]))) {
 					return "`body." + lv.prefix + k + "`"
 				}
 			}
@@ -3413,7 +3439,7 @@ func pageTransform(props map[string]any, records string) map[string]any {
 	page := map[string]any{}
 	for _, r := range pageRoles {
 		for _, name := range r.names {
-			if path := find(name); path != "" {
+			if path := find(name, r.role); path != "" {
 				page[r.role] = path
 				break
 			}

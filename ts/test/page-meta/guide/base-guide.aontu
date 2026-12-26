@@ -4,9 +4,20 @@
 #   guide.aontu
 
 guide: {
-  metrics: count: entity: 7
-  metrics: count: path: 7
-  metrics: count: method: 7
+  metrics: count: entity: 8
+  metrics: count: path: 8
+  metrics: count: method: 8
+
+  entity: course: {
+    path: "/courses": {
+      op: list: method: *GET
+      op: list: transform: res: *("`body.data`")|top
+      op: list: transform: page: total: *("`body.meta.totalItems`")|top
+      op: list: transform: page: next: *("`body._links.next`")|top
+      op: list: transform: page: pages: *("`body.meta.totalPages`")|top
+      op: list: transform: page: size: *("`body.meta.itemsPerPage`")|top
+    }
+  }
 
   entity: email: {
     path: "/emails": {
@@ -31,6 +42,7 @@ guide: {
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
       op: list: transform: page: more: *("`body.hasMore`")|top
+      op: list: transform: page: size: *("`body.limit`")|top
     }
   }
 
