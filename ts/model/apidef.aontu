@@ -190,6 +190,7 @@ main: kit: type: type({ # Reusable model types.
     }
     sv?: [ &: { # Servers the operation, else its path item, declares for itself, in declared order.
       url: string # Server URL, each variable that has a default replaced by it.
+      template?: string # Server URL as declared, each variable in braces, where a default changed url.
       description?: string # What the server is for.
       variables?: top # Server variables by name, as declared, each with its default.
     } ]
