@@ -955,6 +955,15 @@ const RULINGS = [
         node_assert_1.default.deepStrictEqual(Object.keys(dial.label.op ?? {}), []);
         node_assert_1.default.deepStrictEqual(dial.hue.op, { create: { req: false, type: '`$STRING`' } });
     });
+    // A field a request sends as another type than the record's keeps that type
+    // for the operation. An answer of another type adds nothing.
+    (0, node_test_1.test)('load-points-def.json request types', async () => {
+        const { mark, unit } = (await build('load-points-def.json', 'heuristic01', true))
+            .apimodel.main.kit.entity.dial.fields;
+        node_assert_1.default.strictEqual(mark.t, '`$OBJECT`');
+        node_assert_1.default.deepStrictEqual(mark.op, { create: { req: false, type: '`$STRING`' } });
+        node_assert_1.default.deepStrictEqual(Object.keys(unit.op ?? {}), []);
+    });
     // The list warning stays only where neither the array nor the load applies,
     // and still names the lists of records a list drops.
     (0, node_test_1.test)('list-answer-def.json transforms', async () => {

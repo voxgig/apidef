@@ -57,7 +57,6 @@ const fieldTransform: Transform = async function(
 
         for (let mpoint of mpoints) {
           const media = guideMedia(guide, entname, opname, mpoint).body
-          const carrier = carrierOf(mpoint, def, media)?.name
           const found = pointFields(ment, mop, mpoint, def, media)
 
           if (null != found.copy) {
@@ -68,7 +67,7 @@ const fieldTransform: Transform = async function(
             const opfield = modelField(fielddef)
             ;(wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String((fielddef as any).key$))
             addField(fields, opfield)
-            said.push(declaration(mop, opfield, carrier === opfield.n, true === (fielddef as any).ans$))
+            said.push(declaration(mop, opfield, fielddef))
           }
         }
       }
@@ -78,9 +77,10 @@ const fieldTransform: Transform = async function(
     for (const mpoint of ment.op.remove?.points ?? []) {
       const carrier = carrierOf(mpoint, def, guideMedia(guide, entname, 'remove', mpoint).body)
       if (null != carrier) {
-        const opfield = modelField(carrierDef(carrier))
+        const fielddef = carrierDef(carrier)
+        const opfield = modelField(fielddef)
         addField(fields, opfield)
-        said.push(declaration(ment.op.remove as ModelOp, opfield, true, false))
+        said.push(declaration(ment.op.remove as ModelOp, opfield, fielddef))
       }
     }
 
@@ -807,20 +807,23 @@ type Declaration = {
   n: string
   req: boolean
   t: any
-  carrier: boolean
+  sent: boolean
   answer: boolean
 }
 
 
-function declaration(mop: ModelOp, field: ModelField, carrier: boolean, answer: boolean): Declaration {
-  return { op: mop.name, n: field.n, req: field.r, t: field.t, carrier, answer }
+function declaration(mop: ModelOp, field: ModelField, def: any): Declaration {
+  return {
+    op: mop.name, n: field.n, req: field.r, t: field.t,
+    sent: true === def.sent$, answer: true === def.ans$,
+  }
 }
 
 
 // Required only where every copy of the record requires it, and by an
-// operation only where all its declarations do, typed as one saying so. A
-// carrier keeps its array type; an answer's declaration of a field the request
-// declares says nothing of the operation.
+// operation only where all its declarations do, typed as one saying so. What a
+// request sends keeps its own type; an answer's declaration of a field the
+// request declares says nothing of the operation.
 function settleRequired(
   fields: Record<string, ModelField>,
   said: Declaration[],
@@ -842,7 +845,7 @@ function settleRequired(
     const field = fields[decl.n]
     const req = opreq[key(decl)]
     if (!decl.answer && ((req !== field.r && req === decl.req) ||
-      (decl.carrier && !sameType(decl.t, field.t)))) {
+      (decl.sent && !sameType(decl.t, field.t)))) {
       field.op[decl.op] = { req, type: decl.t }
     }
   }
@@ -979,10 +982,10 @@ function pointFields(
     // is the verb's arguments, never the record.
     const reqschema = requestFieldSchema(def, mpoint, media)
     if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
-      // What the call sends is required where the request says so. The
-      // response's `required` describes the answer, so a property the request
-      // also declares is marked to leave the op's requiredness alone.
-      const sent = composedFields(reqschema)
+      // What the call sends is required, and typed, where the request says so.
+      // The response's `required` describes the answer, so a property the
+      // request also declares is marked to leave the op's requiredness alone.
+      const sent = composedFields(reqschema).map((fd: any) => ({ ...fd, sent$: true }))
       const declared = new Set(sent.map((fd: any) => fd.key$))
       record.push(...composedFields(fieldSets))
       fielddefs.push(
@@ -1114,7 +1117,7 @@ function carrierOf(mpoint: ModelPoint, def: any, media?: string) {
 // Optional and synthetic, as the record never holds it.
 function carrierDef(carrier: { name: string, type: string | string[], description?: string }): SchemaDef {
   return {
-    key$: carrier.name, type: carrier.type, description: carrier.description, syn$: true,
+    key$: carrier.name, type: carrier.type, description: carrier.description, syn$: true, sent$: true,
   } as SchemaDef
 }
 

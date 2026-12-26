@@ -411,7 +411,7 @@ consumer that read the old chains reads:
 | `t` | `string` or `array` | validator token — `` `$STRING` ``, `` `$NUMBER` ``, `` `$BOOLEAN` ``, `` `$ANY` ``, …, or a `` `$ONE` `` union of tokens, such as a type that may be null |
 | `r` | `boolean` | required: every copy of the record requires it (see [What an answer gives the entity](#what-an-answer-gives-the-entity)) |
 | `a` | `boolean` | included in output |
-| `op` | `{ [opname]: { req, type } }` | per-operation overrides when `req`/`type` differ for a specific op |
+| `op` | `{ [opname]: { req, type } }` | an operation's own `req` and `type`, where its `req` differs from `r` or its request sends the field as another type than `t` (see [What a request sends as another type](#what-a-request-sends-as-another-type)) |
 | `syn` | `boolean?` | apidef added the field, and no schema property declares it |
 | `sh` | `string?` | the property's `description`, reduced to one sentence |
 | `ro` | `boolean?` | the spec says a client must not send this field |
@@ -578,6 +578,20 @@ pin both rules for whole definitions on
 [`ts/test/def/record-envelope-def.json`](../../ts/test/def/record-envelope-def.json),
 [`ts/test/def/created-answer-def.json`](../../ts/test/def/created-answer-def.json)
 and [`ts/test/def/record-copies-def.json`](../../ts/test/def/record-copies-def.json).
+
+### What a request sends as another type
+
+A request can send a field as a type the record does not hold it as: a create
+takes a `note` as a string, and its answer holds the `note` as an object.
+`op.<name>` records the type the request declares, even where its `req` is the
+same as `r`. So a consumer types what a call sends from `op.<name>.type`, and
+from `t` where the operation has no entry. A type that allows null differs
+from the same type without it.
+
+An answer that declares another type than `t` gets an entry only where its
+`req` differs too. Before 11.1.0 the same held for a request, so its type could
+be lost. [`test/field-merge.tsv`](../../test/field-merge.tsv) pins each case in
+both builds.
 
 ## `ModelOp`
 

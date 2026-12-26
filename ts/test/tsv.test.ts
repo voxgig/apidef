@@ -1284,8 +1284,9 @@ describe('tsv-field-merge', () => {
       await fieldTransform({ apimodel: { main: { kit: { entity: { thing: ment } } } }, def } as any)
 
       const field = ment.fields.value
-      const got = Object.fromEntries(['t', 'fo', 'ro', 'wo', 'de']
+      const got = Object.fromEntries(['t', 'fo', 'ro', 'wo', 'de', 'op']
         .filter((key: string) => undefined !== field?.[key])
+        .filter((key: string) => 'op' !== key || 0 < Object.keys(field.op).length)
         .map((key: string) => [key, field[key]]))
       assert.deepStrictEqual(got, JSON.parse(row.expected))
     })

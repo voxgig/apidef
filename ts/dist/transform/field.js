@@ -27,7 +27,6 @@ const fieldTransform = async function (ctx) {
                 const mpoints = mop.points;
                 for (let mpoint of mpoints) {
                     const media = (0, body_1.guideMedia)(guide, entname, opname, mpoint).body;
-                    const carrier = carrierOf(mpoint, def, media)?.name;
                     const found = pointFields(ment, mop, mpoint, def, media);
                     if (null != found.copy) {
                         copies.push(found.copy);
@@ -36,7 +35,7 @@ const fieldTransform = async function (ctx) {
                         const opfield = modelField(fielddef);
                         (wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String(fielddef.key$));
                         addField(fields, opfield);
-                        said.push(declaration(mop, opfield, carrier === opfield.n, true === fielddef.ans$));
+                        said.push(declaration(mop, opfield, fielddef));
                     }
                 }
             }
@@ -45,9 +44,10 @@ const fieldTransform = async function (ctx) {
         for (const mpoint of ment.op.remove?.points ?? []) {
             const carrier = carrierOf(mpoint, def, (0, body_1.guideMedia)(guide, entname, 'remove', mpoint).body);
             if (null != carrier) {
-                const opfield = modelField(carrierDef(carrier));
+                const fielddef = carrierDef(carrier);
+                const opfield = modelField(fielddef);
                 addField(fields, opfield);
-                said.push(declaration(ment.op.remove, opfield, true, false));
+                said.push(declaration(ment.op.remove, opfield, fielddef));
             }
         }
         settleRequired(fields, said, copies);
@@ -593,13 +593,16 @@ function addField(fields, field) {
         mergeField(fields[field.n], field);
     }
 }
-function declaration(mop, field, carrier, answer) {
-    return { op: mop.name, n: field.n, req: field.r, t: field.t, carrier, answer };
+function declaration(mop, field, def) {
+    return {
+        op: mop.name, n: field.n, req: field.r, t: field.t,
+        sent: true === def.sent$, answer: true === def.ans$,
+    };
 }
 // Required only where every copy of the record requires it, and by an
-// operation only where all its declarations do, typed as one saying so. A
-// carrier keeps its array type; an answer's declaration of a field the request
-// declares says nothing of the operation.
+// operation only where all its declarations do, typed as one saying so. What a
+// request sends keeps its own type; an answer's declaration of a field the
+// request declares says nothing of the operation.
 function settleRequired(fields, said, copies) {
     if (0 < copies.length) {
         for (const field of Object.values(fields)) {
@@ -617,7 +620,7 @@ function settleRequired(fields, said, copies) {
         const field = fields[decl.n];
         const req = opreq[key(decl)];
         if (!decl.answer && ((req !== field.r && req === decl.req) ||
-            (decl.carrier && !(0, body_1.sameType)(decl.t, field.t)))) {
+            (decl.sent && !(0, body_1.sameType)(decl.t, field.t)))) {
             field.op[decl.op] = { req, type: decl.t };
         }
     }
@@ -718,10 +721,10 @@ function pointFields(ment, mop, mpoint, def, media) {
         // is the verb's arguments, never the record.
         const reqschema = (0, body_1.requestFieldSchema)(def, mpoint, media);
         if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
-            // What the call sends is required where the request says so. The
-            // response's `required` describes the answer, so a property the request
-            // also declares is marked to leave the op's requiredness alone.
-            const sent = composedFields(reqschema);
+            // What the call sends is required, and typed, where the request says so.
+            // The response's `required` describes the answer, so a property the
+            // request also declares is marked to leave the op's requiredness alone.
+            const sent = composedFields(reqschema).map((fd) => ({ ...fd, sent$: true }));
             const declared = new Set(sent.map((fd) => fd.key$));
             record.push(...composedFields(fieldSets));
             fielddefs.push(...record.map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent);
@@ -828,7 +831,7 @@ function carrierOf(mpoint, def, media) {
 // Optional and synthetic, as the record never holds it.
 function carrierDef(carrier) {
     return {
-        key$: carrier.name, type: carrier.type, description: carrier.description, syn$: true,
+        key$: carrier.name, type: carrier.type, description: carrier.description, syn$: true, sent$: true,
     };
 }
 // A schema, its allOf members and the branch of a union beside null describe
