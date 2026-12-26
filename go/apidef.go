@@ -13,7 +13,7 @@ import (
 	jostraca "github.com/jostraca/jostraca/go"
 )
 
-const VERSION = "0.39.0"
+const VERSION = "0.40.0"
 
 // ApiDef creates a new API definition generator with the given options.
 func NewApiDef(opts ApiDefOptions) *apiDefInstance {

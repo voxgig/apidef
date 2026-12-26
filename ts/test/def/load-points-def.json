@@ -21,6 +21,9 @@
         "properties": {
          "position": {
           "type": "integer"
+         },
+         "mark": {
+          "type": "string"
          }
         }
        }
@@ -152,11 +155,14 @@
            "type": "string"
           },
           "unit": {
-           "type": "string"
+           "type": "integer"
           },
           "hue": {
            "type": "string",
            "nullable": true
+          },
+          "mark": {
+           "type": "object"
           }
          }
         }
@@ -189,6 +195,9 @@
      "hue": {
       "type": "string",
       "nullable": true
+     },
+     "mark": {
+      "type": "object"
      }
     }
    }

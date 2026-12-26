@@ -1031,8 +1031,9 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
                     } } };
             await (0, field_1.fieldTransform)({ apimodel: { main: { kit: { entity: { thing: ment } } } }, def });
             const field = ment.fields.value;
-            const got = Object.fromEntries(['t', 'fo', 'ro', 'wo', 'de']
+            const got = Object.fromEntries(['t', 'fo', 'ro', 'wo', 'de', 'op']
                 .filter((key) => undefined !== field?.[key])
+                .filter((key) => 'op' !== key || 0 < Object.keys(field.op).length)
                 .map((key) => [key, field[key]]));
             node_assert_1.default.deepStrictEqual(got, JSON.parse(row.expected));
         });

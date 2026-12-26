@@ -45,10 +45,6 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					continue
 				}
 				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
-				carrier := ""
-				if c := carrierOf(mtarget, def, media); c != nil {
-					carrier = c.name
-				}
 				fielddefs, held := pointFields(mtarget, def, opname, entname, media)
 				if held != nil {
 					copies = append(copies, held)
@@ -60,9 +56,8 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 						wires[n] = map[string]bool{}
 					}
 					wires[n][fmt.Sprint(fielddef["key$"])] = true
-					answer, _ := fielddef["ans$"].(bool)
 					addField(fields, opfield)
-					said = append(said, declaration(opname, opfield, carrier == opfield["n"], answer))
+					said = append(said, declaration(opname, opfield, fielddef))
 				}
 			}
 		}
@@ -78,9 +73,10 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				}
 				media, _ := guideBodyMedia(ctx.Guide, entname, "remove", safeStr(mtarget["m"]), safeStr(mtarget["o"]))
 				if c := carrierOf(mtarget, def, media); c != nil {
-					opfield := modelField(carrierDef(c))
+					fielddef := carrierDef(c)
+					opfield := modelField(fielddef)
 					addField(fields, opfield)
-					said = append(said, declaration("remove", opfield, true, false))
+					said = append(said, declaration("remove", opfield, fielddef))
 				}
 			}
 		}
@@ -798,24 +794,26 @@ func addField(fields map[string]any, opfield map[string]any) {
 }
 
 type fieldDeclaration struct {
-	op      string
-	n       string
-	req     bool
-	t       any
-	carrier bool
-	answer  bool
+	op     string
+	n      string
+	req    bool
+	t      any
+	sent   bool
+	answer bool
 }
 
-func declaration(opname string, opfield map[string]any, carrier bool, answer bool) fieldDeclaration {
+func declaration(opname string, opfield map[string]any, fielddef map[string]any) fieldDeclaration {
 	n, _ := opfield["n"].(string)
 	req, _ := opfield["r"].(bool)
-	return fieldDeclaration{op: opname, n: n, req: req, t: opfield["t"], carrier: carrier, answer: answer}
+	sent, _ := fielddef["sent$"].(bool)
+	answer, _ := fielddef["ans$"].(bool)
+	return fieldDeclaration{op: opname, n: n, req: req, t: opfield["t"], sent: sent, answer: answer}
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every
 // copy of the record requires it, and by an operation only where all its
 // declarations do, with what an operation declares otherwise kept for it and
-// typed as a declaration saying so.
+// typed as a declaration saying so. What a request sends keeps its own type.
 func settleRequired(fields map[string]any, said []fieldDeclaration, copies []map[string]bool) {
 	if len(copies) > 0 {
 		for _, name := range sortedKeys(fields) {
@@ -849,7 +847,7 @@ func settleRequired(fields map[string]any, said []fieldDeclaration, copies []map
 		}
 		req, _ := field["r"].(bool)
 		opr := opreq[key(decl)]
-		if (opr != req && opr == decl.req) || (decl.carrier && !sameType(decl.t, field["t"])) {
+		if (opr != req && opr == decl.req) || (decl.sent && !sameType(decl.t, field["t"])) {
 			opOverrides, _ := field["op"].(map[string]any)
 			if opOverrides == nil {
 				opOverrides = map[string]any{}
@@ -1030,12 +1028,13 @@ func pointFields(mtarget map[string]any, def map[string]any, opname string, entn
 	// action's body is likewise the verb's arguments and never the record.
 	reqSchema := requestFieldSchema(def, mtarget, media)
 	if (requestBody != nil || reqSchema != nil) && methodLower != "query" && opname != "list" && !isAction {
-		// Mirrors ts/src/transform/field.ts: what the call sends is required
-		// where the request says so, so the response's declaration of a
-		// property the request also declares is marked.
+		// Mirrors ts/src/transform/field.ts: what the call sends is required,
+		// and typed, where the request says so, so the response's declaration
+		// of a property the request also declares is marked.
 		sent := composedFields(reqSchema)
 		declared := map[string]bool{}
 		for _, fd := range sent {
+			fd["sent$"] = true
 			declared[fmt.Sprint(fd["key$"])] = true
 		}
 		record = composedFields(fieldSets)
@@ -1221,7 +1220,7 @@ func carrierOf(mtarget map[string]any, def map[string]any, media string) *arrayC
 // carrierDef mirrors ts/src/transform/field.ts: optional and synthetic, as the
 // record never holds it.
 func carrierDef(c *arrayCarrierInfo) map[string]any {
-	fd := map[string]any{"key$": c.name, "type": c.typ, "syn$": true}
+	fd := map[string]any{"key$": c.name, "type": c.typ, "syn$": true, "sent$": true}
 	if c.description != "" {
 		fd["description"] = c.description
 	}

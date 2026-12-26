@@ -1654,6 +1654,9 @@ func TestFieldMerge(t *testing.T) {
 					got[k] = v
 				}
 			}
+			if op, _ := field["op"].(map[string]any); 0 < len(op) {
+				got["op"] = op
+			}
 			raw, _ := json.Marshal(got)
 			var norm, want any
 			_ = json.Unmarshal(raw, &norm)

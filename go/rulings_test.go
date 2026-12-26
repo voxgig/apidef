@@ -1005,6 +1005,22 @@ func TestRulingLoadPointsRequired(t *testing.T) {
 	}
 }
 
+// Mirrors the TS `load-points-def.json request types` case.
+func TestRulingRequestTypes(t *testing.T) {
+	dial := rulingFields(rulingEntities(t, "load-points-def.json"), "dial")
+	mark, _ := dial["mark"].(map[string]any)
+	if got, want := mark["t"], any("`$OBJECT`"); got != want {
+		t.Errorf("mark type = %v, want %v", got, want)
+	}
+	if got, want := mark["op"], map[string]any{"create": map[string]any{"req": false, "type": "`$STRING`"}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("mark op = %v, want %v", got, want)
+	}
+	unit, _ := dial["unit"].(map[string]any)
+	if op, _ := unit["op"].(map[string]any); 0 < len(op) {
+		t.Errorf("unit op = %v, want none", op)
+	}
+}
+
 func requiredFields(fields map[string]any) []string {
 	required := []string{}
 	for _, name := range sortedKeys(fields) {
