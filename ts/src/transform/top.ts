@@ -1098,7 +1098,8 @@ function pointServers(
 }
 
 
-// Read as a server of `info.servers` is, then each variable at its default.
+// Read as a server of `info.servers` is, then each variable at its default;
+// `template` keeps the URL as declared where a default changed it.
 function pointServer(
   server: any, where: string, warn?: (note: string) => void,
 ): Record<string, any> | undefined {
@@ -1118,7 +1119,11 @@ function pointServer(
   if (0 < braced.names.length) {
     declareVariables(out, braced.names)
   }
+  const template = withScheme(out.url)
   out.url = withScheme(withDefaults(out.url, out.variables))
+  if (template !== out.url) {
+    out.template = template
+  }
   const left = [...new Set([...out.url.matchAll(SERVER_VARIABLE_RE)].map((m) => m[1]))]
   if (0 < left.length) {
     warn?.('server URL ' + tick(given) + ' of ' + where + ' has no default for ' +

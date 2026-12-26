@@ -161,6 +161,7 @@ type ModelPoint = {
 };
 type ModelServer = {
     url: string;
+    template?: string;
     description?: string;
     variables?: Record<string, any>;
 };

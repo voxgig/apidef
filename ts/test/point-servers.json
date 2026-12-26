@@ -6,6 +6,7 @@
         {
           "description": "Uploads",
           "url": "https://upload.example.com/api/2.0",
+          "template": "https://{upload-server}/api/2.0",
           "variables": { "upload-server": { "default": "upload.example.com" } }
         },
         {
@@ -17,6 +18,7 @@
         {
           "description": "Regional storage",
           "url": "https://eu.example.com/2.0",
+          "template": "https://{region}.example.com/2.0",
           "variables": { "region": { "default": "eu", "enum": ["eu", "us"] } }
         }
       ],

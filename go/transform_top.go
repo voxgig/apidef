@@ -1182,8 +1182,12 @@ func pointServer(entry any, where string, warn func(note string)) map[string]any
 	if 0 < len(names) {
 		declareVariables(out, names)
 	}
+	template := withScheme(url)
 	url = withScheme(withDefaults(url, out["variables"]))
 	out["url"] = url
+	if template != url {
+		out["template"] = template
+	}
 	left := []string{}
 	for _, match := range serverVariableRE.FindAllStringSubmatch(url, -1) {
 		if !slices.Contains(left, tick(match[1])) {

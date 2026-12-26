@@ -228,6 +228,7 @@ type ModelPoint = {
 // A server a point's operation, or its path item, declares for itself.
 type ModelServer = {
   url: string
+  template?: string
   description?: string
   variables?: Record<string, any>
 }

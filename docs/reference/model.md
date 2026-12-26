@@ -1050,6 +1050,7 @@ no server has no `sv`: its operation takes the servers in
 | field | type | meaning |
 |-------|------|---------|
 | `url` | `string` | the server URL, each variable that has a `default` replaced by it |
+| `template` | `string?` | the server URL before any variable took its `default`; present only where one changed `url` |
 | `description` | `string?` | what the server is for |
 | `variables` | `object?` | the server's variables by name, as the definition declares them, `default` and `enum` included |
 
@@ -1062,6 +1063,13 @@ with a variable, so `{origin}/files`, whose `origin` defaults to
 the one the definition gives the operation, and `variables` keeps the
 declaration for a caller that picks another value. A number or a boolean
 in a server is written as a string, as in `info.servers`.
+
+Where a default changed the URL, `template` keeps the URL as it was before
+that step: trimmed, in single braces, and with `https://` added on the same
+terms. A caller that picks another value fills `template`, then adds
+`https://` where the result names no scheme and is not a path, as
+`{origin}/files` needs. Where no default changed the URL, there is no
+`template`, and `url` is the one to fill.
 
 A variable with no `default`, or an empty one, stays in braces, and a
 warning names the server URL, the operation or path that declares it, and
@@ -1084,6 +1092,7 @@ definition does:
 # POST /files/content, whose server is https://{box-upload-server}/api/2.0
 sv: [ {
   url: "https://upload.box.com/api/2.0"
+  template: "https://{box-upload-server}/api/2.0"
   description: "Server for file uploads"
   variables: { "box-upload-server": { default: "upload.box.com", description: "The upload host." } }
 } ]
