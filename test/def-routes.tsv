@@ -240,17 +240,17 @@ empty-object-def.json	PUT /repos/{owner}/{repo}/actions/secrets/{secret_name}	se
 envelope-def.json	GET /{year}/auction/{id}	artwork	true	load			{"res":"`body.data`"}	-2//auction<path+response auction_lot<path+response
 envelope-def.json	GET /{year}/census	census	true	list			{"page":{"total":"`body.total`"},"res":"`body.records`"}	
 envelope-def.json	GET /{year}/crew/{id}/member	crew_member	true	load		id->crew_id		
-envelope-def.json	GET /{year}/domain	taxon	true	list	domain		{"page":{"total":"`body.total`"},"res":"`body.items`"}	
+envelope-def.json	GET /{year}/domain	taxon	true	list	domain		{"page":{"size":"`body.pageSize`","total":"`body.total`"},"res":"`body.items`"}	
 envelope-def.json	GET /{year}/domain/{domain_id}/kingdom/{kingdom_id}	taxon	true	load	kingdom			
 envelope-def.json	GET /{year}/domain/{id}	taxon	true	load	domain			
-envelope-def.json	GET /{year}/domain/{id}/kingdom	taxon	true	list	kingdom	id->domain_id	{"page":{"total":"`body.total`"},"res":"`body.items`"}	
+envelope-def.json	GET /{year}/domain/{id}/kingdom	taxon	true	list	kingdom	id->domain_id	{"page":{"size":"`body.pageSize`","total":"`body.total`"},"res":"`body.items`"}	
 envelope-def.json	GET /{year}/fossil/{id}	fossil	true	load				
 envelope-def.json	GET /{year}/gallery	gallery	true	list			{"page":{"next":"`body.next`"},"res":"`body.data`"}	
 envelope-def.json	GET /{year}/greenhouse/{id}	greenhouse	true	load				
 envelope-def.json	GET /{year}/ledger	ledger	true	load				
 envelope-def.json	GET /{year}/metrics/package/{owner}	package	true	load		owner->id	{"res":"`body.packages`"}	
 envelope-def.json	GET /{year}/metrics/token/{owner}	token	true	load		owner->id	{"res":"`body.tokens`"}	
-envelope-def.json	GET /{year}/observation	observation	true	list			{"page":{"total":"`body.total`"},"res":"`body.items`"}	
+envelope-def.json	GET /{year}/observation	observation	true	list			{"page":{"size":"`body.pageSize`","total":"`body.total`"},"res":"`body.items`"}	
 envelope-def.json	GET /{year}/sample/{id}	sample	true	load			{"res":"`body.data`"}	
 envelope-def.json	GET /{year}/site/{id}	site	true	load				
 envelope-def.json	GET /{year}/survey	tally	true	list			{"res":"`body.data`"}	0/response/survey<path
@@ -262,7 +262,7 @@ envelope-def.json	POST /{year}/kennel	kennel	true	create
 envelope-def.json	POST /{year}/survey/{id}/close	tally	true	create		id->survey_id	{"res":"`body.data`"}	0/response/close<path
 envelope-def.json	POST /{year}/vault	deposit	true	create				0/response/vault<path
 fastapi-def.json	DELETE /api/v1/insights/{insight_id}	insight	true	remove		insight_id->id		
-fastapi-def.json	GET /api/v1/insights/	insight	true	list			{"page":{"total":"`body.total`"},"res":"`body.items`"}	
+fastapi-def.json	GET /api/v1/insights/	insight	true	list			{"page":{"pages":"`body.pages`","total":"`body.total`"},"res":"`body.items`"}	
 fastapi-def.json	GET /api/v1/insights/{insight_id}	insight	true	load		insight_id->id		
 fastapi-def.json	GET /api/v1/prompts/	prompt	true	list			{"page":{"next":"`body.meta.next`","total":"`body.meta.count`"},"res":"`body.results`"}	
 fastapi-def.json	GET /api/v1/prompts/{prompt_id}	prompt	true	load		prompt_id->id		
@@ -354,7 +354,7 @@ item-record-def.json	DELETE /user/team_invitations/{invitation_id}	team_invitati
 item-record-def.json	GET /clusters/{cluster_name}/instances	instance	true	list				
 item-record-def.json	GET /clusters/{cluster_name}/instances/{instance_id}	instance	true	load		instance_id->id		
 item-record-def.json	GET /exports/{export_id}	export	true	load		export_id->id		
-item-record-def.json	GET /mail/v1/domains	domain	true	list			{"res":"`body.items`"}	
+item-record-def.json	GET /mail/v1/domains	domain	true	list			{"page":{"pages":"`body.pages`"},"res":"`body.items`"}	
 item-record-def.json	GET /mail/v1/domains/{id}	domain	true	load				
 item-record-def.json	GET /repos/{repo_id}	repo	true	load		repo_id->id		
 item-record-def.json	GET /runners	runner	true	list				
@@ -539,9 +539,10 @@ other-record-def.json	GET /tasks/{id}	task	true	load
 other-record-def.json	POST /accounts	account	true	create				
 other-record-def.json	POST /accounts/{id}/restart	account	true	create	restart		{"res":"`body.account`"}	
 other-record-def.json	POST /deployments	deployment	true	create			{"res":"`body.deployment`"}	
+page-meta-def.json	GET /courses	course	true	list			{"page":{"next":"`body._links.next`","pages":"`body.meta.totalPages`","size":"`body.meta.itemsPerPage`","total":"`body.meta.totalItems`"},"res":"`body.data`"}	
 page-meta-def.json	GET /emails	email	true	list			{"page":{"cursor":"`body.next_cursor`","more":"`body.has_more`"},"res":"`body.data`"}	
 page-meta-def.json	GET /entries	entry	true	list			{"page":{"total":"`body.total`"},"res":"`body.entries`"}	
-page-meta-def.json	GET /forms	form	true	list			{"page":{"more":"`body.hasMore`","total":"`body.total`"},"res":"`body.items`"}	
+page-meta-def.json	GET /forms	form	true	list			{"page":{"more":"`body.hasMore`","size":"`body.limit`","total":"`body.total`"},"res":"`body.items`"}	
 page-meta-def.json	GET /nodes	node	true	list			{"page":{"cursor":"`body.pageInfo.endCursor`","more":"`body.pageInfo.hasNextPage`"},"res":"`body.nodes`"}	
 page-meta-def.json	GET /orders	order	true	list			{"page":{"cursor":"`body.meta.next_cursor`","next":"`body.links.next`","total":"`body.meta.total`"},"res":"`body.data`"}	
 page-meta-def.json	GET /results	result	true	list			{"page":{"next":"`body.next`","total":"`body.count`"},"res":"`body.results`"}	
@@ -571,7 +572,7 @@ page-side-def.json	GET /metrics	metric	true	list			{"res":"`body.data`"}
 page-side-def.json	GET /notifications	notification	true	list			{"page":{"more":"`body.hasMore`"},"res":"`body.data`"}	
 page-side-def.json	GET /preferences	preference	true	list			{"res":"`body.workflows`"}	
 page-side-def.json	GET /rollups	rollup	true	list			{"res":"`body.statuses`"}	
-page-side-def.json	GET /timeline	timeline	true	list			{"page":{"total":"`body.total`"},"res":"`body.results`"}	
+page-side-def.json	GET /timeline	timeline	true	list			{"page":{"pages":"`body.pages`","total":"`body.total`"},"res":"`body.results`"}	
 page-side-def.json	POST /exports	export	true	create			{"res":"`body.data`"}	
 page-side-def.json	POST /jobs	job	true	create			{"res":"`body.data`"}	
 param-names-def.json	DELETE /orgs/{organization_name}/projects/{project_name}/containers/{container_name}	container	true	remove		container_name->id		

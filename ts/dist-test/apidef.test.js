@@ -988,13 +988,17 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         node_assert_1.default.deepStrictEqual(read('email', 'list'), [{ res: '`body.data`',
                 page: { cursor: '`body.next_cursor`', more: '`body.has_more`' } }]);
         node_assert_1.default.deepStrictEqual(read('form', 'list'), [{ res: '`body.items`',
-                page: { total: '`body.total`', more: '`body.hasMore`' } }]);
+                page: { total: '`body.total`', more: '`body.hasMore`', size: '`body.limit`' } }]);
         node_assert_1.default.deepStrictEqual(read('result', 'list'), [{ res: '`body.results`',
                 page: { total: '`body.count`', next: '`body.next`' } }]);
         node_assert_1.default.deepStrictEqual(read('entry', 'list'), [{ res: '`body.entries`',
                 page: { total: '`body.total`' } }]);
         node_assert_1.default.deepStrictEqual(read('order', 'list'), [{ res: '`body.data`', page: {
                     total: '`body.meta.total`', cursor: '`body.meta.next_cursor`', next: '`body.links.next`'
+                } }]);
+        node_assert_1.default.deepStrictEqual(read('course', 'list'), [{ res: '`body.data`', page: {
+                    total: '`body.meta.totalItems`', next: '`body._links.next`',
+                    pages: '`body.meta.totalPages`', size: '`body.meta.itemsPerPage`'
                 } }]);
         node_assert_1.default.deepStrictEqual(read('node', 'list'), [{ res: '`body.nodes`', page: {
                     cursor: '`body.pageInfo.endCursor`', more: '`body.pageInfo.hasNextPage`'

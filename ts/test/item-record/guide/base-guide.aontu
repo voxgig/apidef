@@ -13,6 +13,7 @@ guide: {
       op: create: method: *POST
       op: list: method: *GET
       op: list: transform: res: *("`body.items`")|top
+      op: list: transform: page: pages: *("`body.pages`")|top
     }
     path: "/mail/v1/domains/{id}": {
       op: load: method: *GET

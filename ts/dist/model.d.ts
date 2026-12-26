@@ -79,6 +79,8 @@ type ModelPage = {
     cursor?: string;
     more?: string;
     next?: string;
+    pages?: string;
+    size?: string;
 };
 type PointKind = 'http' | 'graphql';
 type ModelGraphqlPage = {

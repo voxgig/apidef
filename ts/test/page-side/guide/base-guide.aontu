@@ -86,6 +86,7 @@ guide: {
       op: list: method: *GET
       op: list: transform: res: *("`body.results`")|top
       op: list: transform: page: total: *("`body.total`")|top
+      op: list: transform: page: pages: *("`body.pages`")|top
     }
   }
 

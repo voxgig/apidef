@@ -14,6 +14,7 @@ guide: {
       op: list: method: *GET
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
+      op: list: transform: page: pages: *("`body.pages`")|top
     }
     path: "/api/v1/insights/{insight_id}": {
       rename: param: "insight_id": *"id"

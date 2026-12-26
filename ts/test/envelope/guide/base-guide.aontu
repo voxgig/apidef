@@ -77,6 +77,7 @@ guide: {
       op: list: method: *GET
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
+      op: list: transform: page: size: *("`body.pageSize`")|top
     }
   }
 
@@ -119,6 +120,7 @@ guide: {
       op: list: method: *GET
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
+      op: list: transform: page: size: *("`body.pageSize`")|top
     }
     path: "/{year}/domain/{domain_id}/kingdom/{kingdom_id}": {
       action: "kingdom": {}
@@ -136,6 +138,7 @@ guide: {
       op: list: method: *GET
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
+      op: list: transform: page: size: *("`body.pageSize`")|top
     }
   }
 

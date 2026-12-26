@@ -82,7 +82,7 @@ The comment names the reason:
 | `why_op` | `string[]` | trace of the CRUD classification |
 | `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record; the entity's fields come from the record it reads, whether the base guide or the entry guide sets it (see [Response envelopes](#response-envelopes)) |
 | `transform.req` | `object` or `string` | request envelope wrap when the body wraps the entity; a string names the field a JSON array body is sent from. The base guide never writes it, so it is yours to set (see the model's `t.req`) |
-| `transform.page` | `object` | where a list's page keeps its `total`, `cursor`, `more` flag and `next` link, each a body path beside the records `transform.res` reads (see [Response envelopes](#response-envelopes)) |
+| `transform.page` | `object` | where a list's page keeps its `total`, `cursor`, `more` flag and `next` link, how many `pages` there are and the `size` of each, all body paths beside the records `transform.res` reads (see [Response envelopes](#response-envelopes)) |
 | `body.media` | `string` | the media type the request body is sent as; the base guide never writes it, so it is yours to set (see the model's `rb`) |
 | `response.media` | `string` | the media type to ask a success response for; likewise yours to set (see the model's `rs`) |
 
@@ -480,8 +480,9 @@ and the `guide-page-side` tests pin it in both builds, on
 
 A list that reads its records from a page also names, in `transform.page`,
 where the page keeps its metadata, so a generated SDK can read the total and
-fetch the page after. Each role is a body path, written only when the page
-holds it:
+fetch the page after. Where a page names no next one, its number of `pages`,
+or its total and the `size` of a page, still says whether one follows.
+Each role is a body path, written only when the page holds it:
 
 | role | names, preferred first |
 |---|---|
@@ -489,11 +490,15 @@ holds it:
 | `cursor` | `next_cursor`, `cursor`, `next_page_token`, `next_token`, `end_cursor` |
 | `more` | `has_more`, `has_next`, `has_next_page` |
 | `next` | `next`, `next_url`, `next_link`, `next_page_url` |
+| `pages` | `total_pages`, `page_count`, `last_page`, `num_pages`, `pages` |
+| `size` | `page_size`, `per_page`, `items_per_page`, `limit` |
 
 A name matches in any case, with or without `_` or `-`, so `hasMore` is the
 `more` flag. A role is a scalar beside the records, else one inside the
 page's own metadata, one level down: `meta`, `metadata`, `pagination`,
-`paging`, `pageInfo` or `links`. A preferred name wins over a closer one, so
+`paging`, `pageInfo` or `links`. The `next` link may also be an object that
+holds its URL under `href` or `url`, as `_links.next` does in HAL; the role
+then names the object. A preferred name wins over a closer one, so
 `meta.total` is the total beside a `count`. A `count` beside the records is
 the total only when the response holds no data of its own there: GitHub's
 clone traffic counts clones beside its `uniques`, not the entries it lists.

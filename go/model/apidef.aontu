@@ -158,7 +158,9 @@ main: kit: type: type({ # Reusable model types.
         total?: string # The total number of records.
         cursor?: string # The cursor that fetches the next page.
         more?: string # Whether a next page exists.
-        next?: string # The link to the next page.
+        next?: string # The link to the next page, or the object that holds it.
+        pages?: string # How many pages there are.
+        size?: string # How many records a page holds.
       }
     }
     g: { # Arguments grouped by request location.
