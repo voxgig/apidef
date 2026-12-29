@@ -1026,7 +1026,8 @@ belongs to the same `create` and requires neither, so the field `name` has
 
 A property is required where the schema, or any member of its `allOf`, lists
 it in `required`. A body that may be one of several objects requires what
-each of them does. The field an array body is sent from is required when the
+each of them does, and so does one whose `oneOf` or `anyOf` members only list
+names in `required`. The field an array body is sent from is required when the
 definition marks the body itself `required`. For an object the schema alone
 decides, since a body sent without such a property is invalid even where the
 body as a whole is optional. An action's arguments and a `QUERY` filter have

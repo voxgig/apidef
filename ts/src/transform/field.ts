@@ -869,6 +869,7 @@ function bodyRequires(def: any, mpoint: ModelPoint, media?: string): string[] | 
   }
   const carrier = arrayCarrier(def, mpoint, media)
   const said = composedFields(requestFieldSchema(def, mpoint, media))
+    .filter((fd: any) => true !== fd.readOnly)
     .map((fd: any) => ({ name: fieldName(fd.key$), required: true === fd.required }))
     .concat(null == carrier ? [] : [{ name: fieldName(carrier.name), required: carrier.required }])
   const names = mpoint.bf.filter((name) => {
@@ -1150,10 +1151,10 @@ function carrierDef(carrier: { name: string, type: string | string[], descriptio
 
 
 // A schema, its allOf members and the branch of a union beside null describe
-// one object: a name any of them requires is required, and a property
-// declared more than once is one field taking each fact from the first
-// declaration that states it. A union of several objects adds the fields of
-// each.
+// one object: a name any of them requires is required, and so is one every
+// branch of a union requires. A property declared more than once is one field
+// taking each fact from the first declaration that states it. A union of
+// several objects adds the fields of each.
 function composedFields(schema: any): any[] {
   const parts: any[] = []
   const unions: any[][] = []
@@ -1175,7 +1176,7 @@ function composedFields(schema: any): any[] {
   }
   visit(schema)
 
-  const required = new Set(parts.flatMap((part) => Array.isArray(part.required) ? part.required : []))
+  const required = requiredNames(schema)
   const decls: Record<string, any[]> = Object.create(null)
   const declare = (name: string, decl: any) => (decls[name] = decls[name] ?? []).push(decl)
   for (const part of parts) {
@@ -1198,6 +1199,26 @@ function composedFields(schema: any): any[] {
     // An object property's own `required` lists ITS fields: only the parent's says it is required.
     return true !== property.required && required.has(name) ? { ...property, required: true } : property
   })
+}
+
+
+// A branch need not declare what it requires, for the schema around it may.
+function requiredNames(schema: any, seen: Set<any> = new Set()): Set<string> {
+  if (null == schema || 'object' !== typeof schema || seen.has(schema)) {
+    return new Set()
+  }
+  const within = new Set(seen).add(schema)
+  const names = (part: any) => requiredNames(part, within)
+  const everyBranch = [schema.oneOf, schema.anyOf].map(liveBranches).filter((branches) => 0 < branches.length)
+    .flatMap((branches) => {
+      const [first, ...rest] = branches.map(names)
+      return [...first].filter((name) => rest.every((other) => other.has(name)))
+    })
+  return new Set([
+    ...(Array.isArray(schema.required) ? schema.required : []),
+    ...(Array.isArray(schema.allOf) ? schema.allOf : []).flatMap((part: any) => [...names(part)]),
+    ...everyBranch,
+  ])
 }
 
 

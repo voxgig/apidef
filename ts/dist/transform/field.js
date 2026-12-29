@@ -642,6 +642,7 @@ function bodyRequires(def, mpoint, media) {
     }
     const carrier = (0, body_1.arrayCarrier)(def, mpoint, media);
     const said = composedFields((0, body_1.requestFieldSchema)(def, mpoint, media))
+        .filter((fd) => true !== fd.readOnly)
         .map((fd) => ({ name: (0, utility_1.fieldName)(fd.key$), required: true === fd.required }))
         .concat(null == carrier ? [] : [{ name: (0, utility_1.fieldName)(carrier.name), required: carrier.required }]);
     const names = mpoint.bf.filter((name) => {
@@ -860,10 +861,10 @@ function carrierDef(carrier) {
     };
 }
 // A schema, its allOf members and the branch of a union beside null describe
-// one object: a name any of them requires is required, and a property
-// declared more than once is one field taking each fact from the first
-// declaration that states it. A union of several objects adds the fields of
-// each.
+// one object: a name any of them requires is required, and so is one every
+// branch of a union requires. A property declared more than once is one field
+// taking each fact from the first declaration that states it. A union of
+// several objects adds the fields of each.
 function composedFields(schema) {
     const parts = [];
     const unions = [];
@@ -884,7 +885,7 @@ function composedFields(schema) {
         }
     };
     visit(schema);
-    const required = new Set(parts.flatMap((part) => Array.isArray(part.required) ? part.required : []));
+    const required = requiredNames(schema);
     const decls = Object.create(null);
     const declare = (name, decl) => (decls[name] = decls[name] ?? []).push(decl);
     for (const part of parts) {
@@ -906,6 +907,24 @@ function composedFields(schema) {
         // An object property's own `required` lists ITS fields: only the parent's says it is required.
         return true !== property.required && required.has(name) ? { ...property, required: true } : property;
     });
+}
+// A branch need not declare what it requires, for the schema around it may.
+function requiredNames(schema, seen = new Set()) {
+    if (null == schema || 'object' !== typeof schema || seen.has(schema)) {
+        return new Set();
+    }
+    const within = new Set(seen).add(schema);
+    const names = (part) => requiredNames(part, within);
+    const everyBranch = [schema.oneOf, schema.anyOf].map(liveBranches).filter((branches) => 0 < branches.length)
+        .flatMap((branches) => {
+        const [first, ...rest] = branches.map(names);
+        return [...first].filter((name) => rest.every((other) => other.has(name)));
+    });
+    return new Set([
+        ...(Array.isArray(schema.required) ? schema.required : []),
+        ...(Array.isArray(schema.allOf) ? schema.allOf : []).flatMap((part) => [...names(part)]),
+        ...everyBranch,
+    ]);
 }
 // A field of any of several records, required only where each requires it,
 // and typed as one of the types they declare.
