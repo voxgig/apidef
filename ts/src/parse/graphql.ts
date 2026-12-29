@@ -11,6 +11,7 @@ type GqlArg = {
   type: string       // named (unwrapped) type, e.g. 'String'
   reqd: boolean
   deflt?: any
+  literal?: string   // the default as a document writes it, e.g. 'general'
 }
 
 
@@ -108,6 +109,13 @@ function describeType(G: any, gtype: any) {
 }
 
 
+// Newer graphql releases keep a default as a literal, older ones as a value.
+function defaultLiteral(G: any, ga: any): any {
+  return ga.default?.literal ??
+    (undefined === ga.defaultValue ? undefined : G.astFromValue(ga.defaultValue, ga.type))
+}
+
+
 function buildArgs(G: any, gargs: any[]): GqlArg[] {
   return (gargs || []).map((ga: any) => {
     const d = describeType(G, ga.type)
@@ -117,8 +125,10 @@ function buildArgs(G: any, gargs: any[]): GqlArg[] {
       type: d.type,
       reqd: d.reqd,
     }
-    if (undefined !== ga.defaultValue && null !== ga.defaultValue) {
-      arg.deflt = ga.defaultValue
+    const literal = defaultLiteral(G, ga)
+    if (null != literal && 'NullValue' !== literal.kind) {
+      arg.deflt = G.valueFromASTUntyped(literal)
+      arg.literal = G.print(literal)
     }
     return arg
   })

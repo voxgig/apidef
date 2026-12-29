@@ -25,15 +25,18 @@ import { activeActions, paramName } from '../utility'
 const REL_STUB = '{ id }'
 
 
+function words(...parts: string[]): string {
+  return parts.filter((part) => '' !== part).join(' ')
+}
+
+
 function pascal(s: string): string {
   return s.replace(/(^|[_-])([a-z])/g, (_m, _p, c) => c.toUpperCase())
 }
 
 
-// Build the selection set for an entity type: every non-deprecated scalar,
-// skipping fields that require arguments (they cannot appear in a fixed
-// fragment without binding those arguments), plus an id stub per to-one
-// relation. Sorted — byte-stability.
+// The fields a fixed document can select of an entity's type: a field with a
+// required argument is not among them. Sorted for byte-stable output.
 function selectionFields(typeName: string, def: any): string[] {
   const gtype = def.types?.[typeName]
   if (null == gtype) {
@@ -69,9 +72,7 @@ function selectionFields(typeName: string, def: any): string[] {
 }
 
 
-// Scalar fields of a payload type, for payloads that carry no entity. Used
-// when there is nothing to spread a fragment on, so the operation still has
-// a valid selection set.
+// Scalar fields of a payload type, for payloads that carry no entity.
 function payloadScalarFields(typeName: string, def: any): string[] {
   const gtype = def.types?.[typeName]
   if (null == gtype) {
@@ -94,6 +95,25 @@ function payloadScalarFields(typeName: string, def: any): string[] {
 }
 
 
+// What an operation selects of a type with no field of its own to spread: a
+// scalar has nothing to select, and a member of a union gives its id.
+function bareSelection(typeName: string, def: any): string {
+  const gtype = def.types?.[typeName]
+  if ('SCALAR' === gtype?.kind || 'ENUM' === gtype?.kind) {
+    return ''
+  }
+
+  const ids = ('UNION' === gtype?.kind ? gtype.possible ?? [] : [])
+    .map((name: string) => ({ name, id: def.types?.[name]?.fields?.id }))
+    .filter((member: any) => null != member.id && !member.id.args.some((a: any) => a.reqd))
+
+  // Members whose ids differ in type may not both be selected under one name.
+  return '{ ' + ['__typename', ...ids
+    .filter((member: any) => member.id.gqltype === ids[0].id.gqltype)
+    .map((member: any) => '... on ' + member.name + ' ' + REL_STUB)].join(' ') + ' }'
+}
+
+
 function buildVars(
   fielddef: any,
   def: any,
@@ -102,16 +122,15 @@ function buildVars(
 ): ModelGraphqlVar[] {
   const args = fielddef?.args ?? []
 
-  // The whole-request-body binding is the SINGLE-entity-input convention of a
-  // mutation (issueCreate(input: IssueCreateInput!)). A query's input object
-  // is a filter beside its other arguments, and a field taking several input
-  // objects — items(filter: Filter, orderBy: OrderBy) — binds each from its
-  // own argument, or they all receive the same value.
+  // Only the one input object of a mutation, issueCreate(input: IssueCreateInput!),
+  // is the whole request. A query's filter, each of several input objects and a
+  // list of them, cartLinesAdd(lines: [CartLineInput!]!), have an argument each.
   const inputs = args.filter((a: any) => {
     const atype = def.types?.[a.type]
     return null != atype && 'INPUT_OBJECT' === atype.kind
   })
-  const soleInput = 'mutation' === optype && 1 === inputs.length ? inputs[0].name : undefined
+  const soleInput = 'mutation' === optype && 1 === inputs.length &&
+    !inputs[0].gqltype.startsWith('[') ? inputs[0].name : undefined
 
   return args.map((arg: any) => {
     // A scalar argument is read from the parameter the args step names for it.
@@ -121,8 +140,9 @@ function buildVars(
         inputs.includes(arg) ? arg.name : paramName(arg.name, renames),
       gqltype: arg.gqltype,
     }
-    if (undefined !== arg.deflt) {
-      v.deflt = arg.deflt
+    // The `$` keeps it out of the model, where the document carries it.
+    if (undefined !== arg.literal) {
+      v.deflt$ = arg.literal
     }
     return v
   })
@@ -135,15 +155,12 @@ function argList(vars: ModelGraphqlVar[]): string {
 }
 
 
-// `($id: String!, $first: Int = 100)` — the operation's variable
-// declarations. A schema default is carried through: without it a non-null
-// argument that the schema makes omittable (`first: Int! = 100`) would fail
-// variable coercion when the caller leaves it out.
+// A default of the schema is carried through: without it a call that leaves out
+// a non-null argument the schema lets it omit (`first: Int! = 100`) is refused.
 function varDecl(vars: ModelGraphqlVar[]): string {
   return 0 === vars.length ? '' :
     '(' + vars.map((v) => '$' + v.name + ': ' + v.gqltype +
-      (undefined === (v as any).deflt ? '' :
-        ' = ' + JSON.stringify((v as any).deflt))).join(', ') + ')'
+      (undefined === (v as any).deflt$ ? '' : ' = ' + (v as any).deflt$)).join(', ') + ')'
 }
 
 
@@ -157,14 +174,9 @@ function renderDoc(
   fragType: string,
   fragFields: string[]
 ): string {
-  const doc =
-    optype + ' ' + opname + varDecl(vars) +
-    ' { ' + field + argList(vars) + ' ' + selection + ' }' +
-    (0 < fragFields.length ?
-      ' fragment ' + fragName + ' on ' + fragType +
-      ' { ' + fragFields.join(' ') + ' }' : '')
-
-  return doc.replace(/\s+/g, ' ').trim()
+  return words(optype, opname + varDecl(vars), '{', field + argList(vars), selection, '}',
+    0 < fragFields.length ?
+      words('fragment', fragName, 'on', fragType, '{', ...fragFields, '}') : '')
 }
 
 
@@ -203,7 +215,8 @@ const graphqlTransform: Transform = async function(
 
         const fragFields = selectionFields(entityType, def)
         const fragName = pascal(entname) + 'Fields'
-        const fragSpread = 0 < fragFields.length ? '{ ...' + fragName + ' }' : '{ id }'
+        const fragSpread = 0 < fragFields.length ? '{ ...' + fragName + ' }' :
+          bareSelection('' === entityType ? fielddef.type : entityType, def)
 
         const vars = buildVars(fielddef, def, optype, mpoint.r?.param)
 
@@ -213,8 +226,8 @@ const graphqlTransform: Transform = async function(
         if ('connection' === ret.kind) {
           const nodes = ret.nodes ?? 'nodes'
           selection = 'nodes' === nodes ?
-            '{ nodes ' + fragSpread + ' pageInfo { endCursor hasNextPage } }' :
-            '{ edges { node ' + fragSpread + ' } pageInfo { endCursor hasNextPage } }'
+            words('{ nodes', fragSpread, 'pageInfo { endCursor hasNextPage } }') :
+            words('{ edges { node', fragSpread, '} pageInfo { endCursor hasNextPage } }')
           respath = 'body.data.' + rootfield + '.' + nodes
         }
         else if ('list' === ret.kind) {
@@ -231,8 +244,7 @@ const graphqlTransform: Transform = async function(
           // back, so create/update return the entity exactly as REST does.
           const payloadType = def.types?.[fielddef.type]
           const hasSuccess = null != payloadType?.fields?.success
-          selection = '{ ' + ret.unwrap + ' ' + fragSpread +
-            (hasSuccess ? ' success' : '') + ' }'
+          selection = words('{', ret.unwrap, fragSpread, hasSuccess ? 'success' : '', '}')
           respath = 'body.data.' + rootfield + '.' + ret.unwrap
         }
 

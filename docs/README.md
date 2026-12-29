@@ -6,7 +6,9 @@ an **internal API model** — a normalized description of the *entities*,
 (notably `sdkgen`) turns that model into client SDKs.
 
 In short: **OpenAPI in → structured API model out**, and apidef applies
-sensible naming and CRUD classification automatically.
+sensible naming and CRUD classification automatically. It reads a GraphQL
+schema too: see
+[Build from a GraphQL schema](./how-to/read-a-graphql-schema.md).
 
 The documentation is organized into four kinds of material. Start with the
 one that matches what you need right now:
@@ -22,6 +24,7 @@ Goal-oriented recipes that assume you already know the basics.
 
 - [Use apidef as a library](./how-to/use-as-a-library.md)
 - [Use the command-line tool](./how-to/use-the-cli.md)
+- [Build from a GraphQL schema](./how-to/read-a-graphql-schema.md)
 - [Customize entity naming (plurals)](./how-to/customize-entity-naming.md)
 - [Run only part of the pipeline](./how-to/control-the-pipeline.md)
 - [Debug a build](./how-to/debug-a-build.md)
