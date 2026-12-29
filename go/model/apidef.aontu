@@ -181,6 +181,7 @@ main: kit: type: type({ # Reusable model types.
       alternatives?: [ &: %body ] # Other accepted media types, in preference order.
     }
     bf?: [ &: string ] | false # Property names the JSON request body declares, or false for none.
+    br?: [ &: string ] | false # Names in bf the JSON request body requires, or false for none.
     nb?: boolean # Whether the operation declares no request body, where its method may carry one.
     rs?: %body & { # Success response body, when a success response declares one.
       alternatives?: [ &: %body ] # Other declared media types, in preference order.
@@ -227,6 +228,7 @@ main: kit: type: type({ # Reusable model types.
     binary?: boolean # Whether a raw body is bytes rather than text.
     fields?: [ &: { # Fields of a multipart or form body, in code point order.
       name: string # Field name in the body.
+      required?: boolean # Whether the body requires the field.
       binary?: boolean # Whether the field carries a file.
       list?: boolean # Whether an array field repeats, once per item.
       join?: string # Delimiter joining an array field's items into one value.

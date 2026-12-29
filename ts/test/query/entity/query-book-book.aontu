@@ -40,6 +40,7 @@ main: kit: entity: book: {
             "page"
             "q"
           ]
+          br: false
           co: {
             id: "QUERY /api/book"
             source: "openapi3"

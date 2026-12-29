@@ -56,6 +56,13 @@ main: kit: entity: moon: {
             "name"
             "planet_id"
           ]
+          br: [
+            "diameter"
+            "id"
+            "kind"
+            "name"
+            "planet_id"
+          ]
           co: {
             id: "POST /api/planet/{planet_id}/moon"
             source: "openapi3"
@@ -297,6 +304,13 @@ main: kit: entity: moon: {
       points: [
         {
           bf: [
+            "diameter"
+            "id"
+            "kind"
+            "name"
+            "planet_id"
+          ]
+          br: [
             "diameter"
             "id"
             "kind"

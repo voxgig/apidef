@@ -83,6 +83,21 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 
 		settleRequired(fields, said, copies)
 
+		for _, opname := range sortedKeys(opMap) {
+			mop, _ := opMap[opname].(map[string]any)
+			points, _ := mop["points"].([]any)
+			for _, pt := range points {
+				mtarget, _ := pt.(map[string]any)
+				if mtarget == nil {
+					continue
+				}
+				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
+				if br := bodyRequires(def, mtarget, media); br != nil {
+					mtarget["br"] = br
+				}
+			}
+		}
+
 		mentMap["fields"] = fields
 
 		{
@@ -810,6 +825,39 @@ func declaration(opname string, opfield map[string]any, fielddef map[string]any)
 	return fieldDeclaration{op: opname, n: n, req: req, t: opfield["t"], sent: sent, answer: answer}
 }
 
+// bodyRequires mirrors ts/src/transform/field.ts: the names of `bf` a point's
+// own body requires, each only where every property read as that name is
+// required; false for none, nil for a point without such names.
+func bodyRequires(def map[string]any, mtarget map[string]any, media string) any {
+	bf, ok := mtarget["bf"].([]any)
+	if !ok {
+		return nil
+	}
+	required := map[string]bool{}
+	say := func(name string, req bool) {
+		have, seen := required[name]
+		required[name] = req && (have || !seen)
+	}
+	for _, fd := range composedFields(requestFieldSchema(def, mtarget, media)) {
+		if fd["readOnly"] != true {
+			say(fieldName(fmt.Sprint(fd["key$"])), fd["required"] == true)
+		}
+	}
+	if c := arrayCarrier(def, mtarget, media); c != nil {
+		say(fieldName(c.name), c.required)
+	}
+	out := []any{}
+	for _, name := range bf {
+		if required[fmt.Sprint(name)] {
+			out = append(out, name)
+		}
+	}
+	if 0 == len(out) {
+		return false
+	}
+	return out
+}
+
 // settleRequired mirrors ts/src/transform/field.ts: required only where every
 // copy of the record requires it, and by an operation only where all its
 // declarations do, with what an operation declares otherwise kept for it and
@@ -1249,11 +1297,10 @@ func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
 	}
 }
 
-// composedFields mirrors ts/src/transform/field.ts: a schema, its allOf
-// members and the branch of a union beside null describe one object, so a name
-// any of them requires is required, and a property declared more than once is
-// one field taking each fact from the first declaration that states it. A
-// union of several objects adds the fields of each.
+// composedFields mirrors ts/src/transform/field.ts: the fields of a schema, its
+// allOf members and the branch of a union beside null, which describe one
+// object, and those of each object of a union. A property declared more than
+// once is one field taking each fact from the first declaration that states it.
 func composedFields(schema any) []map[string]any {
 	var parts []map[string]any
 	var unions [][]any
@@ -1282,17 +1329,7 @@ func composedFields(schema any) []map[string]any {
 	}
 	visit(schema)
 
-	required := map[string]bool{}
-	for _, part := range parts {
-		if req, ok := part["required"].([]any); ok {
-			for _, r := range req {
-				if s, ok := r.(string); ok {
-					required[s] = true
-				}
-			}
-		}
-	}
-
+	required := requiredNames(schema, nil)
 	var names []string
 	defs := map[string]map[string]any{}
 	for _, part := range parts {
@@ -1344,6 +1381,50 @@ func composedFields(schema any) []map[string]any {
 			defs[name]["required"] = true
 		}
 		out = append(out, defs[name])
+	}
+	return out
+}
+
+// requiredNames mirrors ts/src/transform/field.ts: the names any part of a
+// schema requires, and those every branch of a union does. A branch need not
+// declare what it requires, for the schema around it may.
+func requiredNames(schema any, seen map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	m, _ := schema.(map[string]any)
+	id := fmt.Sprintf("%p", m)
+	if m == nil || seen[id] {
+		return out
+	}
+	within := map[string]bool{id: true}
+	for k := range seen {
+		within[k] = true
+	}
+
+	own, _ := m["required"].([]any)
+	for _, name := range own {
+		if s, ok := name.(string); ok {
+			out[s] = true
+		}
+	}
+	parts, _ := m["allOf"].([]any)
+	for _, part := range parts {
+		for name := range requiredNames(part, within) {
+			out[name] = true
+		}
+	}
+	for _, key := range []string{"oneOf", "anyOf"} {
+		count := map[string]int{}
+		branches := liveBranches(m[key])
+		for _, branch := range branches {
+			for name := range requiredNames(branch, within) {
+				count[name]++
+			}
+		}
+		for name, n := range count {
+			if n == len(branches) {
+				out[name] = true
+			}
+		}
 	}
 	return out
 }

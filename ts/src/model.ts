@@ -170,6 +170,7 @@ type BodyKind = 'json' | 'raw' | 'multipart' | 'form'
 
 type ModelBodyField = {
   name: string
+  required?: boolean
   binary?: boolean
   list?: boolean
   join?: string
@@ -220,6 +221,7 @@ type ModelPoint = {
   rb?: ModelBody
   // false for none, as aontu drops an optional key holding an empty list.
   bf?: string[] | false
+  br?: string[] | false
   nb?: boolean
   rs?: ModelBody
   bn?: ModelBinary

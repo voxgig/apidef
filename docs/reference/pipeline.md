@@ -96,7 +96,7 @@ Fourteen passes run in this fixed order; each is a file under
 | 6 | `args` | each point's `g.params[]` from path parameters (`n`, `or`, `r`, `t`) |
 | 7 | `body` | each point's `rb`, when its request body is not JSON alone, its `bf`, the properties a JSON request body declares, its `nb`, when its operation declares no request body and its method may carry one, and its `rs`, when a success response declares a body |
 | 8 | `select` | each point's `select` — `exist[]` identifiers and `$action` markers |
-| 9 | `field` | each entity's `fields[]` from request/response schemas, with inferred types and per-op `req` overrides |
+| 9 | `field` | each entity's `fields[]` from request/response schemas, with inferred types and per-op `req` overrides, and each point's `br`, the properties its JSON request body requires |
 | 10 | `casecollide` | for a pair the guide stage could not merge, drops an entity without operations whose name differs only by case from one with them, since both would generate to one file, and warns when both carry operations |
 | 11 | `relation` | each entity's `relations`: its links to other entities, read from its paths, query arguments, request-body fields and fields, and its area, each as the guide corrects it; `kit.area`, the areas some entity links to |
 | 12 | `flow` | basic CRUD `flow` definitions per entity, and a file flow for each entity that moves files or text bodies |

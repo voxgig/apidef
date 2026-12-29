@@ -65,6 +65,9 @@
           "bf": [
             "users"
           ],
+          "br": [
+            "users"
+          ],
           "co": {
             "id": "POST /user/createWithArray",
             "source": "swagger2",
@@ -94,6 +97,9 @@
         },
         {
           "bf": [
+            "users"
+          ],
+          "br": [
             "users"
           ],
           "co": {
@@ -134,6 +140,7 @@
             "userStatus",
             "username"
           ],
+          "br": false,
           "co": {
             "id": "POST /user",
             "source": "swagger2",
@@ -360,6 +367,7 @@
             "userStatus",
             "username"
           ],
+          "br": false,
           "co": {
             "id": "PUT /user/{username}",
             "source": "swagger2",

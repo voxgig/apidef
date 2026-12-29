@@ -1732,6 +1732,19 @@ function movedList(row, def) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-body-requires', () => {
+    const rows = loadTsv('body-requires');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const media = '' === row.media ? undefined : row.media;
+            const def = JSON.parse(row.def);
+            const point = JSON.parse(row.point);
+            point.bf = (0, body_1.bodyFields)(def, point, media);
+            node_assert_1.default.deepStrictEqual((0, field_1.bodyRequires)(def, point, media) ?? null, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-no-body', () => {
     const rows = loadTsv('no-body');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
@@ -1755,8 +1768,9 @@ function movedList(row, def) {
             const request = unified.rb;
             const response = unified.rs;
             const declared = unified.bf;
+            const required = unified.br;
             const bodiless = unified.nb;
-            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, nb: bodiless, rs: response })), JSON.parse(row.expected));
+            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, br: required, nb: bodiless, rs: response })), JSON.parse(row.expected));
             const kinds = [request, response].filter((body) => null != body).map((body) => body.kind);
             const fields = [...(request?.fields ?? []), ...(response?.fields ?? [])];
             node_assert_1.default.deepStrictEqual([kinds, fields], [

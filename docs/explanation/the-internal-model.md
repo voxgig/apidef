@@ -45,6 +45,7 @@ op.create
        ├─ t              request/response envelope handling
        ├─ rb             how the request body is sent, when not as JSON
        ├─ bf             the properties a JSON request body declares
+       ├─ br             which of them it requires
        └─ rs             the media types a success response declares
 ```
 
@@ -131,6 +132,13 @@ leaves out a field marked `ro`. A body that declares no properties is
 `false`, and a point that declares no body, or sends one that is not JSON,
 has no `bf`, unless the guide names a JSON media type for it. The rules are in the
 [model reference](../reference/model.md#request-body-fields).
+
+An operation's own `req` has the same limit one level down: it is true only
+where every body of the operation requires the field. An operation often has
+several points, one that creates a record in a collection and another that
+sets part of one, and each requires its own fields. So each point also says
+in `br` which names its own body requires, and a generator can show a call
+that the server accepts.
 
 ## Flows are executable expectations
 

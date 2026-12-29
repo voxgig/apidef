@@ -633,6 +633,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `t` | `{ req, res, page? }` | request/response envelope handling (defaults `` `reqdata` `` / `` `body` ``, and `` `reqdata.<field>` `` for a JSON array body); a list's `page` holds body paths to its page's `total`, `cursor`, `more` flag and `next` link, the number of `pages` and the `size` of each, as the guide's `transform.page` names them |
 | `rb` | `ModelBody?` | the request body's media type and encoding, present only when the body is not JSON alone |
 | `bf` | `string[]` or `false`, optional | the [properties a JSON request body declares](#request-body-fields), named as the entity's fields are; `false` when it declares none |
+| `br` | `string[]` or `false`, optional | the names in `bf` that [the body requires](#what-a-request-body-requires); `false` when it requires none |
 | `nb` | `boolean`, optional | `true` when the operation [declares no request body](#modelbody) and its method may carry one |
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
 | `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
@@ -846,13 +847,14 @@ Each `ModelBodyField` names one field of the body:
 | field | type | meaning |
 |-------|------|---------|
 | `name` | `string` | the field name as the definition spells it, which is the name sent |
+| `required` | `boolean?` | `true` when the body requires the field |
 | `binary` | `boolean?` | `true` when the field carries a file |
 | `list` | `boolean?` | `true` when the field is an array sent as one field per item |
 | `join` | `string?` | the delimiter joining an array field's items into one value |
 | `media` | `string?` | the content type the definition declares for the field: its `encoding` entry, else its `contentMediaType` |
 
-As with the field flags, `binary` and `list` are present only when true. An
-array field carries `list` or `join`, never both.
+As with the field flags, `required`, `binary` and `list` are present only
+when true. An array field carries `list` or `join`, never both.
 
 **Media types.** An OpenAPI 3 operation's are the keys of
 `requestBody.content`. A Swagger 2 operation with a `body` or `formData`
@@ -1005,6 +1007,42 @@ bf: [ users ]
 
 # POST /api/planet/{planet_id}/terraform, an action's arguments
 bf: [ start, stop ]
+```
+
+### What a request body requires
+
+`br` says which of the names in `bf` the point's own body requires, in the
+same form. The `req` a field records for an operation cannot say so, because
+it holds for all of the operation's bodies together. In the `petstore`
+definition, `POST /pet` requires `name` and `photoUrls`. `POST /pet/{petId}`
+belongs to the same `create` and requires neither, so the field `name` has
+`op: create: req: false`, and only the points tell the two apart.
+
+| the point's body | `br` |
+|------------------|------|
+| requires some of the names in `bf` | those names |
+| requires none of them | `false` |
+| has no `bf`, or `bf: false` | absent |
+
+A property is required where the schema, or any member of its `allOf`, lists
+it in `required`. A body that may be one of several objects requires what
+each of them does, and so does one whose `oneOf` or `anyOf` members only list
+names in `required`. The field an array body is sent from is required when the
+definition marks the body itself `required`. For an object the schema alone
+decides, since a body sent without such a property is invalid even where the
+body as a whole is optional. An action's arguments and a `QUERY` filter have
+their `br` too.
+
+A `form` or `multipart` body has no `bf`, and marks each field it requires
+with `required: true` in `rb.fields`. A model from an earlier apidef carries
+neither, so an absent `br` says nothing.
+[`test/body-requires.tsv`](../../test/body-requires.tsv) pins each case in
+both builds.
+
+```jsonic
+# POST /pet
+bf: [ category, id, name, photoUrls, status, tags ]
+br: [ name, photoUrls ]
 ```
 
 ### `ModelBinary`

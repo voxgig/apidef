@@ -84,11 +84,12 @@ type BodyKind = string
 
 // ModelBodyField is one field of a multipart or form body.
 type ModelBodyField struct {
-	Name   string `json:"name"`
-	Binary bool   `json:"binary,omitempty"`
-	List   bool   `json:"list,omitempty"`
-	Join   string `json:"join,omitempty"`
-	Media  string `json:"media,omitempty"`
+	Name     string `json:"name"`
+	Required bool   `json:"required,omitempty"`
+	Binary   bool   `json:"binary,omitempty"`
+	List     bool   `json:"list,omitempty"`
+	Join     string `json:"join,omitempty"`
+	Media    string `json:"media,omitempty"`
 }
 
 // ModelBody is one media type of a request body or a success response.
@@ -113,6 +114,7 @@ type ModelPoint struct {
 	Select      map[string]any   `json:"q,omitempty"`
 	RequestBody *ModelBody       `json:"rb,omitempty"`
 	BodyFields  any              `json:"bf,omitempty"`
+	BodyNeeds   any              `json:"br,omitempty"`
 	NoBody      bool             `json:"nb,omitempty"`
 	Response    *ModelBody       `json:"rs,omitempty"`
 }
