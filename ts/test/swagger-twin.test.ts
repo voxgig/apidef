@@ -66,7 +66,8 @@ describe('swagger-twin', () => {
           ' exist=' + (pt.q?.exist ?? []).join(',') +
           ' req=' + JSON.stringify(pt.t?.req) +
           ' rb=' + (pt.rb?.kind ?? '') +
-          ' bf=' + JSON.stringify(pt.bf ?? null))))
+          ' bf=' + JSON.stringify(pt.bf ?? null) +
+          ' br=' + JSON.stringify(pt.br ?? null))))
     assert.deepStrictEqual(points, expected.points)
 
     const fields = Object.fromEntries(names.map((ename) =>

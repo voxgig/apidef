@@ -49,6 +49,13 @@
             "name",
             "planet_id"
           ],
+          "br": [
+            "diameter",
+            "id",
+            "kind",
+            "name",
+            "planet_id"
+          ],
           "co": {
             "id": "POST /api/planet/{planet_id}/moon",
             "source": "openapi3",
@@ -290,6 +297,13 @@
       "points": [
         {
           "bf": [
+            "diameter",
+            "id",
+            "kind",
+            "name",
+            "planet_id"
+          ],
+          "br": [
             "diameter",
             "id",
             "kind",

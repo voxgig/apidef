@@ -83,6 +83,21 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 
 		settleRequired(fields, said, copies)
 
+		for _, opname := range sortedKeys(opMap) {
+			mop, _ := opMap[opname].(map[string]any)
+			points, _ := mop["points"].([]any)
+			for _, pt := range points {
+				mtarget, _ := pt.(map[string]any)
+				if mtarget == nil {
+					continue
+				}
+				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
+				if br := bodyRequires(def, mtarget, media); br != nil {
+					mtarget["br"] = br
+				}
+			}
+		}
+
 		mentMap["fields"] = fields
 
 		{
@@ -808,6 +823,37 @@ func declaration(opname string, opfield map[string]any, fielddef map[string]any)
 	sent, _ := fielddef["sent$"].(bool)
 	answer, _ := fielddef["ans$"].(bool)
 	return fieldDeclaration{op: opname, n: n, req: req, t: opfield["t"], sent: sent, answer: answer}
+}
+
+// bodyRequires mirrors ts/src/transform/field.ts: the names of `bf` a point's
+// own body requires, each only where every property read as that name is
+// required; false for none, nil for a point without such names.
+func bodyRequires(def map[string]any, mtarget map[string]any, media string) any {
+	bf, ok := mtarget["bf"].([]any)
+	if !ok {
+		return nil
+	}
+	required := map[string]bool{}
+	say := func(name string, req bool) {
+		have, seen := required[name]
+		required[name] = req && (have || !seen)
+	}
+	for _, fd := range composedFields(requestFieldSchema(def, mtarget, media)) {
+		say(fieldName(fmt.Sprint(fd["key$"])), fd["required"] == true)
+	}
+	if c := arrayCarrier(def, mtarget, media); c != nil {
+		say(fieldName(c.name), c.required)
+	}
+	out := []any{}
+	for _, name := range bf {
+		if required[fmt.Sprint(name)] {
+			out = append(out, name)
+		}
+	}
+	if 0 == len(out) {
+		return false
+	}
+	return out
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every

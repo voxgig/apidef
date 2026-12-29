@@ -109,20 +109,24 @@ describe('model-mirror', () => {
       /rs\.alternatives\.0\.kind/)
   })
 
-  test('body fields are names or false, as an empty list arrives as no key', () => {
-    const unify = (bf: any) => new Aontu().generate(
-      readFileSync(Path.join(REPO, 'model', 'apidef.aontu'), 'utf8') + '\n' +
-      'main:kit:entity:note:op:create:' + JSON.stringify({
-        name: 'create',
-        points: [{ m: 'POST', o: '/notes', s: [{ lit: 'notes' }], ...(undefined === bf ? {} : { bf }) }],
-      })).main.kit.entity.note.op.create.points[0]
-    assert.deepStrictEqual(unify(['text', 'title']).bf, ['text', 'title'])
-    assert.strictEqual(unify(false).bf, false)
-    assert.ok(!('bf' in unify(undefined)))
-    assert.ok(!('bf' in unify([])))
-    assert.throws(() => unify(true), /bf/)
-    assert.throws(() => unify([1]), /bf/)
-  })
+  for (const [key, what] of [['bf', 'declares'], ['br', 'requires']]) {
+    test('what a body ' + what + ' is names or false, as an empty list arrives as no key', () => {
+      const unify = (names: any) => new Aontu().generate(
+        readFileSync(Path.join(REPO, 'model', 'apidef.aontu'), 'utf8') + '\n' +
+        'main:kit:entity:note:op:create:' + JSON.stringify({
+          name: 'create',
+          points: [{
+            m: 'POST', o: '/notes', s: [{ lit: 'notes' }], ...(undefined === names ? {} : { [key]: names }),
+          }],
+        })).main.kit.entity.note.op.create.points[0]
+      assert.deepStrictEqual(unify(['text', 'title'])[key], ['text', 'title'])
+      assert.strictEqual(unify(false)[key], false)
+      assert.ok(!(key in unify(undefined)))
+      assert.ok(!(key in unify([])))
+      assert.throws(() => unify(true), new RegExp(key))
+      assert.throws(() => unify([1]), new RegExp(key))
+    })
+  }
 
   test('a point says with a flag that its operation declares no request body', () => {
     const unify = (nb: any) => new Aontu().generate(

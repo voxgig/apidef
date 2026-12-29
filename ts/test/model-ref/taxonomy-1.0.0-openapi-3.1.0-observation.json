@@ -110,6 +110,7 @@
           ],
           "t": {
             "page": {
+              "size": "`body.pageSize`",
               "total": "`body.total`"
             },
             "req": "`reqdata`",

@@ -3645,6 +3645,28 @@ func TestBodyFields(t *testing.T) {
 	}
 }
 
+func TestBodyRequires(t *testing.T) {
+	rows := loadTsv(t, "body-requires")
+	if len(rows) == 0 {
+		t.Fatal("no body-requires rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def, point map[string]any
+			var want any
+			unmarshalCol(t, row, "def", &def)
+			unmarshalCol(t, row, "point", &point)
+			unmarshalCol(t, row, "expected", &want)
+			if bf := bodyFields(def, point, row["media"]); bf != nil {
+				point["bf"] = bf
+			}
+			if got := bodyRequires(def, point, row["media"]); !reflect.DeepEqual(got, want) {
+				t.Errorf("bodyRequires\ngot  %s\nwant %s", asJSON(got), asJSON(want))
+			}
+		})
+	}
+}
+
 func TestNoBody(t *testing.T) {
 	rows := loadTsv(t, "no-body")
 	if len(rows) == 0 {
@@ -3685,7 +3707,7 @@ func TestPointBody(t *testing.T) {
 				t.Fatalf("bad expected %q: %v", row["expected"], err)
 			}
 			bodies := map[string]any{}
-			for _, key := range []string{"rb", "bf", "nb", "rs"} {
+			for _, key := range []string{"rb", "bf", "br", "nb", "rs"} {
 				if got[key] != nil {
 					bodies[key] = got[key]
 				}

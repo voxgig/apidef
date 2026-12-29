@@ -40,6 +40,7 @@
             "start",
             "stop"
           ],
+          "br": false,
           "co": {
             "id": "POST /api/planet/{planet_id}/terraform",
             "source": "openapi3",
@@ -95,6 +96,12 @@
         },
         {
           "bf": [
+            "diameter",
+            "id",
+            "kind",
+            "name"
+          ],
+          "br": [
             "diameter",
             "id",
             "kind",
@@ -269,6 +276,12 @@
       "points": [
         {
           "bf": [
+            "diameter",
+            "id",
+            "kind",
+            "name"
+          ],
+          "br": [
             "diameter",
             "id",
             "kind",

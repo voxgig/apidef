@@ -243,16 +243,20 @@ function describeBody(offer) {
 }
 function withFields(body, offer) {
     const props = (0, utility_1.mergedProperties)(offer.schema);
-    const fields = (0, utility_1.sortedKeys)(props).map((name) => bodyField(name, props[name], offer.encoding?.[name], offer.swagger ? 'swagger' : body.kind));
+    const required = (0, utility_1.mergedRequired)(offer.schema);
+    const fields = (0, utility_1.sortedKeys)(props).map((name) => bodyField(name, props[name], required.has(name), offer.encoding?.[name], offer.swagger ? 'swagger' : body.kind));
     if (0 < fields.length) {
         body.fields = fields;
     }
     return body;
 }
-function bodyField(name, prop, encoding, arrays) {
+function bodyField(name, prop, required, encoding, arrays) {
     const list = hasType(prop, 'array');
     const item = list ? prop.items : prop;
     const field = { name };
+    if (required) {
+        field.required = true;
+    }
     if (binarySchema(item)) {
         field.binary = true;
     }

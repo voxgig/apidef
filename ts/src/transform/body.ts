@@ -5,7 +5,8 @@ import type { TransformResult, Transform } from '../transform'
 import { KIT } from '../types'
 
 import {
-  fieldName, guideActive, isFileType, mergedProperties, requestWrapperOf, routeParams, sortedKeys,
+  fieldName, guideActive, isFileType, mergedProperties, mergedRequired, requestWrapperOf,
+  routeParams, sortedKeys,
 } from '../utility'
 
 import type {
@@ -328,8 +329,9 @@ function describeBody(offer: Offer): ModelBody {
 
 function withFields(body: ModelBody, offer: Offer): ModelBody {
   const props = mergedProperties(offer.schema)
-  const fields = sortedKeys(props).map((name: string) =>
-    bodyField(name, props![name], offer.encoding?.[name], offer.swagger ? 'swagger' : body.kind))
+  const required = mergedRequired(offer.schema)
+  const fields = sortedKeys(props).map((name: string) => bodyField(
+    name, props![name], required.has(name), offer.encoding?.[name], offer.swagger ? 'swagger' : body.kind))
   if (0 < fields.length) {
     body.fields = fields
   }
@@ -337,10 +339,15 @@ function withFields(body: ModelBody, offer: Offer): ModelBody {
 }
 
 
-function bodyField(name: string, prop: any, encoding: any, arrays: string): ModelBodyField {
+function bodyField(
+  name: string, prop: any, required: boolean, encoding: any, arrays: string,
+): ModelBodyField {
   const list = hasType(prop, 'array')
   const item = list ? prop.items : prop
   const field: ModelBodyField = { name }
+  if (required) {
+    field.required = true
+  }
   if (binarySchema(item)) {
     field.binary = true
   }

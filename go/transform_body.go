@@ -469,6 +469,7 @@ func describeBody(offer bodyOffer) map[string]any {
 
 func withBodyFields(body map[string]any, offer bodyOffer) map[string]any {
 	props := mergedProperties(offer.schema)
+	required := mergedRequired(offer.schema)
 	encoding, _ := offer.encoding.(map[string]any)
 	fields := []any{}
 	arrays, _ := body["kind"].(string)
@@ -476,7 +477,7 @@ func withBodyFields(body map[string]any, offer bodyOffer) map[string]any {
 		arrays = "swagger"
 	}
 	for _, name := range sortedKeys(props) {
-		fields = append(fields, bodyField(name, props[name], encoding[name], arrays))
+		fields = append(fields, bodyField(name, props[name], required[name], encoding[name], arrays))
 	}
 	if 0 < len(fields) {
 		body["fields"] = fields
@@ -484,7 +485,7 @@ func withBodyFields(body map[string]any, offer bodyOffer) map[string]any {
 	return body
 }
 
-func bodyField(name string, prop any, encoding any, arrays string) map[string]any {
+func bodyField(name string, prop any, required bool, encoding any, arrays string) map[string]any {
 	list := schemaHasType(prop, "array")
 	item := prop
 	if list {
@@ -492,6 +493,9 @@ func bodyField(name string, prop any, encoding any, arrays string) map[string]an
 	}
 	itemMap, _ := item.(map[string]any)
 	field := map[string]any{"name": name}
+	if required {
+		field["required"] = true
+	}
 	if binarySchema(itemMap) {
 		field["binary"] = true
 	}

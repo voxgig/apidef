@@ -69,7 +69,8 @@ const apidef_1 = require("../dist/apidef");
                 ' exist=' + (pt.q?.exist ?? []).join(',') +
                 ' action=' + (pt.q?.$action ?? '') +
                 ' req=' + JSON.stringify(pt.t?.req) +
-                ' bf=' + JSON.stringify(pt.bf ?? null))));
+                ' bf=' + JSON.stringify(pt.bf ?? null) +
+                ' br=' + JSON.stringify(pt.br ?? null))));
             node_assert_1.default.deepStrictEqual(points, expected.points);
             const fields = Object.fromEntries(names.map((ename) => [ename, Object.fromEntries(Object.values(entities[ename].fields)
                     .map((f) => [f.n, {

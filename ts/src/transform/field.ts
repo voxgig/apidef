@@ -86,6 +86,15 @@ const fieldTransform: Transform = async function(
 
     settleRequired(fields, said, copies)
 
+    for (const opname of Object.keys(ment.op)) {
+      for (const mpoint of ment.op[opname as OpName]?.points ?? []) {
+        const br = bodyRequires(def, mpoint, guideMedia(guide, entname, opname, mpoint).body)
+        if (null != br) {
+          mpoint.br = br
+        }
+      }
+    }
+
 
     const gent = guide?.entity?.[ment.name]
     const composite = compositeId(ment, gent, def)
@@ -852,6 +861,24 @@ function settleRequired(
 }
 
 
+// The names of `bf` a point's own body requires, each only where every
+// property read as that name is required: false for none.
+function bodyRequires(def: any, mpoint: ModelPoint, media?: string): string[] | false | undefined {
+  if (!Array.isArray(mpoint.bf)) {
+    return undefined
+  }
+  const carrier = arrayCarrier(def, mpoint, media)
+  const said = composedFields(requestFieldSchema(def, mpoint, media))
+    .map((fd: any) => ({ name: fieldName(fd.key$), required: true === fd.required }))
+    .concat(null == carrier ? [] : [{ name: fieldName(carrier.name), required: carrier.required }])
+  const names = mpoint.bf.filter((name) => {
+    const decls = said.filter((decl) => name === decl.name)
+    return 0 < decls.length && decls.every((decl) => decl.required)
+  })
+  return 0 < names.length ? names : false
+}
+
+
 // GraphQL entity fields come straight from the object type: every
 // non-deprecated scalar field, minus any that require arguments (selecting
 // `download(format: Format!)` without binding its argument makes every
@@ -1371,6 +1398,7 @@ function ownType(type: any): any {
 
 
 export {
+  bodyRequires,
   fieldTransform,
   findExampleObject,
   inferFieldsFromExamples,

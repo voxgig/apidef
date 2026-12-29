@@ -63,6 +63,7 @@ import {
 } from '../dist/utility'
 
 import {
+  bodyRequires,
   fieldTransform,
   inferTypeFromValue,
   inferFieldsFromExamples,
@@ -2135,6 +2136,21 @@ describe('tsv-body-fields', () => {
 })
 
 
+describe('tsv-body-requires', () => {
+  const rows = loadTsv('body-requires')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const media = '' === row.media ? undefined : row.media
+      const def = JSON.parse(row.def)
+      const point: ModelPoint = JSON.parse(row.point)
+      point.bf = bodyFields(def, point, media)
+      assert.deepStrictEqual(bodyRequires(def, point, media) ?? null, JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-no-body', () => {
   const rows = loadTsv('no-body')
   test('has rows', () => assert.ok(0 < rows.length))
@@ -2161,9 +2177,10 @@ describe('tsv-point-body', () => {
       const request: ModelBody | undefined = unified.rb
       const response: ModelBody | undefined = unified.rs
       const declared: string[] | false | undefined = unified.bf
+      const required: string[] | false | undefined = unified.br
       const bodiless: boolean | undefined = unified.nb
-      assert.deepStrictEqual(JSON.parse(JSON.stringify({ rb: request, bf: declared, nb: bodiless, rs: response })),
-        JSON.parse(row.expected))
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(
+        { rb: request, bf: declared, br: required, nb: bodiless, rs: response })), JSON.parse(row.expected))
       const kinds: BodyKind[] = [request, response].filter((body) => null != body).map((body) => body!.kind)
       const fields: ModelBodyField[] = [...(request?.fields ?? []), ...(response?.fields ?? [])]
       assert.deepStrictEqual([kinds, fields], [

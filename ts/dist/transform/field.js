@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.fieldTransform = void 0;
+exports.bodyRequires = bodyRequires;
 exports.findExampleObject = findExampleObject;
 exports.inferFieldsFromExamples = inferFieldsFromExamples;
 exports.inferTypeFromValue = inferTypeFromValue;
@@ -51,6 +52,14 @@ const fieldTransform = async function (ctx) {
             }
         }
         settleRequired(fields, said, copies);
+        for (const opname of Object.keys(ment.op)) {
+            for (const mpoint of ment.op[opname]?.points ?? []) {
+                const br = bodyRequires(def, mpoint, (0, body_1.guideMedia)(guide, entname, opname, mpoint).body);
+                if (null != br) {
+                    mpoint.br = br;
+                }
+            }
+        }
         const gent = guide?.entity?.[ment.name];
         const composite = compositeId(ment, gent, def);
         const idField = fields.id;
@@ -624,6 +633,22 @@ function settleRequired(fields, said, copies) {
             field.op[decl.op] = { req, type: decl.t };
         }
     }
+}
+// The names of `bf` a point's own body requires, each only where every
+// property read as that name is required: false for none.
+function bodyRequires(def, mpoint, media) {
+    if (!Array.isArray(mpoint.bf)) {
+        return undefined;
+    }
+    const carrier = (0, body_1.arrayCarrier)(def, mpoint, media);
+    const said = composedFields((0, body_1.requestFieldSchema)(def, mpoint, media))
+        .map((fd) => ({ name: (0, utility_1.fieldName)(fd.key$), required: true === fd.required }))
+        .concat(null == carrier ? [] : [{ name: (0, utility_1.fieldName)(carrier.name), required: carrier.required }]);
+    const names = mpoint.bf.filter((name) => {
+        const decls = said.filter((decl) => name === decl.name);
+        return 0 < decls.length && decls.every((decl) => decl.required);
+    });
+    return 0 < names.length ? names : false;
 }
 // GraphQL entity fields come straight from the object type: every
 // non-deprecated scalar field, minus any that require arguments (selecting

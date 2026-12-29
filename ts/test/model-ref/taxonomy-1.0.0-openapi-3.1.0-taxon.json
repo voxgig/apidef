@@ -139,6 +139,9 @@
             "attributes",
             "name"
           ],
+          "br": [
+            "name"
+          ],
           "co": {
             "id": "POST /{year}/domain/{id}/kingdom",
             "source": "openapi3",
@@ -286,6 +289,7 @@
           ],
           "t": {
             "page": {
+              "size": "`body.pageSize`",
               "total": "`body.total`"
             },
             "req": "`reqdata`",
@@ -354,6 +358,7 @@
           ],
           "t": {
             "page": {
+              "size": "`body.pageSize`",
               "total": "`body.total`"
             },
             "req": "`reqdata`",
@@ -585,6 +590,7 @@
             "attributes",
             "name"
           ],
+          "br": false,
           "co": {
             "id": "PATCH /{year}/domain/{id}",
             "source": "openapi3",

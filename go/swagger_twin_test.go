@@ -134,9 +134,10 @@ func TestSwaggerTwin(t *testing.T) {
 				rb, _ := ptm["rb"].(map[string]any)
 				kind, _ := rb["kind"].(string)
 				bf, _ := json.Marshal(ptm["bf"])
+				br, _ := json.Marshal(ptm["br"])
 				points = append(points, ename+"."+opname+" "+ptm["m"].(string)+" "+ptm["o"].(string)+
 					" args="+strings.Join(args, ",")+" exist="+strings.Join(exist, ",")+
-					" req="+string(req)+" rb="+kind+" bf="+string(bf))
+					" req="+string(req)+" rb="+kind+" bf="+string(bf)+" br="+string(br))
 			}
 		}
 		fields[ename] = map[string]map[string]any{}

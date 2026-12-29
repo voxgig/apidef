@@ -108,6 +108,7 @@ type ModelPathSegment = {
 type BodyKind = 'json' | 'raw' | 'multipart' | 'form';
 type ModelBodyField = {
     name: string;
+    required?: boolean;
     binary?: boolean;
     list?: boolean;
     join?: string;
@@ -156,6 +157,7 @@ type ModelPoint = {
     };
     rb?: ModelBody;
     bf?: string[] | false;
+    br?: string[] | false;
     nb?: boolean;
     rs?: ModelBody;
     bn?: ModelBinary;
