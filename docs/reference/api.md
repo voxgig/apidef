@@ -72,6 +72,9 @@ The build function signature is `build(model, build, ctx)`:
 The instance is created lazily on first call and reused, so per-model state
 (custom plurals) is installed and cleared on each `generate`.
 
+Three options are for a GraphQL schema: `kind`, `endpoint`, and `auth`. See
+[How to build from a GraphQL schema](../how-to/read-a-graphql-schema.md).
+
 The build function reads `model` and writes nothing to it. A build that
 writes a file returns `reload: true`, and the pipeline then compiles its
 model again from disk, so anything added to the model in memory would reach
@@ -99,9 +102,11 @@ compiled model whether a run wrote files or not.
 
 Parse and `$ref`-resolve a spec without running the rest of the pipeline.
 
-- `kind` — `'OpenAPI'` (the only supported kind).
-- `source` — the spec text (YAML or JSON string).
-- `meta` — `{ file }` used in error messages.
+- `kind` — `'OpenAPI'` or `'GraphQL'`.
+- `source` — the spec text (YAML or JSON string), or that of a GraphQL
+  schema or introspection result.
+- `meta` — `{ file }` used in error messages. For a GraphQL schema
+  `meta.graphql` holds the `endpoint`, which it requires.
 
 Rejects on: unknown kind (`/unknown/`), non-string source (`/string/`), empty
 or comment-only source (`/empty/`), malformed JSON/YAML (`/JSON/`, `/syntax/`),

@@ -1,0 +1,61 @@
+# Shapes that a fixed document gets wrong easily: a default of each kind, a
+# list of input objects, a union, and types with no id or no scalar at all.
+
+enum Provider { GENERAL WEB }
+
+input Range { from: Int = 0, to: Int! }
+
+input LineInput { sku: ID!, quantity: Int = 1 }
+
+input AddressInput { city: String!, zip: String }
+
+type PageInfo { endCursor: String, hasNextPage: Boolean! }
+
+type Line { id: ID!, quantity: Int!, sku: ID! }
+
+type Cart { id: ID!, lines(first: Int! = 5): [Line!]!, note: String }
+
+type CartPayload { cart: Cart }
+
+type Login { url: String! }
+
+type Locale { country: Country!, countries: [Country!]! }
+
+type Country { code: String! }
+
+type Article { id: ID!, title: String! }
+
+type Clip { id: Int!, title: String }
+
+type Page { id: ID!, title: String }
+
+type Notice { text: String! }
+
+union Hit = Article | Clip | Notice | Page
+
+type HitConnection { nodes: [Hit!]!, pageInfo: PageInfo! }
+
+type TagConnection { nodes: [String!]!, pageInfo: PageInfo! }
+
+type OrderEdge { cursor: String!, node: Order! }
+
+type OrderConnection { edges: [OrderEdge!]!, pageInfo: PageInfo! }
+
+type Order { id: ID!, total: Float! }
+
+type Query {
+  cart(id: ID!): Cart
+  hits(first: Int! = 10, query: String!): HitConnection!
+  locale: Locale!
+  login(email: String!, label: String! = "sign  in", provider: Provider! = GENERAL): Login!
+  orders(first: Int = 20, range: Range = { to: 9 }, states: [Provider!]! = [GENERAL, WEB], text: String = null): OrderConnection!
+  tags(first: Int!): TagConnection!
+}
+
+type Mutation {
+  cartAddressUpdate(address: AddressInput!, cartId: ID!): CartPayload
+  cartLinesAdd(cartId: ID!, lines: [LineInput!]!): CartPayload
+  cartCreate(input: AddressInput!): CartPayload
+}
+
+schema { query: Query, mutation: Mutation }

@@ -4,6 +4,7 @@ type GqlArg = {
     type: string;
     reqd: boolean;
     deflt?: any;
+    literal?: string;
 };
 type GqlField = {
     name: string;

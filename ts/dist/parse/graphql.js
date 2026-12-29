@@ -49,6 +49,11 @@ function describeType(G, gtype) {
         list: G.isListType(G.isNonNullType(gtype) ? gtype.ofType : gtype),
     };
 }
+// Newer graphql releases keep a default as a literal, older ones as a value.
+function defaultLiteral(G, ga) {
+    return ga.default?.literal ??
+        (undefined === ga.defaultValue ? undefined : G.astFromValue(ga.defaultValue, ga.type));
+}
 function buildArgs(G, gargs) {
     return (gargs || []).map((ga) => {
         const d = describeType(G, ga.type);
@@ -58,8 +63,10 @@ function buildArgs(G, gargs) {
             type: d.type,
             reqd: d.reqd,
         };
-        if (undefined !== ga.defaultValue && null !== ga.defaultValue) {
-            arg.deflt = ga.defaultValue;
+        const literal = defaultLiteral(G, ga);
+        if (null != literal && 'NullValue' !== literal.kind) {
+            arg.deflt = G.valueFromASTUntyped(literal);
+            arg.literal = G.print(literal);
         }
         return arg;
     });

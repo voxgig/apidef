@@ -710,7 +710,13 @@ A GraphQL point's `gq.vars` binds each of its root field's arguments, by
 parameter's `n`, so `labelId` is read from `label_id`. The input object of a
 mutation that takes only one, such as `issueCreate(input:)`, is the whole
 request, written `from: ""`. Any other input object, a query's `filter`
-among them, is read from the field of its own name.
+among them, is read from the field of its own name, and so is a list of input
+objects, such as `cartLinesAdd(lines:)`.
+
+`gq.doc` selects the scalar fields of the entity's type, and the `id` of each
+relation to one record. A type that has neither is asked for `__typename`, a
+union for `__typename` and the `id` of each member that has one, and a scalar
+for nothing. A variable has the default that its argument has in the schema.
 
 A parameter with no name, or whose `$ref` resolves to nothing, is dropped with
 a warning. So is a header parameter named `Accept`, `Content-Type` or
