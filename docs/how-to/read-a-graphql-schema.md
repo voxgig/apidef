@@ -18,7 +18,7 @@ required.
 
 ## Name the file
 
-The end of the file's name tells apidef what it holds:
+apidef takes the kind of a definition from the end of its filename:
 
 | The name ends in | The file holds |
 |------------------|----------------|
