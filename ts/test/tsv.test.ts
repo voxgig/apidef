@@ -49,6 +49,7 @@ import {
   answersRecordMap,
   holdsPage,
   pageTransform,
+  pageParams,
   mergedProperties,
   mergedRequired,
   closedBodyTransform,
@@ -1066,6 +1067,18 @@ describe('tsv-page-transform', () => {
     test(row.name, () => {
       assert.deepStrictEqual(pageTransform(JSON.parse(row.props), row.records) ?? null,
         JSON.parse(row.page))
+    })
+  }
+})
+
+
+describe('tsv-page-params', () => {
+  const rows = loadTsv('page-params')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.deepStrictEqual(pageParams(JSON.parse(row.declared), JSON.parse(row.page) ?? undefined),
+        JSON.parse(row.expected))
     })
   }
 })

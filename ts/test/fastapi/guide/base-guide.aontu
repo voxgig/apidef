@@ -15,6 +15,7 @@ guide: {
       op: list: transform: res: *("`body.items`")|top
       op: list: transform: page: total: *("`body.total`")|top
       op: list: transform: page: pages: *("`body.pages`")|top
+      op: list: transform: page: param: limit: *("size")|top
     }
     path: "/api/v1/insights/{insight_id}": {
       rename: param: "insight_id": *"id"
@@ -29,6 +30,7 @@ guide: {
       op: list: transform: res: *("`body.results`")|top
       op: list: transform: page: total: *("`body.meta.count`")|top
       op: list: transform: page: next: *("`body.meta.next`")|top
+      op: list: transform: page: param: limit: *("size")|top
     }
     path: "/api/v1/prompts/{prompt_id}": {
       rename: param: "prompt_id": *"id"

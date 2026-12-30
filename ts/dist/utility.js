@@ -2630,9 +2630,8 @@ function strictEnvelopeProp(props, opname) {
 }
 // The envelope of a schema composed with allOf, such as Lob's list,
 // allOf[list, {data: [...]}]. Only the strict rules apply: most composed
-// schemas are records, and a record's one object is its data. A page with no
-// data of its own is the exception, such as Neon's branches beside their
-// annotations, and reads its one list of records as a plain page does.
+// schemas are records, and a record's one object is its data. A page, such as
+// Neon's branches or Spotify's tracks, reads its records as a plain one does.
 function composedEnvelopeProp(schema, opname) {
     if (null == schema || 'object' !== typeof schema || !Array.isArray(schema.allOf)) {
         return null;
@@ -2671,8 +2670,7 @@ function holdsPage(props) {
     const lists = keys.filter((k) => true === propIsList(props[k]));
     return 1 === lists.length && keys.every((k) => k === lists[0] || isPageProp(k) || isEnvelopeStatusProp(k));
 }
-// What a page states beside its records. Azure's `nextLink` does not name an
-// entity after the records, as the paging names do.
+// What a page states beside its records, by more names than an entity is named past.
 function isPageProp(name) {
     return isEnvelopePageProp(name) || isPagePositionProp(name) || isPageRoleName(name);
 }
@@ -2689,10 +2687,8 @@ const PAGE_ROLES = [
     ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit', 'resultsperpage', 'pagelen']],
 ];
 exports.PAGE_ROLES = PAGE_ROLES;
-// The objects beside its records that can hold a page's metadata.
 const PAGE_HOLDER_RE = /^(meta|links|page|range)$|(metadata|pagination|paging|page(info|meta|details))$/;
-// The parameters that take a page back, preferred first. The plain sizes are
-// one only as a number.
+// Preferred first; a plain size asks for a page only as a number.
 const PAGE_NUMBER_PARAMS = ['page', 'pagenumber', 'pageno', 'pagenum', 'currentpage', 'page[number]'];
 const PAGE_SIZE_PARAMS = ['limit', 'perpage', 'pagesize', 'page[size]', 'page[limit]', 'maxresults', 'maxitems',
     'itemsperpage', 'resultsperpage', 'pagelimit', '$top'];
@@ -2756,7 +2752,7 @@ function pageTransform(props, records) {
 function pageParams(declared, page) {
     const norm = (name) => name.toLowerCase().replace(/[_-]/g, '');
     const names = (0, struct_1.keysof)(declared);
-    const find = (name) => names.find((k) => name === norm(k));
+    const find = (name) => '' === name ? undefined : names.find((k) => name === norm(k));
     const kinds = (k) => [declared[k]?.type].flat().filter((type) => null != type && 'null' !== type);
     const whole = (k) => 0 < kinds(k).length && kinds(k).every((type) => ['integer', 'number'].includes(type));
     const single = (k) => !kinds(k).some((type) => ['array', 'object', 'boolean'].includes(type));
@@ -2764,7 +2760,8 @@ function pageParams(declared, page) {
     const place = page?.cursor ?? page?.next;
     const given = 'string' === typeof place ? norm(place.replace(/`/g, '').split('.').pop() ?? '') : '';
     const known = PAGE_CURSOR_PARAMS.filter((name) => null != find(name));
-    const cursor = '' === given ? undefined : find(given) ?? find(given.replace(/^next/, '')) ??
+    const cursor = '' === given ? undefined : find(given) ??
+        (null == page?.cursor ? undefined : find(given.replace(/^next/, ''))) ??
         (1 === known.length ? find(known[0]) : undefined);
     const paged = null != number || 0 < known.length || null != find('offset') || null != find('skip');
     const size = PAGE_SIZE_PARAMS.map(find).find((k) => null != k && single(k)) ??

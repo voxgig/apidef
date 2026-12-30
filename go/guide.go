@@ -913,6 +913,15 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[st
 									opname, r.role, guideJSON(read)))
 							}
 						}
+						param, _ := page["param"].(map[string]any)
+						for _, part := range sortedKeys(param) {
+							blocks = append(blocks, fmt.Sprintf("      op: %s: transform: page: param: %s: *(%s)|top",
+								opname, part, guideJSON(param[part])))
+						}
+						if page["start"] != nil {
+							blocks = append(blocks, fmt.Sprintf("      op: %s: transform: page: start: *%v|top",
+								opname, page["start"]))
+						}
 					}
 
 					links, _ := opdef["link"].(map[string]any)
@@ -2759,22 +2768,13 @@ func backtickedKeys(keys []string) string {
 	return strings.Join(out, ", ")
 }
 
-// warnListBody mirrors ts/src/guide/heuristic01.ts: a list that reads a whole
-// object, or drops lists of records beside the one it reads, is named.
+// warnListBody mirrors ts/src/guide/heuristic01.ts: a list that drops lists of
+// records beside the one it reads, or reads one beside other data, is named.
 func warnListBody(ctx *ApiDefContext, method string, path string, res any, props map[string]any, listed string) {
-	if len(props) == 0 {
+	if props == nil || res == nil {
 		return
 	}
 	where := "list " + method + " " + path
-	if res == nil {
-		what := "an object holding no list of records"
-		if len(recordLists(props)) > 0 {
-			what = "the one record its definition declares"
-		}
-		readWarning(ctx, method, path, where+" reads its whole body, "+what,
-			"declare what it lists in guide.aontu")
-		return
-	}
 	read := bodyKey(res)
 	lists := recordLists(props)
 	var dropped []string
@@ -2818,6 +2818,74 @@ func itemXref(prop any) string {
 
 func jsLength(s string) int {
 	return len(utf16.Encode([]rune(s)))
+}
+
+var listNameRE = regexp.MustCompile(`(?i)^(results?|items|records|data|entries|values?|objects|list|content)$`)
+var pathSepRE = regexp.MustCompile(`[/:]`)
+
+// routeRecordList mirrors ts/src/guide/heuristic01.ts: of several lists, the one
+// the route's last word names, else a page's one of a common name, else the one
+// another word names, back to the last parameter.
+func routeRecordList(props map[string]any, path string, rescmp string) string {
+	var lists []string
+	for _, k := range recordLists(props) {
+		if !isStatusWord(k) && (rescmp == "" || itemXref(props[k]) != rescmp) {
+			lists = append(lists, k)
+		}
+	}
+	if len(lists) < 2 {
+		return ""
+	}
+	only := func(fits func(k string) bool) string {
+		found := ""
+		for _, k := range lists {
+			if fits(k) {
+				if found != "" {
+					return ""
+				}
+				found = k
+			}
+		}
+		return found
+	}
+	named := func(word string) string {
+		if k := only(func(k string) bool { return Canonize(k) == word }); k != "" {
+			return k
+		}
+		return only(func(k string) bool {
+			name := Canonize(k)
+			return strings.HasSuffix(name, "_"+word) || strings.HasSuffix(word, "_"+name)
+		})
+	}
+
+	var words []string
+	for _, part := range pathSepRE.Split(path, -1) {
+		if part == "" {
+			continue
+		}
+		if isParam(part) {
+			words = nil
+		} else if word := Canonize(part); word != "" && !slices.Contains(readVerbs, word) {
+			words = append(words, word)
+		}
+	}
+	slices.Reverse(words)
+	if 0 < len(words) {
+		if k := named(words[0]); k != "" {
+			return k
+		}
+	}
+	if !holdsOwnData(props) || holdsPagePosition(props) {
+		if k := only(listNameRE.MatchString); k != "" {
+			return k
+		}
+	}
+	for i := 1; i < len(words); i++ {
+		if k := named(words[i]); k != "" {
+			return k
+		}
+	}
+	return ""
 }
 
 // entityRecordList mirrors ts/src/guide/heuristic01.ts: named for the entity,
@@ -2979,6 +3047,14 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		}
 	}
 
+	// Mirrors ts/src/guide/heuristic01.ts: one of several lists, chosen by its
+	// name alone, gives way to the route's.
+	if opname == "list" && listed == "" && slices.Contains(recordLists(partprops), bodyKey(res)) {
+		if routed := routeRecordList(partprops, pathStr, resref); routed != "" {
+			res = "`body." + routed + "`"
+		}
+	}
+
 	// Mirrors ts/src/guide/heuristic01.ts: an item that is the entity's own
 	// component is the record, as above.
 	itemref := itemXref(resschema)
@@ -3076,15 +3152,15 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 
 	res, props, listed := responseRead(data, mdesc, entdesc, opname)
 
-	// Mirrors ts/src/guide/heuristic01.ts: a GET whose list would read one
-	// object, or the whole body, is a load, unless the body is a page.
+	// Mirrors ts/src/guide/heuristic01.ts: a read whose list would find no
+	// records, but one object or the whole body, answers one record.
 	place := props[bodyKey(res)]
 	placeIsList, _ := propIsList(place)
 	oneRecord := !placeIsList && isEntityWrapperProp(place)
 	if res == nil {
-		oneRecord = 0 < len(props) && !holdsPage(props)
+		oneRecord = 0 < len(props)
 	}
-	if opname == "list" && methodName == "GET" && oneRecord && op != nil {
+	if opname == "list" && oneRecord && op != nil {
 		opname = loadOneRecord(mdesc, op)
 		res, props, listed = responseRead(data, mdesc, entdesc, opname)
 	}
@@ -3099,13 +3175,18 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 		warnListBody(ctx, methodName, pathStr, res, props, listed)
 
 		// Mirrors ts/src/guide/heuristic01.ts: the page a list reads its
-		// records from keeps its metadata beside them.
+		// records from keeps its metadata beside them, and its operation
+		// declares the parameters that ask for another one.
+		page := map[string]any{}
 		if read := bodyKey(res); read != "" {
 			if islist, _ := propIsList(props[read]); islist {
-				if page := pageTransform(props, read); page != nil {
-					transform["page"] = page
-				}
+				maps.Copy(page, pageTransform(props, read))
 			}
+		}
+		def, _ := data["def"].(map[string]any)
+		maps.Copy(page, pageParams(askedNames(def, mdesc), page))
+		if 0 < len(page) {
+			transform["page"] = page
 		}
 	} else if opname == "load" {
 		warnLoadBody(ctx, methodName, pathStr, res, props)
@@ -3115,7 +3196,7 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 	if key, ok := ment["opkey"].(string); ok {
 		opkey = key
 	}
-	if transform["res"] != nil && op != nil && op[opkey] != nil {
+	if (transform["res"] != nil || transform["page"] != nil) && op != nil && op[opkey] != nil {
 		opEntry, _ := op[opkey].(map[string]any)
 		if opEntry != nil {
 			opEntry["transform"] = transform
@@ -5842,6 +5923,30 @@ func resolveSchemaProperties(schema map[string]any) map[string]any {
 
 // getRequestBodySchema is the JSON body a method sends, a Swagger 2 body
 // parameter included.
+// askedNames mirrors ts/src/guide/heuristic01.ts: what a caller can ask an
+// operation with, by its name on the wire.
+func askedNames(def map[string]any, mdesc map[string]any) map[string]any {
+	names := maps.Clone(mergedProperties(getRequestBodySchema(def, mdesc)))
+	if names == nil {
+		names = map[string]any{}
+	}
+	path, _ := mdesc["path"].(string)
+	paths, _ := def["paths"].(map[string]any)
+	pathdef, _ := paths[path].(map[string]any)
+	for _, p := range routeParams(pathdef, mdesc) {
+		param, _ := p.(map[string]any)
+		name, isText := param["name"].(string)
+		if param["in"] != "query" || !isText {
+			continue
+		}
+		names[name] = param
+		if param["schema"] != nil {
+			names[name] = param["schema"]
+		}
+	}
+	return names
+}
+
 func getRequestBodySchema(def map[string]any, mdesc map[string]any) map[string]any {
 	method, _ := mdesc["method"].(string)
 	path, _ := mdesc["path"].(string)
@@ -5915,7 +6020,7 @@ func listedRefs(def map[string]any) map[string]bool {
 			}
 			responses, _ := mdef["responses"].(map[string]any)
 			for _, schema := range successSchemas(responses) {
-				if ref := itemXref(pageRecords(schema)); ref != "" {
+				if ref := itemXref(pageRecords(schema, isEnvelopePageProp)); ref != "" {
 					listed[ref] = true
 				}
 			}

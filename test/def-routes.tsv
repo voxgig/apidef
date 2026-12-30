@@ -114,7 +114,7 @@ blank-segment-def.json	GET /orders/-/{order}/notes/{note_id}	note	true	load		not
 blank-segment-def.json	POST /orders/-/{order_id}/refund	nt	true	create		order_id->_id		-1//refund<path
 blank-tag-def.json	GET /alerts	alert	true	load				
 blank-tag-def.json	GET /settings	setting	true	load				
-blank-tag-def.json	GET /suggestions	suggestion	true	list				
+blank-tag-def.json	GET /suggestions	suggestion	true	load				
 body-media-def.json	GET /#Action=StartSession	session	true	load	start		{"res":"`body.Credentials`"}	
 body-media-def.json	GET /keys	key	true	list				
 body-media-def.json	POST /#Action=StartSession	session	true	create	start		{"res":"`body.Credentials`"}	
@@ -195,7 +195,7 @@ created-answer-def.json	POST /badges	badge	true	create
 created-answer-def.json	POST /transcripts	transcript	true	create				
 cycle-union-def.json	GET /accounts/{id}	account	true	load				
 cycle-union-def.json	GET /people/{id}	person	true	load				
-declared-names-def.json	GET /boxes/{box_id}/items	item	true	list				
+declared-names-def.json	GET /boxes/{box_id}/items	item	true	list			{"page":{"param":{"limit":"pageSize"}}}	
 declared-names-def.json	GET /boxes/{box_id}/items/{item_id}	item	true	load		item_id->id		
 declared-names-def.json	PUT /boxes/{box_id}/items	item	true	update				
 declared-type-def.json	GET /uploads/{upload_id}	upload	true	load		upload_id->id		
@@ -278,7 +278,7 @@ envelope-def.json	GET /{year}/metrics/token/{owner}	token	true	load		owner->id	{
 envelope-def.json	GET /{year}/observation	observation	true	list			{"page":{"size":"`body.pageSize`","total":"`body.total`"},"res":"`body.items`"}	
 envelope-def.json	GET /{year}/sample/{id}	sample	true	load			{"res":"`body.data`"}	
 envelope-def.json	GET /{year}/site/{id}	site	true	load				
-envelope-def.json	GET /{year}/survey	tally	true	list			{"res":"`body.data`"}	0/response/survey<path
+envelope-def.json	GET /{year}/survey	tally	true	list			{"page":{"total":"`body.total_row_count`"},"res":"`body.data`"}	0/response/survey<path
 envelope-def.json	PATCH /{year}/domain/{id}	taxon	true	patch	domain			
 envelope-def.json	POST /{year}/crew/{id}/member	crew_member	true	create		id->crew_id		
 envelope-def.json	POST /{year}/domain/{id}/kingdom	taxon	true	create	kingdom	id->domain_id		
@@ -287,9 +287,9 @@ envelope-def.json	POST /{year}/kennel	kennel	true	create
 envelope-def.json	POST /{year}/survey/{id}/close	tally	true	create		id->survey_id	{"res":"`body.data`"}	0/response/close<path
 envelope-def.json	POST /{year}/vault	deposit	true	create				0/response/vault<path
 fastapi-def.json	DELETE /api/v1/insights/{insight_id}	insight	true	remove		insight_id->id		
-fastapi-def.json	GET /api/v1/insights/	insight	true	list			{"page":{"pages":"`body.pages`","total":"`body.total`"},"res":"`body.items`"}	
+fastapi-def.json	GET /api/v1/insights/	insight	true	list			{"page":{"pages":"`body.pages`","param":{"limit":"size"},"total":"`body.total`"},"res":"`body.items`"}	
 fastapi-def.json	GET /api/v1/insights/{insight_id}	insight	true	load		insight_id->id		
-fastapi-def.json	GET /api/v1/prompts/	prompt	true	list			{"page":{"next":"`body.meta.next`","total":"`body.meta.count`"},"res":"`body.results`"}	
+fastapi-def.json	GET /api/v1/prompts/	prompt	true	list			{"page":{"next":"`body.meta.next`","param":{"limit":"size"},"total":"`body.meta.count`"},"res":"`body.results`"}	
 fastapi-def.json	GET /api/v1/prompts/{prompt_id}	prompt	true	load		prompt_id->id		
 fastapi-def.json	GET /api/v1/tags/	tag	true	list			{"res":"`body.data`"}	
 fastapi-def.json	GET /api/v1/tags/{tag_id}	tag	true	load		tag_id->id		
@@ -350,7 +350,7 @@ generic-name-def.json	GET /notices/{noticeId}{format}	notice	true	load		noticeId
 generic-name-def.json	GET /units/{unitId}/teamgroups	team_group	true	list		unitId->unit_id		
 generic-name-def.json	GET /v1/gadgets/{gadget}	gadget	true	load		gadget->id		
 generic-name-def.json	GET /v2/kinds	kind	true	list			{"res":"`body.results`"}	
-generic-name-def.json	GET /v2/readings	reading	true	list				
+generic-name-def.json	GET /v2/readings	reading	true	list			{"res":"`body.results`"}	
 generic-name-def.json	GET /v2/readings/{readingId}	reading	true	load		readingId->id		
 generic-name-def.json	GET /v2/sensors	sensor	true	list			{"res":"`body.results`"}	
 generic-name-def.json	GET /v2/zones	zone	true	list			{"res":"`body.results`"}	
@@ -388,7 +388,7 @@ item-record-def.json	DELETE /user/team_invitations/{invitation_id}	team_invitati
 item-record-def.json	GET /clusters/{cluster_name}/instances	instance	true	list				
 item-record-def.json	GET /clusters/{cluster_name}/instances/{instance_id}	instance	true	load		instance_id->id		
 item-record-def.json	GET /exports/{export_id}	export	true	load		export_id->id		
-item-record-def.json	GET /mail/v1/domains	domain	true	list			{"page":{"pages":"`body.pages`"},"res":"`body.items`"}	
+item-record-def.json	GET /mail/v1/domains	domain	true	list			{"page":{"pages":"`body.pages`","size":"`body.resultsPerPage`"},"res":"`body.items`"}	
 item-record-def.json	GET /mail/v1/domains/{id}	domain	true	load				
 item-record-def.json	GET /repos/{repo_id}	repo	true	load		repo_id->id		
 item-record-def.json	GET /runners	runner	true	list				
@@ -451,10 +451,10 @@ leave-out-def.json	PUT /widgets/{id}	widget	true	update
 list-answer-def.json	GET /agent_apps	agent_app	true	list			{"page":{"cursor":"`body.next_cursor`"},"res":"`body.items`"}	
 list-answer-def.json	GET /agent_skills	agent_skill	true	list			{"res":"`body.skills`"}	
 list-answer-def.json	GET /dreams	dream	true	list			{"page":{"total":"`body.pagination.total`"},"res":"`body.dreams`"}	
-list-answer-def.json	GET /readings	reading	true	list				
+list-answer-def.json	GET /readings	reading	true	load				
 list-answer-def.json	GET /settings	setting	true	load				
 list-answer-def.json	GET /workspace_activity	workspace_activity	true	load				
-list-answer-def.json	POST /reports/search	report	true	list	search			
+list-answer-def.json	POST /reports/search	report	true	load	search			
 list-records-def.json	GET /competitions/{id}	competition	true	load				
 list-records-def.json	GET /competitions/{id}/matches	competition	true	list	match		{"page":{"total":"`body.count`"},"res":"`body.matches`"}	
 list-records-def.json	GET /competitions/{id}/scorers	scorer	true	list		id->competition_id	{"page":{"total":"`body.count`"},"res":"`body.scorers`"}	
@@ -609,7 +609,7 @@ page-side-def.json	GET /characters	character	true	list			{"res":"`body.data`"}
 page-side-def.json	GET /characters/{id}	character	true	load			{"res":"`body.data`"}	
 page-side-def.json	GET /documents/{id}	document	true	load			{"res":"`body.data`"}	
 page-side-def.json	GET /jobs/{id}	job	true	load			{"res":"`body.data`"}	
-page-side-def.json	GET /metrics	metric	true	list			{"res":"`body.data`"}	
+page-side-def.json	GET /metrics	metric	true	list			{"page":{"total":"`body.total_row_count`"},"res":"`body.data`"}	
 page-side-def.json	GET /notifications	notification	true	list			{"page":{"more":"`body.hasMore`"},"res":"`body.data`"}	
 page-side-def.json	GET /preferences	preference	true	list			{"res":"`body.workflows`"}	
 page-side-def.json	GET /rollups	rollup	true	list			{"res":"`body.statuses`"}	

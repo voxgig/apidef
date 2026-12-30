@@ -3021,7 +3021,7 @@ func isTroubleList(resprops map[string]any, name string) bool {
 func listedRecords(resprops map[string]any, example any) string {
 	lists := slices.DeleteFunc(recordLists(resprops), func(k string) bool { return isTroubleList(resprops, k) })
 	if len(lists) == 0 {
-		return ""
+		return openList(resprops)
 	}
 	if len(lists) == 1 {
 		return lists[0]
@@ -3059,6 +3059,26 @@ func listedRecords(resprops map[string]any, example any) string {
 		}
 	}
 	return lists[0]
+}
+
+// openList mirrors ts/src/utility.ts: the one array of a page that does not say
+// what it holds, as OpenAQ's `results`.
+func openList(resprops map[string]any) string {
+	for _, key := range sortedKeys(resprops) {
+		if islist, _ := propIsList(resprops[key]); !islist {
+			continue
+		}
+		if isStatusWord(key) || !holdsPage(resprops) {
+			return ""
+		}
+		for k := range listItems(resprops[key]) {
+			if k != "items" && !annotationKeys[k] {
+				return ""
+			}
+		}
+		return key
+	}
+	return ""
 }
 
 func singleEnvelope(resprops map[string]any, opname string) string {
@@ -3154,8 +3174,12 @@ var ENVELOPE_STATUS_PROPS = map[string]bool{
 	"warning": true,
 }
 
+// odataNameRE mirrors ts/src/utility.ts: the names OData keeps for what
+// describes an answer, such as `@odata.count`.
+var odataNameRE = regexp.MustCompile(`(?i)@[a-z]+\.|^odata\.`)
+
 func isEnvelopeStatusProp(name string) bool {
-	return ENVELOPE_STATUS_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")]
+	return odataNameRE.MatchString(name) || ENVELOPE_STATUS_PROPS[pageNorm(name)]
 }
 
 // ENVELOPE_PAGING_PROPS mirrors ts/src/utility.ts.
@@ -3167,8 +3191,9 @@ var ENVELOPE_PAGING_PROPS = map[string]bool{
 	"nexttoken": true, "nexturl": true, "previous": true, "prev": true, "previouscursor": true,
 	"prevcursor": true, "previouspage": true, "prevpage": true, "previousurl": true,
 	"prevurl": true, "hasmore": true, "hasnext": true, "hasprevious": true, "object": true,
-	"url": true, "currentpage": true, "marker": true, "nextmarker": true, "istruncated": true,
-	"maxitems": true, "maxresults": true, "position": true,
+	"url": true, "currentpage": true, "marker": true, "nextmarker": true, "prevmarker": true,
+	"pagetoken": true, "istruncated": true, "maxitems": true, "maxresults": true, "position": true,
+	"totalelements": true, "totalentries": true, "totalrecords": true,
 }
 
 // isRecordList mirrors ts/src/utility.ts: a list whose items are objects.
@@ -3220,7 +3245,7 @@ var PAGE_META_PROPS = map[string]bool{
 }
 
 func isPageMetaProp(name string) bool {
-	return PAGE_META_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")]
+	return PAGE_META_PROPS[pageNorm(name)]
 }
 
 // ITEM_META_PROPS mirrors ts/src/utility.ts: the metadata a single item may
@@ -3231,7 +3256,7 @@ var ITEM_META_PROPS = map[string]bool{"meta": true, "metadata": true, "links": t
 // records, as it is on a page.
 func isItemMetaProp(resprops map[string]any, name string) bool {
 	islist, _ := propIsList(resprops[name])
-	return ITEM_META_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")] && !islist
+	return ITEM_META_PROPS[pageNorm(name)] && !islist
 }
 
 // standsAlone mirrors ts/src/utility.ts: whether only status, paging and
@@ -3239,7 +3264,7 @@ func isItemMetaProp(resprops map[string]any, name string) bool {
 func standsAlone(resprops map[string]any, name string) bool {
 	for k := range resprops {
 		if k != name && !isStatusWord(k) && !isEnvelopePageProp(k) &&
-			!ITEM_META_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")] {
+			!ITEM_META_PROPS[pageNorm(k)] {
 			return false
 		}
 	}
@@ -3288,7 +3313,7 @@ func lessRequestProps(resprops map[string]any) map[string]any {
 		if wrapper == "" || isObjectSchema(resprops[k]) {
 			return false
 		}
-		name := envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")
+		name := pageNorm(k)
 		return REQUEST_PROPS[name] || (strings.EqualFold(wrapper, "data") && REPEATED_PROPS[name])
 	}
 
@@ -3314,13 +3339,18 @@ var PAGE_POSITION_PROPS = map[string]bool{
 	"nextpagetoken": true, "nexttoken": true, "nexturl": true, "previous": true, "prev": true,
 	"previouscursor": true, "prevcursor": true, "previouspage": true, "prevpage": true,
 	"previousurl": true, "prevurl": true, "hasmore": true, "hasnext": true, "hasprevious": true,
+	"nextmarker": true, "prevmarker": true, "pagetoken": true, "startat": true, "startindex": true,
+	"nextlink": true, "prevlink": true, "previouslink": true,
+}
+
+func isPagePositionProp(name string) bool {
+	return PAGE_POSITION_PROPS[pageNorm(name)]
 }
 
 func holdsPagePosition(resprops map[string]any) bool {
 	for k, v := range resprops {
 		islist, _ := propIsList(v)
-		if PAGE_POSITION_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")] &&
-			!isObjectSchema(v) && !islist {
+		if isPagePositionProp(k) && !isObjectSchema(v) && !islist {
 			return true
 		}
 	}
@@ -3329,8 +3359,12 @@ func holdsPagePosition(resprops map[string]any) bool {
 
 var envelopePagingSepRE = regexp.MustCompile(`[_-]`)
 
+func pageNorm(name string) string {
+	return envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")
+}
+
 func isEnvelopePagingProp(name string) bool {
-	return ENVELOPE_PAGING_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")]
+	return ENVELOPE_PAGING_PROPS[pageNorm(name)]
 }
 
 // isEnvelopePageProp mirrors ts/src/utility.ts: paging, the page's own
@@ -3457,7 +3491,7 @@ func composedEnvelopeProp(schema any, opname string) string {
 	if opname != "list" {
 		return strictEnvelopeProp(lessRequestProps(props), opname)
 	}
-	if props != nil && !holdsOwnData(props) {
+	if props != nil && (!holdsOwnData(props) || (props["id"] == nil && holdsPagePosition(props))) {
 		return envelopeProp(props, opname)
 	}
 	return strictEnvelopeProp(props, opname)
@@ -3465,8 +3499,9 @@ func composedEnvelopeProp(schema any, opname string) string {
 
 // pageRecords mirrors ts/src/utility.ts: the list of records a page response
 // holds, the response itself or the one list a list unwraps beside nothing but
-// status, paging and page metadata; nil when it answers no page.
-func pageRecords(schema any) map[string]any {
+// status, paging and page metadata; nil when it answers no page. beside is
+// isEnvelopePageProp where the TypeScript leaves it out.
+func pageRecords(schema any, beside func(string) bool) map[string]any {
 	sch, _ := schema.(map[string]any)
 	if sch == nil {
 		return nil
@@ -3491,7 +3526,7 @@ func pageRecords(schema any) map[string]any {
 	}
 
 	for _, k := range sortedKeys(props) {
-		if k != key && !isEnvelopePageProp(k) && !isEnvelopeStatusProp(k) {
+		if k != key && !beside(k) && !isEnvelopeStatusProp(k) {
 			return nil
 		}
 	}
@@ -3502,7 +3537,7 @@ func pageRecords(schema any) map[string]any {
 // answersPage mirrors ts/src/utility.ts: records written as a union with null
 // are what one record holds.
 func answersPage(schema any) bool {
-	records := pageRecords(schema)
+	records := pageRecords(schema, isPageProp)
 	for _, key := range []string{"oneOf", "anyOf"} {
 		members, _ := records[key].([]any)
 		for _, member := range members {
@@ -3527,11 +3562,16 @@ func holdsPage(props map[string]any) bool {
 		return false
 	}
 	for k := range props {
-		if k != lists[0] && !isEnvelopePageProp(k) && !isEnvelopeStatusProp(k) {
+		if k != lists[0] && !isPageProp(k) && !isEnvelopeStatusProp(k) {
 			return false
 		}
 	}
 	return true
+}
+
+// isPageProp mirrors ts/src/utility.ts: what a page states beside its records.
+func isPageProp(name string) bool {
+	return isEnvelopePageProp(name) || isPagePositionProp(name) || isPageRoleName(name)
 }
 
 // pageRoles mirrors ts/src/utility.ts PAGE_ROLES: the names that hold each
@@ -3540,16 +3580,34 @@ var pageRoles = []struct {
 	role  string
 	names []string
 }{
-	{"total", []string{"total", "totalcount", "totalresults", "totalitems", "totalhits", "count"}},
-	{"cursor", []string{"nextcursor", "cursor", "nextpagetoken", "nexttoken", "endcursor"}},
-	{"more", []string{"hasmore", "hasnext", "hasnextpage"}},
-	{"next", []string{"next", "nexturl", "nextlink", "nextpageurl"}},
-	{"pages", []string{"totalpages", "pagecount", "lastpage", "numpages", "pages"}},
-	{"size", []string{"pagesize", "perpage", "itemsperpage", "limit"}},
+	{"total", []string{"total", "totalcount", "totalresults", "totalitems", "totalhits", "totalelements",
+		"totalentries", "totalrecords", "totalrecordcount", "totalrowcount", "totalrows", "totalsize",
+		"itemstotal", "count"}},
+	{"cursor", []string{"nextcursor", "cursor", "nextpagetoken", "nexttoken", "endcursor", "nextmarker",
+		"nextcontinuationtoken", "continuationtoken", "continue", "skiptoken", "pagetoken", "marker"}},
+	{"more", []string{"hasmore", "hasnext", "hasnextpage", "hasmoreresults", "istruncated"}},
+	{"next", []string{"next", "nexturl", "nextlink", "nextpageurl", "nextpageuri", "nextpagelink", "nextpageapi",
+		"nexthref", "nexturi", "@odata.nextlink", "odata.nextlink"}},
+	{"pages", []string{"totalpages", "pagecount", "lastpage", "numpages", "pages", "pagestotal", "pagetotal"}},
+	{"size", []string{"pagesize", "perpage", "itemsperpage", "limit", "resultsperpage", "pagelen"}},
 }
 
+// pageHolderRE mirrors ts/src/utility.ts: the objects beside its records that
+// can hold a page's metadata.
+var pageHolderRE = regexp.MustCompile(`^(meta|links|page|range)$|(metadata|pagination|paging|page(info|meta|details))$`)
+
+// pageNumberParams, pageSizeParams, plainSizeParams and pageCursorParams mirror
+// ts/src/utility.ts: the parameters that take a page back, preferred first.
+var pageNumberParams = []string{"page", "pagenumber", "pageno", "pagenum", "currentpage", "page[number]"}
+var pageSizeParams = []string{"limit", "perpage", "pagesize", "page[size]", "page[limit]", "maxresults", "maxitems",
+	"itemsperpage", "resultsperpage", "pagelimit", "$top"}
+var plainSizeParams = []string{"size", "count", "take", "top", "rows", "max"}
+var pageCursorParams = []string{"cursor", "pagetoken", "nextpagetoken", "nexttoken", "nextcursor", "paginationtoken",
+	"continuationtoken", "continue", "marker", "startcursor", "startingafter", "after", "$skiptoken", "skiptoken",
+	"starttoken", "startingtoken", "exclusivestartkey", "startkey", "bookmark", "scrollid", "token"}
+
 func isPageRoleName(name string) bool {
-	norm := envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")
+	norm := pageNorm(name)
 	for _, r := range pageRoles {
 		for _, n := range r.names {
 			if n == norm {
@@ -3597,7 +3655,7 @@ func pageTransform(props map[string]any, records string) map[string]any {
 	}
 	levels := []level{{"", props}}
 	for _, k := range sortedKeys(props) {
-		if k == records || !isPageMetaProp(k) {
+		if k == records || !pageHolderRE.MatchString(pageNorm(k)) {
 			continue
 		}
 		if meta := mergedProperties(props[k]); meta != nil {
@@ -3621,7 +3679,7 @@ func pageTransform(props map[string]any, records string) map[string]any {
 					continue
 				}
 				islist, known := propIsList(lv.props[k])
-				if name == envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "") && known && !islist &&
+				if name == pageNorm(k) && known && !islist &&
 					(!isObjectSchema(lv.props[k]) || (role == "next" && holdsLink(lv.props[k]))) {
 					return "`body." + lv.prefix + k + "`"
 				}
@@ -3642,6 +3700,97 @@ func pageTransform(props map[string]any, records string) map[string]any {
 		return nil
 	}
 	return page
+}
+
+// pageParams mirrors ts/src/utility.ts: the declared parameters that ask for a
+// page, where they have another name than `page`, `limit` and `cursor`, and the
+// number of the first page, where it is zero.
+func pageParams(declared map[string]any, page map[string]any) map[string]any {
+	names := sortedKeys(declared)
+	find := func(name string) string {
+		for _, k := range names {
+			if name != "" && name == pageNorm(k) {
+				return k
+			}
+		}
+		return ""
+	}
+	kinds := func(k string) []any {
+		prop, _ := declared[k].(map[string]any)
+		types, islist := prop["type"].([]any)
+		if !islist {
+			types = []any{prop["type"]}
+		}
+		var out []any
+		for _, t := range types {
+			if t != nil && t != "null" {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	first := func(among []string, fits func(kind any) bool, typed bool) string {
+		for _, name := range among {
+			k := find(name)
+			if k == "" {
+				continue
+			}
+			held := kinds(k)
+			if (typed && len(held) == 0) || slices.ContainsFunc(held, func(kind any) bool { return !fits(kind) }) {
+				continue
+			}
+			return k
+		}
+		return ""
+	}
+	single := func(kind any) bool { return kind != "array" && kind != "object" && kind != "boolean" }
+	whole := func(kind any) bool { return kind == "integer" || kind == "number" }
+
+	number := first(pageNumberParams, single, false)
+	given, cursor := "", ""
+	place, token := page["cursor"].(string)
+	if !token {
+		place, _ = page["next"].(string)
+	}
+	if place != "" {
+		place = strings.ReplaceAll(place, "`", "")
+		given = pageNorm(place[strings.LastIndex(place, ".")+1:])
+	}
+	var known []string
+	for _, name := range pageCursorParams {
+		if find(name) != "" {
+			known = append(known, name)
+		}
+	}
+	if given != "" {
+		cursor = find(given)
+		if cursor == "" && token {
+			cursor = find(strings.TrimPrefix(given, "next"))
+		}
+		if cursor == "" && len(known) == 1 {
+			cursor = find(known[0])
+		}
+	}
+	size := first(pageSizeParams, single, false)
+	if size == "" && (number != "" || 0 < len(known) || find("offset") != "" || find("skip") != "") {
+		size = first(plainSizeParams, whole, true)
+	}
+
+	param := map[string]any{}
+	for part, k := range map[string]string{"page": number, "limit": size, "cursor": cursor} {
+		if k != "" && part != k {
+			param[part] = k
+		}
+	}
+	out := map[string]any{}
+	if 0 < len(param) {
+		out["param"] = param
+	}
+	prop, _ := declared[number].(map[string]any)
+	if first := prop["default"]; first != nil && fmt.Sprint(first) == "0" {
+		out["start"] = 0
+	}
+	return out
 }
 
 // answersRecordMap mirrors ts/src/utility.ts: an object whose entries are

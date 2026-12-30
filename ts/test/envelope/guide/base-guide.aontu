@@ -106,6 +106,7 @@ guide: {
     path: "/{year}/survey": {
       op: list: method: *GET
       op: list: transform: res: *("`body.data`")|top
+      op: list: transform: page: total: *("`body.total_row_count`")|top
     }
     path: "/{year}/survey/{id}/close": {
       rename: param: "id": *"survey_id"

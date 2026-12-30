@@ -380,22 +380,22 @@ The rows of
 [`go/apidef_test.go`](../../go/apidef_test.go) pin the decision for the
 whole spec on [`ts/test/def/envelope-def.json`](../../ts/test/def/envelope-def.json).
 
-A response schema composed with `allOf` declares no `properties` of its
-own, so `transform.res` reads the properties of its members together, the
-first declaration of a name winning. It unwraps such a schema only when the
-first three of the preceding rules hold, because most composed schemas are
-records, and the one nested object of a record is its data. A composed page
-with no data of its own is the exception, and reads its one array of records
-as a plain page does (see below). Lob's address list,
-`allOf[list, { data: [address] }]`, reads `body.data`. The entity's fields
-then come from the records the envelope holds, and a `oneOf` of two address
-objects gives the fields of each (see
-[What an answer gives the entity](./model.md#what-an-answer-gives-the-entity)).
-The rows of
-[`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv)
-and [`test/merged-properties.tsv`](../../test/merged-properties.tsv)
-pin the rule in both builds, and the `guide-allof-envelope` tests pin it
-for the whole spec on
+A response schema composed with `allOf` declares no `properties` of its own,
+so `transform.res` reads the properties of its members together, the first
+declaration of a name winning. It unwraps such a schema only when the first
+three of the preceding rules hold, because most composed schemas are records,
+and the one nested object of a record is its data. A composed page is the
+exception, and reads its one array of records as a plain page does (see
+below): it holds no data of its own, or no `id` and a property that says where
+it is in the paging. Lob's address list, `allOf[list, { data: [address] }]`,
+reads `body.data`. The entity's fields then come from the records the envelope
+holds, and a `oneOf` of two address objects gives the fields of each (see
+[What an answer gives the
+entity](./model.md#what-an-answer-gives-the-entity)). The rows of
+[`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv) and
+[`test/merged-properties.tsv`](../../test/merged-properties.tsv) pin the rule
+in both builds, and the `guide-allof-envelope` tests pin it for the whole spec
+on
 [`ts/test/def/allof-envelope-def.json`](../../ts/test/def/allof-envelope-def.json).
 
 A single-item operation unwraps its response's one nested object only when
@@ -489,7 +489,9 @@ candidate, so `{ results, metadata }` reads `body.results`. A list under one
 of those names is still records, and a list of strings is not records, so a
 feed that holds a list of links beside its `_links` stays unread. Nor is a
 list whose items are a `oneOf` of strings and nulls: a composition holds
-records only when one of its branches is an object. The rows of
+records only when one of its branches is an object. The one array of a page
+whose items the definition leaves open, as in OpenAQ's
+`results: { type: array, items: {} }`, is read as records. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds.
 
@@ -506,27 +508,30 @@ path. `itemEnvelopeKey` in [`ts/src/utility.ts`](../../ts/src/utility.ts) is
 the rule, and the `guide-item-envelope` tests pin it in both builds on
 [`ts/test/def/item-envelope-def.json`](../../ts/test/def/item-envelope-def.json).
 
-A page that holds no data of its own reads its one array of records past
-the other structured properties beside it. When every scalar beside the
-records is a status, paging or count property, the list reads the one array
-of records, past a list of scalars, such as Mux's `timeframe`, and past an
-object, such as the `filter` Novu echoes beside its notifications, the
-`filters` of a FastAPI page, Neon's branch `annotations` or Novu's `global`
-preferences beside the workflows. A scalar of its own makes the response a
-record that holds a list, such as a combined status whose `state` sits
-beside its `statuses`, so the list reads it whole, as it reads a page with
-more than one array of records. A page that says where it is in the paging
-is the exception: beside a property named in `PAGE_POSITION_PROPS`, such as
-`page`, `next_cursor` or `has_more`, the one array of records is read past
-scalars of its own too, so a timeline that answers
-`{ node, total, page, pages, results, license, sampled, cap }` lists
-`body.results`. A count, a total, a page size or a `url` is not a position,
-so a combined status that counts its statuses still reads whole. A page
-composed with `allOf` reads its records only when it holds no data of its
-own, such as Neon's branch list, `allOf[branches, annotations, pagination]`. The rows of
+A page that holds no data of its own reads its one array of records past the
+other structured properties beside it. When every scalar beside the records is
+a status, paging or count property, the list reads the one array of records,
+past a list of scalars, such as Mux's `timeframe`, and past an object, such as
+the `filter` Novu echoes beside its notifications, the `filters` of a FastAPI
+page, Neon's branch `annotations` or Novu's `global` preferences beside the
+workflows. A scalar of its own makes the response a record that holds a list,
+such as a combined status whose `state` sits beside its `statuses`, so the
+route is a `load` that reads it whole. A page that says where it is in the
+paging is the exception: beside a property named in `PAGE_POSITION_PROPS`,
+such as `page`, `next_cursor` or `has_more`, the one array of records is read
+past scalars of its own too, so a timeline that answers `{ node, total, page,
+pages, results, license, sampled, cap }` lists `body.results`. A count, a
+total, a page size or a `url` is not a position, so a combined status that
+counts its statuses still reads whole. A page composed with `allOf` follows
+the same rules where it holds no `id`: Neon's branch list, `allOf[branches,
+annotations, pagination]`, holds no data of its own, and Spotify's album
+tracks, `allOf[paging, { items }]`, hold a `next` beside the `href` they were
+asked for with. What OData adds to an answer is neither the answer's data nor
+a second candidate, so Microsoft Graph's `allOf[{ @odata.count,
+@odata.nextLink }, { value }]` lists `body.value`. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) and
-[`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv)
-and the `guide-page-side` tests pin it in both builds, on
+[`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv) and
+the `guide-page-side` tests pin it in both builds, on
 [`ts/test/def/page-side-def.json`](../../ts/test/def/page-side-def.json).
 
 A list that reads its records from a page also names, in `transform.page`,
@@ -537,31 +542,52 @@ Each role is a body path, written only when the page holds it:
 
 | role | names, preferred first |
 |---|---|
-| `total` | `total`, `total_count`, `total_results`, `total_items`, `total_hits`, `count` |
-| `cursor` | `next_cursor`, `cursor`, `next_page_token`, `next_token`, `end_cursor` |
-| `more` | `has_more`, `has_next`, `has_next_page` |
-| `next` | `next`, `next_url`, `next_link`, `next_page_url` |
-| `pages` | `total_pages`, `page_count`, `last_page`, `num_pages`, `pages` |
-| `size` | `page_size`, `per_page`, `items_per_page`, `limit` |
+| `total` | `total`, `total_count`, `total_results`, `total_items`, `total_hits`, `total_elements`, `total_entries`, `total_records`, `total_record_count`, `total_row_count`, `total_rows`, `total_size`, `items_total`, `count` |
+| `cursor` | `next_cursor`, `cursor`, `next_page_token`, `next_token`, `end_cursor`, `next_marker`, `next_continuation_token`, `continuation_token`, `continue`, `skip_token`, `page_token`, `marker` |
+| `more` | `has_more`, `has_next`, `has_next_page`, `has_more_results`, `is_truncated` |
+| `next` | `next`, `next_url`, `next_link`, `next_page_url`, `next_page_uri`, `next_page_link`, `next_page_api`, `next_href`, `next_uri`, `@odata.nextLink`, `odata.nextLink` |
+| `pages` | `total_pages`, `page_count`, `last_page`, `num_pages`, `pages`, `pages_total`, `page_total` |
+| `size` | `page_size`, `per_page`, `items_per_page`, `limit`, `results_per_page`, `page_len` |
 
 A name matches in any case, with or without `_` or `-`, so `hasMore` is the
-`more` flag. A role is a scalar beside the records, else one inside the
-page's own metadata, one level down: `meta`, `metadata`, `pagination`,
-`paging`, `pageInfo` or `links`. The `next` link may also be an object that
-holds its URL under `href` or `url`, as `_links.next` does in HAL; the role
-then names the object. A preferred name wins over a closer one, so
-`meta.total` is the total beside a `count`. A `count` beside the records is
+`more` flag. A role is a scalar beside the records, else one inside the page's
+own metadata, one level down: `meta`, `links`, `page`, `range`, `pageInfo`,
+`pageMeta`, `pageDetails`, or a name that ends in `metadata`, `pagination` or
+`paging`, such as Slack's `response_metadata`. A role's path keeps a dot that
+a name holds, as in ``"`body.@odata.nextLink`"``. The `next` link may also be
+an object that holds its URL under `href` or `url`, as `_links.next` does in
+HAL; the role then names the object. A preferred name wins over a closer one,
+so `meta.total` is the total beside a `count`. A `count` beside the records is
 the total only when the response holds no data of its own there: GitHub's
-clone traffic counts clones beside its `uniques`, not the entries it lists.
-A page
-`{ data, next_cursor, has_more }` gives
-``{ cursor: "`body.next_cursor`", more: "`body.has_more`" }``. The base
-guide writes each role as a default of its own, so the entry guide can
-correct one and keep the rest. `pageTransform` in
-[`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
+clone traffic counts clones beside its `uniques`, not the entries it lists. A
+page `{ data, next_cursor, has_more }` gives ``{ cursor: "`body.next_cursor`",
+more: "`body.has_more`" }``. The base guide writes each role as a default of
+its own, so the entry guide can correct one and keep the rest. `pageTransform`
+in [`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
 [`test/page-transform.tsv`](../../test/page-transform.tsv) and the
 `guide-page-meta` tests pin it in both builds, on
 [`ts/test/def/page-meta-def.json`](../../ts/test/def/page-meta-def.json).
+
+`transform.page` also names the parameters that ask the operation for a page,
+read from its query parameters and the fields of its body. `param` holds each
+under the part it takes, and only where the definition gives it another name
+than the part's own:
+
+| `param` | the parameter that takes | names, preferred first |
+|---|---|---|
+| `page` | the number of a page | `page`, `page_number`, `page_no`, `page_num`, `current_page`, `page[number]` |
+| `limit` | how many records a page may hold | `limit`, `per_page`, `page_size`, `page[size]`, `page[limit]`, `max_results`, `max_items`, `items_per_page`, `results_per_page`, `page_limit`, `$top` |
+| `cursor` | the cursor an answer gave | the name of the role's own place, less a leading `next`, else the one parameter whose name says it takes a cursor |
+
+So a list that answers `nextPageToken` and declares `pageToken` and `pageSize`
+gives `param: { cursor: "pageToken", limit: "pageSize" }`. A plain `size`,
+`count`, `take`, `top`, `rows` or `max` is the `limit` only where it is a
+number and the operation declares another parameter of its paging. `start: 0`
+says that the first page is zero, as the default of the page's number does.
+The entry guide corrects each by name, as in
+`transform: page: param: cursor: "after"`. `pageParams` in
+[`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
+[`test/page-params.tsv`](../../test/page-params.tsv) pin it in both builds.
 
 A property named after the entity unwraps a response only when the response
 is not the component the entity is named from. That component is the record
@@ -640,25 +666,33 @@ drops. `entityRecordList` in
 [`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) is the
 rule.
 
-A `GET` that a list would read whole answers one record, so the guide calls
-it a `load`, and the `why_op` it records ends in `one-record`. So does a `GET`
+Where the entity names none of several arrays, the route does. The array its
+last word names comes first, so `/event/{event_key}/rankings` lists
+`rankings` rather than the `extra_stats_info` beside it. On a page, the one
+array with a usual name comes next, such as `results`, `items`, `records`,
+`data`, `entries` or `values`, so a product search reads its `results` past
+its `facets`. Then comes the array an earlier word names, back to the last
+parameter, so `/search/videos/creative` lists `videos`. A word names an array
+whose name ends in it too, so `transactions` names `investment_transactions`.
+Where the route names none, the list reads the first by name, past errors and
+messages. `routeRecordList` in
+[`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) is the
+rule, and each choice among several arrays is reported.
+
+A read that finds no array of records answers one record, so the guide calls
+it a `load`, and the `why_op` it records ends in `one-record`. So does one
 whose list would read one object, such as the `netWorth` that stands beside a
-list of `links`. The body of the first is
-an object that holds no array named for the entity, is no envelope and
-carries no item envelope. A workspace's settings, or one view of its
-activity, load for that reason although their paths end in no key. An array
-of values beside data of the object's own, such as the features a settings
-record enables, is one of the record's fields and not records to list, so
-such a body loads as well, unless a page position such as `next_cursor`
-sits beside the array. The
-operation takes the key `load`, or the method's lower-case name where the
-path holds a `load` already. A page is the exception: an object that holds
-one array beside nothing but the status, paging, and page metadata
-properties a page may hold stays a list, whatever its items are, and is
-reported for reading its whole body. `holdsPage` in
-[`ts/src/utility.ts`](../../ts/src/utility.ts) is that test. A list of
-another method keeps its name, so a `POST` search that answers a whole
-object is still a list, and is reported.
+list of `links`. The body of the first is an object that holds no array named
+for the entity, is no envelope and carries no item envelope. A workspace's
+settings, or one view of its activity, load for that reason although their
+paths end in no key. An array of values beside data of the object's own, such
+as the features a settings record enables, is one of the record's fields and
+not records to list, so such a body loads as well, unless a page position such
+as `next_cursor` sits beside the array. The operation takes the key `load`, or
+the method's lower-case name where the path holds a `load` already. A page of
+names loads too: a name is no record, and a load gives a program the whole
+answer to take the names from. So does a `POST` that reads, such as a search
+that answers one object.
 
 The entity's own record is such a body too, whatever lists it holds, so a
 route that declares one record is a load even where the API answers it with
@@ -1321,7 +1355,6 @@ operation, its method and its route:
 
 | note | when |
 |---|---|
-| `` list <method> <path> reads its whole body, … `` | a `GET` list whose one array holds no records, as a page of names does, or a list of another method whose body holds no array to read |
 | `` list <method> <path> reads `body.<key>` and drops … `` | a list reads one array of records and drops the others beside it |
 | `` list <method> <path> reads `body.<key>`, beside data of the object it is in `` | a list reads an array of records, other than the one named for its entity, from an object with data of its own |
 | `` load <method> <path> reads `body.<key>` and drops … `` | a load unwraps one key and drops the arrays of records beside it |

@@ -1395,6 +1395,25 @@ func TestTsvPageTransform(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-page-params in ts/test/tsv.test.ts.
+func TestTsvPageParams(t *testing.T) {
+	rows := loadTsv(t, "page-params")
+	if len(rows) == 0 {
+		t.Fatal("no page-params rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var declared, page, want map[string]any
+			unmarshalCol(t, row, "declared", &declared)
+			unmarshalCol(t, row, "page", &page)
+			unmarshalCol(t, row, "expected", &want)
+			if got := pageParams(declared, page); asJSON(got) != asJSON(want) {
+				t.Errorf("pageParams = %v, want %s", got, row["expected"])
+			}
+		})
+	}
+}
+
 func TestComposedEnvelopeProp(t *testing.T) {
 	rows := loadTsv(t, "composed-envelope-prop")
 	if len(rows) == 0 {

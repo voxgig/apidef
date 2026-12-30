@@ -1743,20 +1743,13 @@ function readWarning(ctx: any, method: string, path: string, subject: string, ad
 }
 
 
-// A list that reads a whole object, or drops lists of records beside the one
-// it reads, is named so its definition's author can declare it in guide.aontu.
+// A list that drops lists of records beside the one it reads, or reads one
+// beside other data, is named, so guide.aontu can declare what it lists.
 function warnListBody(
   ctx: any, method: string, path: string, res: any, props: any, listed?: string | null
 ) {
-  if (null == props || 0 === keysof(props).length) return
+  if (null == props || null == res) return
   const where = 'list ' + method + ' ' + path
-  if (null == res) {
-    const what = 0 < recordLists(props).length ? 'the one record its definition declares' :
-      'an object holding no list of records'
-    readWarning(ctx, method, path, where + ' reads its whole body, ' + what,
-      'declare what it lists in guide.aontu')
-    return
-  }
   const read = bodyKey(res)
   const lists = recordLists(props)
   const dropped = null == read ? [] : lists.filter((k: string) => k !== read)
@@ -1792,9 +1785,8 @@ function bodyKey(res: any): string | undefined {
 
 const LIST_NAME_RE = /^(results?|items|records|data|entries|values?|objects|list|content)$/i
 
-// Of several lists, the one the route's last word names, as the `rankings` of
-// `/event/{key}/rankings`, else a page's one of a common name, else the one an
-// earlier word names, back to the last parameter.
+// The list the route's last word names, as `/event/{key}/rankings` does, else
+// a page's one of a common name, else the one another word names.
 function routeRecordList(props: any, path: string, rescmp?: string): string | null {
   const lists = recordLists(props ?? {}).filter((k: string) => !isStatusWord(k) &&
     (null == rescmp || listItems(props[k])?.['x-ref'] !== rescmp))
@@ -2002,8 +1994,7 @@ function ResolveTransform(spec: TaskSpec) {
   if ('list' === opname) {
     warnListBody(spec.ctx, methodName, pathStr, transform.res, read.props, read.listed)
 
-    // The page a list reads its records from keeps its metadata beside them,
-    // and its operation declares the parameters that ask for another one.
+    // Where a page keeps its metadata, and the parameters that ask for one.
     const reads = bodyKey(transform.res)
     const held = null != reads && true === propIsList(read.props?.[reads]) ?
       pageTransform(read.props, reads) : undefined
@@ -3696,8 +3687,7 @@ function getRequestBodySchema(def: any, mdesc: any) {
   return requestSchema(def, mdesc.method, mdesc.path) ?? mdesc.requestBody?.schema
 }
 
-// What a caller can ask an operation with, by its name on the wire: the
-// parameters of the query and the fields of a body.
+// The query parameters and body fields an operation declares, by wire name.
 function askedNames(def: any, mdesc: any): Record<string, any> {
   const query = routeParams(def?.paths?.[mdesc.path], mdesc)
     .filter((param: any) => 'query' === param?.in && 'string' === typeof param.name)
@@ -4046,8 +4036,7 @@ function entityCmpMatch(
     out.pathish = false
   }
 
-  // The record an item route answers names the item and its collection,
-  // whatever its frequency, unless the record's name wraps the literal's.
+  // The record an item route answers names it and its collection, however rare.
   else if (
     null != record
     && record.cmp !== entname
