@@ -679,6 +679,7 @@ const RULINGS = [
         expect: {
             'GET /alerts': 'alert load',
             'GET /settings': 'setting load',
+            'GET /suggestions': 'suggestion list',
         },
     },
     {

@@ -44,6 +44,37 @@
     }
    }
   },
+  "/suggestions": {
+   "get": {
+    "tags": [
+     "Suggestion"
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "example": [
+          "first",
+          "second"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/alerts": {
    "get": {
     "tags": [

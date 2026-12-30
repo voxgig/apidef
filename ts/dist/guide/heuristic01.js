@@ -1442,9 +1442,10 @@ function responseRead(data, mdesc, entdesc, opname) {
         (0, utility_2.mergedRequired)(resschema) : null;
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) &&
         (null == required || required.has(key)) &&
-        (null == records || true === (0, utility_1.propIsList)(prop) ||
+        (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
-    if (null != listed) {
+    // A property may have an empty name, which is no place to read.
+    if (listed) {
         res = '`body.' + listed + '`';
     }
     else if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
@@ -1460,13 +1461,13 @@ function responseRead(data, mdesc, entdesc, opname) {
         // whatever lists it holds, though a list route may declare it.
         const own = null != rescmp && [entdesc.cmp, entdesc.name].includes((0, utility_2.cmpRefName)(rescmp));
         const envelope = own ? (0, utility_1.singleEnvelope)(resprops, opname) : (0, utility_1.envelopeProp)(resprops, opname, example);
-        if (null != envelope) {
+        if (envelope) {
             res = '`body.' + envelope + '`';
         }
     }
     if (null == res) {
         const envelope = (0, utility_1.composedEnvelopeProp)(resschema, opname);
-        if (null != envelope) {
+        if (envelope) {
             res = '`body.' + envelope + '`';
         }
     }

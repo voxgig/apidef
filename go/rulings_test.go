@@ -623,8 +623,9 @@ func TestRulings(t *testing.T) {
 		{
 			def: "blank-tag-def.json",
 			expect: map[string]string{
-				"GET /alerts":   "alert load",
-				"GET /settings": "setting load",
+				"GET /alerts":      "alert load",
+				"GET /settings":    "setting load",
+				"GET /suggestions": "suggestion list",
 			},
 		},
 		{

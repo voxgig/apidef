@@ -660,6 +660,7 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     expect: {
       'GET /alerts': 'alert load',
       'GET /settings': 'setting load',
+      'GET /suggestions': 'suggestion list',
     },
   },
   {

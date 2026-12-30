@@ -111,6 +111,7 @@ blank-segment-def.json	GET /orders/-/{order}/notes/{note_id}	note	true	load		not
 blank-segment-def.json	POST /orders/-/{order_id}/refund	nt	true	create		order_id->_id		-1//refund<path
 blank-tag-def.json	GET /alerts	alert	true	load				
 blank-tag-def.json	GET /settings	setting	true	load				
+blank-tag-def.json	GET /suggestions	suggestion	true	list				
 body-media-def.json	GET /#Action=StartSession	session	true	load	start		{"res":"`body.Credentials`"}	
 body-media-def.json	GET /keys	key	true	list				
 body-media-def.json	POST /#Action=StartSession	session	true	create	start		{"res":"`body.Credentials`"}	
