@@ -2979,21 +2979,24 @@ func envelopePropWith(resprops map[string]any, opname string, example any) strin
 func recordLists(resprops map[string]any) []string {
 	var out []string
 	for _, k := range sortedKeys(resprops) {
-		if isRecordList(resprops[k]) && !isIncludedList(resprops, k) {
+		if isRecordList(resprops[k]) && !isIncluded(resprops, k) {
 			out = append(out, k)
 		}
 	}
 	return out
 }
 
-// isIncludedList mirrors ts/src/utility.ts: JSON:API sends the resources that
-// its `data` refers to in a list beside it.
-func isIncludedList(resprops map[string]any, name string) bool {
-	if name != "included" || resprops["data"] == nil {
+// isIncluded mirrors ts/src/utility.ts: what `data` refers to goes beside it, in
+// JSON:API a list, in the Twitter API an object.
+func isIncluded(resprops map[string]any, name string) bool {
+	if resprops["data"] == nil {
 		return false
 	}
-	islist, _ := propIsList(resprops[name])
-	return islist
+	if name == "included" {
+		islist, _ := propIsList(resprops[name])
+		return islist
+	}
+	return name == "includes" && isObjectSchema(resprops[name])
 }
 
 var errorsNameRE = regexp.MustCompile(`(?i)^errors?$`)
@@ -3066,7 +3069,7 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 	structured := make([]string, 0, len(resprops))
 	for _, k := range sortedKeys(resprops) {
 		if !isEntityWrapperProp(resprops[k]) ||
-			(opname == "list" && (isTroubleList(resprops, k) || isIncludedList(resprops, k))) {
+			(opname == "list" && (isTroubleList(resprops, k) || isIncluded(resprops, k))) {
 			continue
 		}
 		structured = append(structured, k)
@@ -3276,8 +3279,11 @@ func lessRequestProps(resprops map[string]any) map[string]any {
 		}
 	}
 	describes := func(k string) bool {
+		if isIncluded(resprops, k) {
+			return true
+		}
 		if islist, _ := propIsList(resprops[k]); islist {
-			return isStatusWord(k) || isIncludedList(resprops, k)
+			return isStatusWord(k)
 		}
 		if wrapper == "" || isObjectSchema(resprops[k]) {
 			return false
@@ -3346,7 +3352,7 @@ func listingProps(resprops map[string]any, pathStr string) []string {
 	ownData := holdsOwnData(resprops)
 	for _, k := range sortedKeys(resprops) {
 		sch, _ := resprops[k].(map[string]any)
-		if !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
+		if !isTroubleList(resprops, k) && !isIncluded(resprops, k) &&
 			(safeStr(sch["type"]) == "array" || !ownData && statesArray(sch)) {
 			arrays = append(arrays, k)
 		}

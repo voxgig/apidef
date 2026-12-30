@@ -2719,13 +2719,14 @@ function envelopeProp(resprops: any, opname: string, example?: any): string | nu
 
 
 function recordLists(resprops: any): string[] {
-  return keysof(resprops).filter((k: string) => isRecordList(resprops[k]) && !isIncludedList(resprops, k))
+  return keysof(resprops).filter((k: string) => isRecordList(resprops[k]) && !isIncluded(resprops, k))
 }
 
 
-// JSON:API sends the resources that its `data` refers to in a list beside it.
-function isIncludedList(resprops: any, name: string): boolean {
-  return 'included' === name && null != resprops.data && true === propIsList(resprops[name])
+// What `data` refers to goes beside it: in JSON:API a list, in the Twitter API an object.
+function isIncluded(resprops: any, name: string): boolean {
+  return null != resprops.data && ('included' === name ? true === propIsList(resprops[name]) :
+    'includes' === name && isObjectSchema(resprops[name]))
 }
 
 
@@ -2770,7 +2771,7 @@ function singleEnvelope(resprops: any, opname: string): string | null {
   }
 
   let structured = keys.filter((k: string) => isEntityWrapperProp(resprops[k]) &&
-    ('list' !== opname || !(isTroubleList(resprops, k) || isIncludedList(resprops, k))))
+    ('list' !== opname || !(isTroubleList(resprops, k) || isIncluded(resprops, k))))
 
   // A page's own metadata object, such as Vapi's `metadata` or Neon's
   // `pagination`, sits beside its records and is not a second candidate. A
@@ -2879,9 +2880,9 @@ function lessRequestProps(resprops: any): any {
   const wrapper = keysof(resprops).find((k: string) => WRAPPER_RE.test(k) && isObjectSchema(resprops[k]))
   const describes = (k: string) => {
     const name = k.toLowerCase().replace(/[_-]/g, '')
-    return true === propIsList(resprops[k]) ? isStatusWord(k) || isIncludedList(resprops, k) :
+    return isIncluded(resprops, k) || (true === propIsList(resprops[k]) ? isStatusWord(k) :
       null != wrapper && !isObjectSchema(resprops[k]) &&
-      (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name)))
+      (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name))))
   }
   const kept = keysof(resprops).filter((k: string) => !describes(k))
   return kept.some((k: string) => isEntityWrapperProp(resprops[k]) && !ERRORS_RE.test(k) &&
@@ -2997,7 +2998,7 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/
 // written as a composition, or beside null, lists only beside no such value.
 function listingProps(resprops: any, pathStr: string): string[] {
   const ownData = holdsOwnData(resprops)
-  const arrays = keysof(resprops).filter((k: string) => !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
+  const arrays = keysof(resprops).filter((k: string) => !isTroubleList(resprops, k) && !isIncluded(resprops, k) &&
     (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])))
   if (0 === arrays.length) {
     return arrays

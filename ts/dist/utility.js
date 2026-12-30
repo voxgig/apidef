@@ -2350,11 +2350,12 @@ function envelopeProp(resprops, opname, example) {
     return null == key && 'list' === opname ? listedRecords(resprops, example) : key;
 }
 function recordLists(resprops) {
-    return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]) && !isIncludedList(resprops, k));
+    return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]) && !isIncluded(resprops, k));
 }
-// JSON:API sends the resources that its `data` refers to in a list beside it.
-function isIncludedList(resprops, name) {
-    return 'included' === name && null != resprops.data && true === propIsList(resprops[name]);
+// What `data` refers to goes beside it: in JSON:API a list, in the Twitter API an object.
+function isIncluded(resprops, name) {
+    return null != resprops.data && ('included' === name ? true === propIsList(resprops[name]) :
+        'includes' === name && isObjectSchema(resprops[name]));
 }
 const ERRORS_RE = /^errors?$/i;
 // The errors or warnings of a request, beside what answers it: the account in
@@ -2388,7 +2389,7 @@ function singleEnvelope(resprops, opname) {
         return null;
     }
     let structured = keys.filter((k) => isEntityWrapperProp(resprops[k]) &&
-        ('list' !== opname || !(isTroubleList(resprops, k) || isIncludedList(resprops, k))));
+        ('list' !== opname || !(isTroubleList(resprops, k) || isIncluded(resprops, k))));
     // A page's own metadata object, such as Vapi's `metadata` or Neon's
     // `pagination`, sits beside its records and is not a second candidate. A
     // list under such a name is records, such as Maxio's custom field metadata.
@@ -2474,9 +2475,9 @@ function lessRequestProps(resprops) {
     const wrapper = (0, struct_1.keysof)(resprops).find((k) => WRAPPER_RE.test(k) && isObjectSchema(resprops[k]));
     const describes = (k) => {
         const name = k.toLowerCase().replace(/[_-]/g, '');
-        return true === propIsList(resprops[k]) ? isStatusWord(k) || isIncludedList(resprops, k) :
+        return isIncluded(resprops, k) || (true === propIsList(resprops[k]) ? isStatusWord(k) :
             null != wrapper && !isObjectSchema(resprops[k]) &&
-                (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name)));
+                (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name))));
     };
     const kept = (0, struct_1.keysof)(resprops).filter((k) => !describes(k));
     return kept.some((k) => isEntityWrapperProp(resprops[k]) && !ERRORS_RE.test(k) &&
@@ -2563,7 +2564,7 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/;
 // written as a composition, or beside null, lists only beside no such value.
 function listingProps(resprops, pathStr) {
     const ownData = holdsOwnData(resprops);
-    const arrays = (0, struct_1.keysof)(resprops).filter((k) => !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
+    const arrays = (0, struct_1.keysof)(resprops).filter((k) => !isTroubleList(resprops, k) && !isIncluded(resprops, k) &&
         (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])));
     if (0 === arrays.length) {
         return arrays;

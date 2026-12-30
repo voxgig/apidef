@@ -439,10 +439,11 @@ keeps the answer whole, so a session that answers `{ status_code, token, data }`
 keeps its `token`.
 
 JSON:API sends the resources that a record refers to in a list named
-`included`. Beside `data` that list is neither the record nor a page of
-records, so App Store Connect's `{ data, included, links }` loads `body.data`,
-as its list reads `body.data`. A caller who asks for related resources reads
-them with a `body` transform in the entry guide.
+`included`, and the Twitter API sends them in an object named `includes`.
+Beside `data` neither is the record or a page of records, so App Store
+Connect's `{ data, included, links }` loads `body.data`, as its list reads
+`body.data`. A caller who asks for related resources reads them with a `body`
+transform in the entry guide.
 
 A structured property is one that can hold a record: an object, an array, a
 reference, or a composition that could be one. A scalar is data however the
