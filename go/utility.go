@@ -2687,27 +2687,34 @@ func sameFileAsAny(info os.FileInfo, files []os.FileInfo) bool {
 
 // FindPathsWithPrefix counts paths that start with a given prefix.
 func FindPathsWithPrefix(ctx *ApiDefContext, pathStr string, strict bool, param bool) int {
-	if !param {
-		paramRE := regexp.MustCompile(`\{[^}]+\}`)
-		pathStr = paramRE.ReplaceAllString(pathStr, "{}")
-	}
-
-	count := 0
 	defPaths, _ := ctx.Def["paths"].(map[string]any)
-	for _, p := range sortedKeys(defPaths) {
-		path := p
-		if !param {
-			paramRE := regexp.MustCompile(`\{[^}]+\}`)
-			path = paramRE.ReplaceAllString(path, "{}")
-		}
-		if strict {
-			if strings.HasPrefix(path, pathStr) && len(path) > len(pathStr) {
-				count++
-			}
-		} else {
-			if strings.HasPrefix(path, pathStr) {
-				count++
-			}
+	return countPathsWithPrefix(orderedPaths(defPaths, param), writtenPath(pathStr, param), strict)
+}
+
+// writtenPath gives a path with the names of its parameters, or without.
+func writtenPath(path string, param bool) string {
+	if param {
+		return path
+	}
+	return pathParamRE.ReplaceAllString(path, "{}")
+}
+
+func orderedPaths(defPaths map[string]any, param bool) []string {
+	paths := make([]string, 0, len(defPaths))
+	for path := range defPaths {
+		paths = append(paths, writtenPath(path, param))
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// countPathsWithPrefix counts, in ordered paths, those that start with a
+// prefix; strict leaves out its own.
+func countPathsWithPrefix(paths []string, prefix string, strict bool) int {
+	count := 0
+	for at := sort.SearchStrings(paths, prefix); at < len(paths) && strings.HasPrefix(paths[at], prefix); at++ {
+		if !strict || paths[at] != prefix {
+			count++
 		}
 	}
 	return count

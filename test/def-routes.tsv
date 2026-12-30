@@ -109,6 +109,8 @@ auth-exchange-def.json	POST /widget	widget	true	create
 blank-segment-def.json	GET /orders/-/{order_id}/lines/{line_id}	line	true	load		line_id->id,order_id->_id		
 blank-segment-def.json	GET /orders/-/{order}/notes/{note_id}	note	true	load		note_id->id,order->_id		
 blank-segment-def.json	POST /orders/-/{order_id}/refund	nt	true	create		order_id->_id		-1//refund<path
+blank-tag-def.json	GET /alerts	alert	true	load				
+blank-tag-def.json	GET /settings	setting	true	load				
 body-media-def.json	GET /#Action=StartSession	session	true	load	start		{"res":"`body.Credentials`"}	
 body-media-def.json	GET /keys	key	true	list				
 body-media-def.json	POST /#Action=StartSession	session	true	create	start		{"res":"`body.Credentials`"}	
@@ -193,6 +195,8 @@ declared-names-def.json	PUT /boxes/{box_id}/items	item	true	update
 declared-type-def.json	GET /uploads/{upload_id}	upload	true	load		upload_id->id		
 declared-type-def.json	POST /documents	document	true	create				
 declared-type-def.json	POST /uploads	upload	true	create				
+deep-share-def.json	GET /pages	page	true	list			{"res":"`body.value`"}	
+deep-share-def.json	GET /summary	summary	true	load				0/path/layer00<response
 deep-view-def.json	GET /hosts/{host_id}/statistics	host_statistic	true	list				
 deep-view-def.json	GET /meta/teams/{teamId}/sync/billing/status	team	true	load	sync_billing_status	teamId->id		
 deep-view-def.json	GET /node-eu/{account}/status	node_eu	true	load	status			
@@ -212,6 +216,21 @@ deprecated-twin-def.json	POST /old/widgets/{widgetId}/resume	widget	true	create	
 deprecated-twin-def.json	POST /studio/widgets/{widgetId}/archive	widget	true	create	archive	widgetId->id		
 deprecated-twin-def.json	POST /studio/widgets/{widgetId}/pause	widget	true	create	pause	widgetId->id		
 deprecated-twin-def.json	POST /studio/widgets/{widgetId}/resume	widget	true	create	resume	widgetId->id		
+dotted-method-def.json	GET /parcels.info	parcel	true	load			{"res":"`body.parcel`"}	
+dotted-method-def.json	GET /parcels.list	parcel	true	list			{"res":"`body.parcels`"}	
+dotted-method-def.json	GET /parcels.lookupByCode	parcel	true	load	parcels_lookup_by_code		{"res":"`body.parcel`"}	
+dotted-method-def.json	GET /parcels.remote.info	parcel	true	load	parcels_remote_info		{"res":"`body.parcel`"}	
+dotted-method-def.json	GET /plugins.scopes.list	plugin	true	list	plugins_scopes_list		{"res":"`body.plugins`"}	
+dotted-method-def.json	GET /plugins.uninstall	plugin	true	load	plugins_uninstall			
+dotted-method-def.json	GET /posters.landscape	poster	true	load	posters_landscape		{"res":"`body.poster`"}	
+dotted-method-def.json	GET /posters.portrait	poster	true	load			{"res":"`body.poster`"}	
+dotted-method-def.json	GET /rooms.history	room	true	list	rooms_history		{"res":"`body.rooms`"}	
+dotted-method-def.json	POST /badges.revoke	badge	true	create	badges_revoke			
+dotted-method-def.json	POST /parcels.delete	parcel	true	create	parcels_delete			
+dotted-method-def.json	POST /parcels.upload	parcel	true	create	parcels_upload		{"res":"`body.parcel`"}	
+dotted-method-def.json	POST /rooms.archive	room	true	create	rooms_archive			
+dotted-method-def.json	POST /rooms.create	room	true	create			{"res":"`body.room`"}	
+dotted-method-def.json	POST /rooms.join	room	true	create	rooms_join		{"res":"`body.room`"}	
 dotted-part-def.json	GET /agents.{mode}.json	agent	true	list				
 dotted-part-def.json	GET /files/NOTICE.html.gz	notice	true	load				
 dotted-part-def.json	GET /store/keystore.p12	keystore	true	load				

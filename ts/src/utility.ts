@@ -2391,34 +2391,43 @@ function debugpath(pathStr: string, methodName: string | null | undefined, ...ar
 }
 
 
+// The paths of a definition, in order, so that those with one beginning stand
+// together: with the names of their parameters, and without.
+const orderedPaths = new WeakMap<object, Record<string, string[]>>()
+
+
+// The number of paths that start with a prefix; strict leaves out its own.
 function findPathsWithPrefix(
   ctx: any,
   pathStr: string,
   opts?: { strict?: boolean, param?: boolean }
 ): number {
-  const strict = opts?.strict ?? false
-  const param = opts?.param ?? false
+  const defpaths = ctx.def.paths ?? {}
+  const kind = opts?.param ? 'named' : 'plain'
+  const written = (path: string) => opts?.param ? path : path.replace(/\{[^}]+\}/g, '{}')
 
-  if (!param) {
-    pathStr = pathStr.replace(/\{[^}]+\}/g, '{}')
+  const held = orderedPaths.get(defpaths) ?? {}
+  orderedPaths.set(defpaths, held)
+  const paths = held[kind] = held[kind] ?? Object.keys(defpaths).map(written).sort()
+
+  const prefix = written(pathStr)
+  let low = 0
+  let high = paths.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (paths[mid] < prefix) {
+      low = mid + 1
+    }
+    else {
+      high = mid
+    }
   }
 
-  const matchingPaths = each(ctx.def.paths)
-    .filter((pathDef: any) => {
-      let path = pathDef.key$
-      if (!param) {
-        path = path.replace(/\{[^}]+\}/g, '{}')
-      }
-      if (strict) {
-        // Strict mode: path must start with prefix and have more segments
-        return path.startsWith(pathStr) && path.length > pathStr.length
-      } else {
-        // Non-strict mode: simple prefix match
-        return path.startsWith(pathStr)
-      }
-    })
-
-  return matchingPaths.length
+  let count = 0
+  for (let at = low; at < paths.length && paths[at].startsWith(prefix); at++) {
+    count += opts?.strict && paths[at] === prefix ? 0 : 1
+  }
+  return count
 }
 
 

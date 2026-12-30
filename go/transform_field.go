@@ -17,6 +17,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 
 	msg := "field "
 	opFieldPrecedence := []string{"load", "create", "update", "patch", "list"}
+	namespace := CmpNamespace(def)
 
 	for _, entname := range sortedKeys(entityMap) {
 		ment := entityMap[entname]
@@ -46,7 +47,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					continue
 				}
 				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
-				fielddefs, held := pointFields(mtarget, def, opname, entname, media)
+				fielddefs, held := pointFields(mtarget, def, namespace, opname, entname, media)
 				if held != nil {
 					copies = append(copies, held)
 				}
@@ -980,7 +981,7 @@ func ownType(t any) any {
 
 func resolveOpFields(mtarget map[string]any, def map[string]any, opname string, entname string, media string) []map[string]any {
 	var mfields []map[string]any
-	fielddefs, _ := pointFields(mtarget, def, opname, entname, media)
+	fielddefs, _ := pointFields(mtarget, def, CmpNamespace(def), opname, entname, media)
 	for _, fielddef := range fielddefs {
 		mfields = append(mfields, modelField(fielddef))
 	}
@@ -1057,7 +1058,7 @@ func modelField(fielddef map[string]any) map[string]any {
 }
 
 // namesEntity mirrors namesEntity in ts/src/transform/field.ts.
-func namesEntity(schema any, entname string, def map[string]any) bool {
+func namesEntity(schema any, entname string, namespace string) bool {
 	m, _ := schema.(map[string]any)
 	if m == nil {
 		return false
@@ -1074,12 +1075,12 @@ func namesEntity(schema any, entname string, def map[string]any) bool {
 	}
 
 	name := CanonizeCmpName(cmp)
-	return name == entname || StripNamespace(name, CmpNamespace(def)) == entname
+	return name == entname || StripNamespace(name, namespace) == entname
 }
 
 // pointFields mirrors ts/src/transform/field.ts: a point's field declarations,
 // and what its copy of the record requires.
-func pointFields(mtarget map[string]any, def map[string]any, opname string, entname string, media string) ([]map[string]any, map[string]bool) {
+func pointFields(mtarget map[string]any, def map[string]any, namespace string, opname string, entname string, media string) ([]map[string]any, map[string]bool) {
 	var fielddefs []map[string]any
 	var record []map[string]any
 
@@ -1128,7 +1129,7 @@ func pointFields(mtarget map[string]any, def map[string]any, opname string, entn
 		fieldSets, envelope = transformPlace(fieldSets, tr["res"])
 	}
 
-	if isAction && !namesEntity(fieldSets, entname, def) {
+	if isAction && !namesEntity(fieldSets, entname, namespace) {
 		return fielddefs, nil
 	}
 

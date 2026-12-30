@@ -5,7 +5,7 @@ import type { TaskSpec } from 'ordu'
 
 import { each } from 'jostraca'
 
-import { size, merge, clone, getelem, isempty, items, keysof } from '@voxgig/struct'
+import { size, getelem, isempty, ismap, items, keysof } from '@voxgig/struct'
 
 import {
   isEntityWrapperProp, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
@@ -280,7 +280,8 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
     nameEntityParams(entity)
   }
 
-  separateSharedPoints(guide, ctx.def, ctx.log)
+  separateSharedPoints(guide, ctx.def,
+    (word: string) => VERB_WORDS.has(word) || PROCEDURE_VERBS.includes(word), ctx.log)
 
   markFileSlots(guide, ctx.def, (entity: GuideEntity) => cmpSchemaOf(ctx.def, entity.orig))
   markSessions(guide, ctx.def)
@@ -812,12 +813,12 @@ function ResolveEntityComponent(spec: TaskSpec) {
     })
   }
 
-  const tags = methodDef.tags ?? []
+  // A blank tag was not measured, and names nothing.
+  const tags = Array.isArray(methodDef.tags) ? methodDef.tags : []
   const goodtags = tags.filter((tag: any) => {
     const tagdesc = metrics.found.tag[tag]
-    const ctag = tagdesc?.canon
-    return (
-      !!metrics.found.cmp[ctag] // tag matches a cmp
+    return null != tagdesc && (
+      !!metrics.found.cmp[tagdesc.canon] // tag matches a cmp
       || null == fcmp // there's no cmp, so use tag
     )
   })
@@ -830,7 +831,7 @@ function ResolveEntityComponent(spec: TaskSpec) {
     const tagdesc = metrics.found.tag[ftag]
     const tagcmp = metrics.found.cmp[tagdesc.canon]
 
-    if (tagdesc && (tagcmp || null == fcmp)) {
+    if (tagcmp || null == fcmp) {
       if (null == out) {
         out = makeMethodEntityDesc({
           ref: 'tag',
@@ -2524,6 +2525,9 @@ function idsOfItem(
 // Verbs a remote procedure opens with beside the verb words.
 const PROCEDURE_VERBS = ['put', 'set', 'post']
 
+// A verb that one of these follows has no object, as in users.lookupByEmail.
+const PREPOSITIONS = ['as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'to', 'via', 'with']
+
 // A remote procedure in an `Action=` value or after a segment's last dot: the
 // object after its verb names the entity, and the verb is the action.
 function procedureOf(pathStr: string): { parent: string, action: string, why: string } | null {
@@ -2535,7 +2539,8 @@ function procedureOf(pathStr: string): { parent: string, action: string, why: st
   // dotted name only with the verb, so a class name is not read as one.
   const verb = words.slice(0, null == action ? 1 : 2).findIndex((word) =>
     VERB_WORDS.has(word) || PROCEDURE_VERBS.includes(word))
-  const parent = verb < 0 ? '' : words.slice(verb + 1).join('_')
+  const lacksObject = verb < 0 || (null == action && PREPOSITIONS.includes(words[verb + 1]))
+  const parent = lacksObject ? '' : words.slice(verb + 1).join('_')
   return parent.replace(/_/g, '').length < 3 ? null :
     { parent, action: words.slice(0, verb + 1).join('_'), why: 'procedure' }
 }
@@ -4538,30 +4543,19 @@ function isListResponse(
 }
 
 
-// struct's merge rewrites every list element it walks, not just the first, so
-// each schema is cloned: the definition shares one object per $ref target.
-function resolveSchemaProperties(schema: any) {
-  let properties: Record<string, any> = {}
-
-  // This is definitely heuristic!
-  if (schema.allOf) {
-    for (let i = schema.allOf.length - 1; -1 < i; --i) {
-      properties = merge([properties, clone(schema.allOf[i].properties || {})])
+// The properties of a schema: its own, then those of each allOf member in turn.
+// Only what several declare is copied, since a schema with its references
+// resolved can be too large to copy.
+function resolveSchemaProperties(schema: any): Record<string, any> {
+  const properties: Record<string, any> = Object.create(null)
+  for (const part of [...(schema.allOf ?? [])].reverse().concat(schema)) {
+    for (const [name, prop] of Object.entries(part?.properties ?? {})) {
+      const held = properties[name]
+      properties[name] = ismap(held) && ismap(prop) ? { ...held, ...(prop as any) } : prop
     }
   }
-
-  if (schema.properties) {
-    properties = merge([properties, clone(schema.properties)])
-  }
-
   return properties
 }
-
-
-
-
-
-
 
 
 function updateAction(
