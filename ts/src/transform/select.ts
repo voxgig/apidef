@@ -175,14 +175,21 @@ function sharedSelectors(mop: ModelOp): ModelPoint[][] {
 // action that sets it apart from that one.
 function separateSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
   const taken = new Set(mop.points.map((mpoint) => mpoint.q.$action))
+  const given = new Set<string>()
   const label = (mpoint: ModelPoint) => mpoint.m + ' ' + mpoint.o
 
   for (const group of sharedSelectors(mop)) {
     const kept = keptPoint(ctx.def, ment, mop, group)
+    const { $action, exist } = kept.q
+    const key = (...parts: any[]) => JSON.stringify([$action, ...parts])
     for (const mpoint of group.filter((other) => other !== kept)) {
-      const action = ownActions(ment, kept, mpoint).find((name) => !taken.has(name))
+      const names = ownActions(ment, kept, mpoint)
+      // Like the action the group shares, a name also serves its other arguments.
+      const action = names.find((name) => !taken.has(name)) ??
+        names.find((name) => given.has(key(name)) && !given.has(key(name, exist)))
       if (null == action) continue
       taken.add(action)
+      given.add(key(action)).add(key(action, exist))
       mpoint.q.$action = action
       if (null != mpoint.gq) {
         mpoint.gq.doc = mpoint.gq.doc.replace(/^(\w+) \w+/,
