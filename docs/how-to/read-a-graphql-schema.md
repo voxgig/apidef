@@ -80,6 +80,12 @@ gq: {
 }
 ```
 
+The variable `input` reads the whole request, so a call gives the fields of
+`IssueUpdateInput` themselves: `client.Issue().update({ id: 'i1', title: 'New' })`.
+The point's `bf` names those fields, and `br` the ones that the API requires.
+An input object beside other arguments is an argument of its own, as the
+`filter` of `issues` is: `client.Issue().list({ filter: { title: { eq: 'New' } } })`.
+
 [The model reference](../reference/model.md#modelarg) describes how `vars`
 reads a call's arguments and what `doc` selects.
 

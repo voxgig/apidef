@@ -111,7 +111,7 @@ describe('graphql', () => {
 
     assert.deepStrictEqual(names, [
       'archivedAt', 'createdAt', 'id', 'identifier', 'priority',
-      'team', 'title',
+      'team', 'teamId', 'title',
     ])
 
     assert.ok(!names.includes('legacy_code'))

@@ -11,22 +11,10 @@ main: kit: flow: BasicMoonFlow:
         ref: "moon_ref01"
       }
 
-      m: {
-        after: "after01",
-        first: "first01",
-        planet_id: "planet01"
-      }
-
       o: "create"
     }
 
     {
-      m: {
-        after: "after01",
-        first: "first01",
-        planet_id: "planet01"
-      }
-
       o: "list",
       v: [
         {
@@ -95,12 +83,6 @@ main: kit: flow: BasicMoonFlow:
     {
       i: {
         suffix: "_rt0"
-      }
-
-      m: {
-        after: "after01",
-        first: "first01",
-        planet_id: "planet01"
       }
 
       o: "list",

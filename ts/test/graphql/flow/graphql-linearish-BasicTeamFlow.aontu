@@ -7,11 +7,6 @@ main: kit: flow: BasicTeamFlow:
   name: "BasicTeamFlow",
   step: [
     {
-      m: {
-        after: "after01",
-        first: "first01"
-      }
-
       o: "list",
       v: [
         {

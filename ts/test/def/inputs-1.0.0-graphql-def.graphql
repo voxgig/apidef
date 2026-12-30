@@ -1,0 +1,96 @@
+"""
+What a call of a GraphQL operation gives: an input object that is the whole
+request, input objects beside other arguments, lists, enums and defaults.
+"""
+
+scalar DateTime
+
+enum Priority { LOW HIGH }
+
+enum Order { OLDEST NEWEST }
+
+type PageInfo {
+  hasNextPage: Boolean!
+  endCursor: String
+}
+
+type Ticket {
+  id: ID!
+  title: String!
+  labels: [String!]!
+  scores: [Float]
+  priority: Priority
+  size: Float!
+  createdAt: DateTime!
+}
+
+type TicketConnection {
+  nodes: [Ticket!]!
+  pageInfo: PageInfo!
+}
+
+type TicketPayload {
+  success: Boolean!
+  ticket: Ticket
+}
+
+type DeletePayload {
+  success: Boolean!
+}
+
+input NoteInput {
+  text: String!
+}
+
+input TicketFilter {
+  title: String
+}
+
+input TicketSortInput {
+  order: Order!
+}
+
+input TicketCreateInput {
+  title: String!
+  teamId: ID!
+  labels: [String!]
+  size: Int! = 1
+  priority: Priority
+  dueAt: DateTime
+  "The ticket it belongs to. More about it."
+  parent: TicketFilter
+  notes: [NoteInput!]
+  source: String @deprecated(reason: "unused")
+}
+
+input TicketUpdateInput {
+  id: ID
+  title: String
+  labels: [String!]
+}
+
+input TicketMergeInput {
+  into: ID!
+  keepNotes: Boolean
+}
+
+input TicketDeleteInput {
+  ticketId: ID!
+  reason: String
+}
+
+type Query {
+  ticket(id: ID!): Ticket
+  tickets(
+    filter: TicketFilter, sort: [TicketSortInput!], sortOrder: Order, states: [Priority!],
+    first: Int, after: String
+  ): TicketConnection!
+}
+
+type Mutation {
+  ticketCreate(input: TicketCreateInput!): TicketPayload!
+  ticketUpdate(id: ID!, input: TicketUpdateInput!): TicketPayload!
+  ticketDelete(input: TicketDeleteInput!): DeletePayload!
+  ticketMerge(ids: [ID!]!, input: TicketMergeInput!): TicketPayload!
+  ticketNotesAdd(ticketId: ID!, noteList: [NoteInput!]!): TicketPayload!
+}

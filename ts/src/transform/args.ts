@@ -22,6 +22,8 @@ import { guidedDef } from '../resolved'
 
 import { ownGuideOp } from './contract'
 
+import { mustHave, valueType } from './graphql'
+
 import { asciiLower } from './top'
 
 import type { KitModel } from '../types'
@@ -61,22 +63,20 @@ const argsTransform: Transform = async function(
         if ('graphql' === mpoint.k) {
           // GraphQL root-field arguments become 'param' args, so the existing
           // arg machinery (select.exist matching, request typing, test
-          // generation) works on them unchanged. Input-object arguments are
-          // the request body and are bound as variables by the document
-          // renderer instead, so they are not surfaced as params here.
+          // generation) works on them unchanged. The input object that is the
+          // whole request has fields instead, which the body step names.
           const fielddef: any = graphqlFieldDef(def, mpoint)
           for (const arg of (fielddef?.args ?? [])) {
-            const argtype = def.types?.[arg.type]
-            if (null != argtype && 'INPUT_OBJECT' === argtype.kind) {
+            const from = mpoint.gq?.vars.find((v) => arg.name === v.name)?.from
+            if ('' === from) {
               continue
             }
             argdefs.push({
               name: arg.name,
+              from$: from,
               in: 'path',
-              // A schema default makes a non-null argument omittable by the
-              // caller, so it is not required of the SDK caller either.
-              required: arg.reqd && undefined === arg.deflt,
-              schema: { type: gqlScalarType(arg.type) },
+              required: mustHave(arg),
+              schema: { type: valueType(arg, def) },
             } as any)
           }
         }
@@ -144,15 +144,6 @@ function graphqlFieldDef(def: any, mpoint: ModelPoint): any {
 }
 
 
-function gqlScalarType(typeName: string): string | undefined {
-  return 'Int' === typeName ? 'integer' :
-    'Float' === typeName ? 'number' :
-      'Boolean' === typeName ? 'boolean' :
-        ('String' === typeName || 'ID' === typeName) ? 'string' :
-          undefined
-}
-
-
 const ARG_KIND: Record<string, ModelArg["k"]> = {
   'query': 'query',
   'header': 'header',
@@ -216,7 +207,8 @@ function resolveArgs(
     const path = 'param' === kind
     const fills = path && placeholders.some((p) => p === argdef.name || canonizeParam(p) === orig)
     const renamed = renameTarget(argdef.name, mpoint.r[kind])
-    const name = renamed ?? (path ? orig : String(argdef.name))
+    // A GraphQL argument has the name that its document's variable reads.
+    const name = (argdef as any).from$ ?? renamed ?? (path ? orig : String(argdef.name))
     const schema = paramSchema(argdef)
     // The name the definition gives, which the SDK sends on the wire. The
     // model name beside it is only what a caller writes.

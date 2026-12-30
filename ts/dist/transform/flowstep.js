@@ -123,6 +123,11 @@ function plainPoint(points) {
     }
     return (0, struct_1.getelem)(all, -1);
 }
+// The parameters a step gives a value: a path's all fill it, while a GraphQL argument may be
+// optional, such as a list's `after` or its filter.
+function stepParams(point) {
+    return (point?.g?.params ?? []).filter((param) => 'graphql' !== point.k || false !== param.r);
+}
 // Reverse-lookup: given a point with rename.param like {spaceId: 'id'} or
 // {space_id: 'id'}, return the snake_case ORIGINAL name (e.g. 'space_id') of
 // any param whose URL placeholder is now `{id}`. Returns null when no
@@ -148,7 +153,7 @@ const createStep = (opmap, flow, ent, args) => {
     }
 };
 function fillCreateMatch(opmap, point, step, args) {
-    (0, jostraca_1.each)(point.g.params, (param) => {
+    (0, jostraca_1.each)(stepParams(point), (param) => {
         if ('id' === param.n) {
             const origName = originalSnakeNameOfRenamedId(point);
             if (origName) {
@@ -168,9 +173,10 @@ function seedRelatedOpParams(opmap, createPoint, step) {
         const op = opmap[opname];
         if (!op?.points)
             continue;
-        for (const point of op.points) {
-            const params = point?.g?.params || [];
-            for (const param of params) {
+        // A GraphQL server refuses an input that holds a name it does not declare, so a create
+        // sends only what the flow's own steps look the record up by.
+        for (const point of 'graphql' === createPoint?.k ? [plainPoint(op.points)] : op.points) {
+            for (const param of stepParams(point)) {
                 if (!param?.n)
                     continue;
                 if (isEntityIdParam(point, param, opname))
@@ -189,7 +195,7 @@ const listStep = (opmap, flow, ent, args) => {
     if (null != opmap.list) {
         const point = plainPoint(opmap.list.points);
         const step = newFlowStep('list', args, point);
-        (0, jostraca_1.each)(point.g.params, (param) => {
+        (0, jostraca_1.each)(stepParams(point), (param) => {
             if ('id' === param.n) {
                 const origName = originalSnakeNameOfRenamedId(point);
                 if (origName) {
@@ -207,7 +213,7 @@ function changeStep(opname) {
         if (null != opmap[opname]) {
             const point = plainPoint(opmap[opname].points);
             const step = newFlowStep(opname, args, point);
-            (0, jostraca_1.each)(point.g.params, (param) => {
+            (0, jostraca_1.each)(stepParams(point), (param) => {
                 if (isEntityIdParam(point, param, opname)) {
                     // Entity's own id — supplied at test time via the loaded/created
                     // entity's id field, not as a separate body parameter. Skip.
@@ -239,7 +245,7 @@ const loadStep = (opmap, flow, ent, args) => {
     if (null != opmap.load) {
         const point = plainPoint(opmap.load.points);
         const step = newFlowStep('load', args, point);
-        (0, jostraca_1.each)(point.g.params, (param) => {
+        (0, jostraca_1.each)(stepParams(point), (param) => {
             if (isEntityIdParam(point, param, 'load')) {
                 step.m.id = args.input?.id ?? ent.name + '01';
             }
@@ -258,7 +264,7 @@ const removeStep = (opmap, flow, ent, args) => {
     if (null != opmap.remove && null != opmap.create) {
         const point = plainPoint(opmap.remove.points);
         const step = newFlowStep('remove', args, point);
-        (0, jostraca_1.each)(point.g.params, (param) => {
+        (0, jostraca_1.each)(stepParams(point), (param) => {
             if (isEntityIdParam(point, param, 'remove')) {
                 step.m.id = args.input?.id ?? ent.name + '01';
             }
@@ -400,7 +406,7 @@ function fileSteps(opmap, flow, ent, ref) {
         const step = {
             o: opname, i: { ref, suffix: '_tf' + (tf++) }, m: {}, d: {}, s: [], v: [], f,
         };
-        (0, jostraca_1.each)(point.g?.params, (param) => {
+        (0, jostraca_1.each)(stepParams(point), (param) => {
             if (isEntityIdParam(point, param, opname)) {
                 step.m.id = ent.name + '01';
             }

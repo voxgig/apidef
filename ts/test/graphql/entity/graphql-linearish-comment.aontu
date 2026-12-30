@@ -29,6 +29,18 @@ main: kit: entity: comment: {
       r: false
       t: "`$OBJECT`"
     }
+    issueId: {
+      h: "Issue Id"
+      n: "issueId"
+      op: {
+        create: {
+          req: true
+          type: "`$STRING`"
+        }
+      }
+      r: false
+      t: "`$STRING`"
+    }
   }
 
   id: {
@@ -42,6 +54,14 @@ main: kit: entity: comment: {
       name: "create"
       points: [
         {
+          bf: [
+            "body"
+            "issueId"
+          ]
+          br: [
+            "body"
+            "issueId"
+          ]
           co: {
             id: "POST commentCreate"
             source: "graphql"

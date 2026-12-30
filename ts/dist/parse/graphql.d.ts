@@ -15,6 +15,8 @@ type GqlField = {
     args: GqlArg[];
     deprecated: boolean;
     desc?: string;
+    deflt?: any;
+    literal?: string;
 };
 type GqlType = {
     name: string;

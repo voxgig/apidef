@@ -11,6 +11,7 @@ exports.transformPlace = transformPlace;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const body_1 = require("./body");
+const graphql_1 = require("./graphql");
 const types_1 = require("../types");
 const fieldTransform = async function (ctx) {
     const { apimodel, def, guide, model } = ctx;
@@ -641,7 +642,7 @@ function bodyRequires(def, mpoint, media) {
         return undefined;
     }
     const carrier = (0, body_1.arrayCarrier)(def, mpoint, media);
-    const said = composedFields((0, body_1.requestFieldSchema)(def, mpoint, media))
+    const said = (graphqlSent(mpoint, def) ?? composedFields((0, body_1.requestFieldSchema)(def, mpoint, media)))
         .filter((fd) => true !== fd.readOnly)
         .map((fd) => ({ name: (0, utility_1.fieldName)(fd.key$), required: true === fd.required }))
         .concat(null == carrier ? [] : [{ name: (0, utility_1.fieldName)(carrier.name), required: carrier.required }]);
@@ -678,9 +679,7 @@ function findGraphqlFieldDefs(ment, mpoint, def) {
         if ('SCALAR' === kind || 'ENUM' === kind) {
             out.push({
                 key$: fname,
-                // Enum values are always strings; scalars map by name, with unknown
-                // custom scalars left unconstrained.
-                type: 'ENUM' === kind ? 'string' : gqlFieldType(f.type),
+                type: (0, graphql_1.valueType)(f, def),
                 required: f.reqd,
                 description: f.desc,
             });
@@ -699,21 +698,33 @@ function findGraphqlFieldDefs(ment, mpoint, def) {
     }
     return out;
 }
-function gqlFieldType(typeName) {
-    return 'Int' === typeName ? 'integer' :
-        'Float' === typeName ? 'number' :
-            'Boolean' === typeName ? 'boolean' :
-                ('String' === typeName || 'ID' === typeName) ? 'string' :
-                    undefined;
+// The fields of the input object that is a mutation's whole request, as a call sends them.
+function graphqlSent(mpoint, def) {
+    return (0, graphql_1.requestFields)(mpoint, def)?.map((field) => ({
+        key$: field.name,
+        type: (0, graphql_1.valueType)(field, def),
+        required: (0, graphql_1.mustHave)(field),
+        description: field.desc,
+        deprecated: field.deprecated,
+        sent$: true,
+    }));
+}
+// What an operation answers with, then what it sends. What the call sends is required, and
+// typed, where the request says so. A response's `required` describes the answer, so a
+// property the request also declares is marked to leave the op's requiredness alone.
+function answeredAndSent(record, sent) {
+    const declared = new Set(sent.map((fd) => fd.key$));
+    return [...record.map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent];
 }
 // A point's field declarations, and what its copy of the record requires.
 function pointFields(ment, mop, mpoint, def, media) {
-    if ('graphql' === mpoint.k) {
-        const defs = findGraphqlFieldDefs(ment, mpoint, def);
-        return { defs, copy: copyOf(defs) };
-    }
     // A verb, rather than an address: see the call site in the transform.
     const isAction = null != mpoint?.q?.['$action'];
+    if ('graphql' === mpoint.k) {
+        const record = findGraphqlFieldDefs(ment, mpoint, def);
+        const sent = isAction || 'list' === mop.name ? [] : graphqlSent(mpoint, def) ?? [];
+        return { defs: answeredAndSent(record, sent), copy: copyOf(record) };
+    }
     const fielddefs = [];
     const record = [];
     const pathdef = def.paths[mpoint.o];
@@ -747,13 +758,8 @@ function pointFields(ment, mop, mpoint, def, media) {
         // is the verb's arguments, never the record.
         const reqschema = (0, body_1.requestFieldSchema)(def, mpoint, media);
         if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
-            // What the call sends is required, and typed, where the request says so.
-            // The response's `required` describes the answer, so a property the
-            // request also declares is marked to leave the op's requiredness alone.
-            const sent = composedFields(reqschema).map((fd) => ({ ...fd, sent$: true }));
-            const declared = new Set(sent.map((fd) => fd.key$));
             record.push(...composedFields(fieldSets));
-            fielddefs.push(...record.map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent);
+            fielddefs.push(...answeredAndSent(record, composedFields(reqschema).map((fd) => ({ ...fd, sent$: true }))));
         }
         else {
             if (fieldSets && (Array.isArray(fieldSets.allOf) || fieldSets.properties ||

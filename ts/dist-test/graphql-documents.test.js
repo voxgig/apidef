@@ -38,47 +38,26 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 const Fs = __importStar(require("node:fs"));
-const Os = __importStar(require("node:os"));
 const Path = __importStar(require("node:path"));
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const GraphQL = __importStar(require("graphql"));
-const util_1 = require("@voxgig/util");
-const apidef_1 = require("../dist/apidef");
-const DEFS = Path.join(__dirname, '..', 'test', 'def');
+const graphql_model_1 = require("./graphql-model");
 const SHAPES = 'shapes-1.0.0-graphql-def.graphql';
-const staged = [];
+const INPUTS = 'inputs-1.0.0-graphql-def.graphql';
 const modelled = new Map();
 async function pointsOf(def) {
     if (!modelled.has(def)) {
-        const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-graphql-documents-'));
-        staged.push(dir);
-        const folder = Path.join(dir, 'model');
-        Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true });
-        Fs.mkdirSync(Path.join(dir, 'def'));
-        Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'), '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n');
-        Fs.copyFileSync(Path.join(DEFS, def), Path.join(dir, 'def', def));
-        const build = await apidef_1.ApiDef.makeBuild({ folder, endpoint: 'https://api.example.test/graphql' });
-        const step = { parse: true, guide: true, transformers: true, builders: false, generate: false };
-        const bres = await build({ name: 'documents', def }, {
-            log: (0, util_1.Pino)({ level: 'info' }, { write: () => undefined }),
-            spec: { base: folder, buildargs: { apidef: { ctrl: { step } } } },
-        }, {});
-        node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
+        const kit = await (0, graphql_model_1.graphqlModel)(def);
         modelled.set(def, {
-            schema: GraphQL.buildSchema(Fs.readFileSync(Path.join(DEFS, def), 'utf8')),
-            points: Object.fromEntries(Object.values(bres.apimodel.main.kit.entity).flatMap((entity) => Object.values(entity.op ?? {}).flatMap((op) => op.points.map((point) => [point.gq.field, point])))),
+            schema: GraphQL.buildSchema(Fs.readFileSync(Path.join(graphql_model_1.DEFS, def), 'utf8')),
+            points: Object.fromEntries(Object.values(kit.entity).flatMap((entity) => Object.values(entity.op ?? {}).flatMap((op) => op.points.map((point) => [point.gq.field, point])))),
         });
     }
     return modelled.get(def);
 }
 (0, node_test_1.describe)('graphql-documents', () => {
-    (0, node_test_1.after)(() => {
-        for (const dir of staged) {
-            Fs.rmSync(dir, { recursive: true, force: true });
-        }
-    });
-    for (const def of [SHAPES, 'graphql-linearish-def.graphql', 'solar-1.0.0-graphql-def.graphql']) {
+    for (const def of [SHAPES, INPUTS, 'graphql-linearish-def.graphql', 'solar-1.0.0-graphql-def.graphql']) {
         (0, node_test_1.test)(def + ': its own schema accepts every document', async () => {
             const { schema, points } = await pointsOf(def);
             node_assert_1.default.ok(0 < Object.keys(points).length);

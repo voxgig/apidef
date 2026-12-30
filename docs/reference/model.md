@@ -732,12 +732,22 @@ Required attributes use one character; optional metadata uses two, except
 | `explode` | `boolean?` | whether each item of that list or map is sent as its own entry |
 
 A GraphQL point's `gq.vars` binds each of its root field's arguments, by
-`name`, to the request field `from` names. A scalar argument is read from its
-parameter's `n`, so `labelId` is read from `label_id`. The input object of a
-mutation that takes only one, such as `issueCreate(input:)`, is the whole
-request, written `from: ""`. Any other input object, a query's `filter`
-among them, is read from the field of its own name, and so is a list of input
-objects, such as `cartLinesAdd(lines:)`.
+`name`, to the request field `from` names. The input object of a mutation that
+takes only one, such as `issueCreate(input:)`, is the whole request, written
+`from: ""`, and the point's [`bf`](#request-body-fields) names its fields.
+Every other argument is a `param` of the point, and its variable reads the
+parameter's `n`:
+
+| the argument | `n` | `t` |
+|--------------|-----|-----|
+| a scalar, or a value of an `enum` | its name in snake case, singular: `labelId` is `label_id` | the type of the scalar, or `$STRING` for an `enum` |
+| an input object, a query's `filter` among them | its own name | `$OBJECT` |
+| a list of either | its name in snake case, singular | `$ARRAY` |
+| a list of input objects, such as `cartLinesAdd(lines:)` | its own name | `$ARRAY` |
+
+A scalar that the schema defines itself, such as `DateTime`, has the type
+`$ANY`. An argument is required, and in `q.exist`, where its type is not null
+and the schema gives it no default.
 
 `gq.doc` selects the scalar fields of the entity's type, and the `id` of each
 relation to one record. A type that has neither is asked for `__typename`, a
@@ -989,7 +999,9 @@ An entity's `fields` merge every operation's request and response
 properties into one field per name, so a field cannot say whether a request
 sends it. `bf` says so for one point: the names of the properties its JSON
 request body declares, named as the entity's fields are, in code point
-order, each once.
+order, each once. For a GraphQL point it names the fields of the input object
+that is the whole request, but for each that another variable of the document
+takes, as `customerNeedUpdate(id:, input:)` does with the input's own `id`.
 
 The body is the one a point's fields are read from: the media type
 `body.media` names in `guide.aontu`, else the one the body step prefers.
@@ -1011,7 +1023,8 @@ field.
 | declares no request body, while `guide.aontu` names a JSON `body.media` for it | `false` |
 | sends a body that is not JSON | absent, since `rb` says how it is sent |
 | declares no request body, and the guide names no JSON media for it | absent, and the point carries `nb` where its method may carry a body |
-| is a GraphQL point | absent |
+| is a GraphQL point with an input object that is the whole request | the fields of that object |
+| is any other GraphQL point | absent, since its arguments are all that a call gives |
 
 A body that declares nothing is `false` rather than an empty list because
 aontu resolves an optional key holding an empty list to no key at all. An
@@ -1063,7 +1076,8 @@ names in `required`. The field an array body is sent from is required when the
 definition marks the body itself `required`. For an object the schema alone
 decides, since a body sent without such a property is invalid even where the
 body as a whole is optional. An action's arguments and a `QUERY` filter have
-their `br` too.
+their `br` too. A field of a GraphQL input object is required where its type
+is not null and the schema gives it no default.
 
 A `form` or `multipart` body has no `bf`, and marks each field it requires
 with `required: true` in `rb.fields`. A model from an earlier apidef carries

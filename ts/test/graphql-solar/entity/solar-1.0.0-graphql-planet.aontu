@@ -8,6 +8,12 @@ main: kit: entity: planet: {
     diameter: {
       h: "Diameter"
       n: "diameter"
+      op: {
+        update: {
+          req: false
+          type: "`$NUMBER`"
+        }
+      }
       r: true
       t: "`$NUMBER`"
     }
@@ -20,12 +26,24 @@ main: kit: entity: planet: {
     kind: {
       h: "Kind"
       n: "kind"
+      op: {
+        update: {
+          req: false
+          type: "`$STRING`"
+        }
+      }
       r: true
       t: "`$STRING`"
     }
     name: {
       h: "Name"
       n: "name"
+      op: {
+        update: {
+          req: false
+          type: "`$STRING`"
+        }
+      }
       r: true
       t: "`$STRING`"
     }
@@ -42,6 +60,16 @@ main: kit: entity: planet: {
       name: "create"
       points: [
         {
+          bf: [
+            "diameter"
+            "kind"
+            "name"
+          ]
+          br: [
+            "diameter"
+            "kind"
+            "name"
+          ]
           co: {
             id: "POST planetCreate"
             source: "graphql"
@@ -88,6 +116,13 @@ main: kit: entity: planet: {
                 or: "after"
                 r: false
                 t: "`$STRING`"
+              }
+              {
+                k: "param"
+                n: "filter"
+                or: "filter"
+                r: false
+                t: "`$OBJECT`"
               }
               {
                 k: "param"
@@ -305,6 +340,12 @@ main: kit: entity: planet: {
           }
         }
         {
+          bf: [
+            "diameter"
+            "kind"
+            "name"
+          ]
+          br: false
           co: {
             id: "POST planetUpdate"
             source: "graphql"

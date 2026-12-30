@@ -21,6 +21,7 @@ exports.sameType = sameType;
 exports.selectedRequestSchema = selectedRequestSchema;
 const types_1 = require("../types");
 const utility_1 = require("../utility");
+const graphql_1 = require("./graphql");
 // JSON first, as generated SDKs send it; then the kinds by what each can carry.
 const KIND_ORDER = ['json', 'multipart', 'form', 'raw'];
 const JSON_MEDIA = 'application/json';
@@ -43,6 +44,10 @@ const bodyTransform = async function (ctx) {
         for (const opname of (0, utility_1.sortedKeys)(ops)) {
             for (const mpoint of (ops[opname]?.points ?? [])) {
                 if ('graphql' === mpoint.k) {
+                    const fields = (0, graphql_1.requestFields)(mpoint, def);
+                    if (null != fields) {
+                        mpoint.bf = namesOf(fields.map((field) => field.name));
+                    }
                     continue;
                 }
                 const media = guideMedia(guide, entname, opname, mpoint);
@@ -385,10 +390,11 @@ function bodyFields(def, mpoint, media) {
         return undefined;
     }
     const carrier = arrayCarrier(def, mpoint, media)?.name;
-    const names = declaredProperties(requestFieldSchema(def, mpoint, media))
-        .concat(null == carrier ? [] : [carrier])
-        .map(utility_1.fieldName);
-    const unique = [...new Set(names)].sort(compare);
+    return namesOf(declaredProperties(requestFieldSchema(def, mpoint, media))
+        .concat(null == carrier ? [] : [carrier]));
+}
+function namesOf(wires) {
+    const unique = [...new Set(wires.map(utility_1.fieldName))].sort(compare);
     return 0 < unique.length ? unique : false;
 }
 // A body that may be one of several objects declares the properties of each.

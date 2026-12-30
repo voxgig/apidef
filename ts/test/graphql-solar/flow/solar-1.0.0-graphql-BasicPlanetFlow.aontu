@@ -11,24 +11,10 @@ main: kit: flow: BasicPlanetFlow:
         ref: "planet_ref01"
       }
 
-      m: {
-        after: "after01",
-        first: "first01",
-        forbid: "forbid01",
-        start: "start01",
-        stop: "stop01",
-        why: "why01"
-      }
-
       o: "create"
     }
 
     {
-      m: {
-        after: "after01",
-        first: "first01"
-      }
-
       o: "list",
       v: [
         {
@@ -97,11 +83,6 @@ main: kit: flow: BasicPlanetFlow:
     {
       i: {
         suffix: "_rt0"
-      }
-
-      m: {
-        after: "after01",
-        first: "first01"
       }
 
       o: "list",

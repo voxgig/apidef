@@ -25,6 +25,8 @@ type GqlField = {
   args: GqlArg[]
   deprecated: boolean
   desc?: string
+  deflt?: any        // of an input object's field
+  literal?: string
 }
 
 
@@ -116,6 +118,17 @@ function defaultLiteral(G: any, ga: any): any {
 }
 
 
+// A null default says nothing: a variable left out is null as well.
+function withDefault<T extends { deflt?: any, literal?: string }>(G: any, out: T, source: any): T {
+  const literal = defaultLiteral(G, source)
+  if (null != literal && 'NullValue' !== literal.kind) {
+    out.deflt = G.valueFromASTUntyped(literal)
+    out.literal = G.print(literal)
+  }
+  return out
+}
+
+
 function buildArgs(G: any, gargs: any[]): GqlArg[] {
   return (gargs || []).map((ga: any) => {
     const d = describeType(G, ga.type)
@@ -125,12 +138,7 @@ function buildArgs(G: any, gargs: any[]): GqlArg[] {
       type: d.type,
       reqd: d.reqd,
     }
-    const literal = defaultLiteral(G, ga)
-    if (null != literal && 'NullValue' !== literal.kind) {
-      arg.deflt = G.valueFromASTUntyped(literal)
-      arg.literal = G.print(literal)
-    }
-    return arg
+    return withDefault(G, arg, ga)
   })
 }
 
@@ -149,7 +157,7 @@ function buildField(G: any, gfield: any): GqlField {
   if (null != gfield.description && '' !== gfield.description) {
     field.desc = gfield.description
   }
-  return field
+  return withDefault(G, field, gfield)
 }
 
 

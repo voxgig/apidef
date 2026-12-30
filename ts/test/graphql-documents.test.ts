@@ -1,47 +1,28 @@
 /* Copyright (c) 2026 Voxgig Ltd, MIT License */
 
 import * as Fs from 'node:fs'
-import * as Os from 'node:os'
 import * as Path from 'node:path'
 
-import { test, describe, after } from 'node:test'
+import { test, describe } from 'node:test'
 import assert from 'node:assert'
 
 import * as GraphQL from 'graphql'
-import { Pino } from '@voxgig/util'
 
-import { ApiDef } from '../dist/apidef'
+import { DEFS, graphqlModel } from './graphql-model'
 
 
-const DEFS = Path.join(__dirname, '..', 'test', 'def')
 const SHAPES = 'shapes-1.0.0-graphql-def.graphql'
+const INPUTS = 'inputs-1.0.0-graphql-def.graphql'
 
-const staged: string[] = []
 const modelled = new Map<string, any>()
 
 
 async function pointsOf(def: string): Promise<{ schema: GraphQL.GraphQLSchema, points: Record<string, any> }> {
   if (!modelled.has(def)) {
-    const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-graphql-documents-'))
-    staged.push(dir)
-    const folder = Path.join(dir, 'model')
-    Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true })
-    Fs.mkdirSync(Path.join(dir, 'def'))
-    Fs.writeFileSync(Path.join(folder, 'guide', 'guide.aontu'),
-      '@"@voxgig/apidef/model/guide.aontu"\n@"./base-guide.aontu"\n')
-    Fs.copyFileSync(Path.join(DEFS, def), Path.join(dir, 'def', def))
-
-    const build = await ApiDef.makeBuild({ folder, endpoint: 'https://api.example.test/graphql' })
-    const step = { parse: true, guide: true, transformers: true, builders: false, generate: false }
-    const bres = await build({ name: 'documents', def }, {
-      log: Pino({ level: 'info' }, { write: () => undefined }),
-      spec: { base: folder, buildargs: { apidef: { ctrl: { step } } } },
-    }, {})
-    assert.strictEqual(bres.ok, true, String(bres.err?.message))
-
+    const kit = await graphqlModel(def)
     modelled.set(def, {
       schema: GraphQL.buildSchema(Fs.readFileSync(Path.join(DEFS, def), 'utf8')),
-      points: Object.fromEntries(Object.values(bres.apimodel.main.kit.entity).flatMap((entity: any) =>
+      points: Object.fromEntries(Object.values(kit.entity).flatMap((entity: any) =>
         Object.values(entity.op ?? {}).flatMap((op: any) =>
           op.points.map((point: any) => [point.gq.field, point])))),
     })
@@ -52,13 +33,7 @@ async function pointsOf(def: string): Promise<{ schema: GraphQL.GraphQLSchema, p
 
 describe('graphql-documents', () => {
 
-  after(() => {
-    for (const dir of staged) {
-      Fs.rmSync(dir, { recursive: true, force: true })
-    }
-  })
-
-  for (const def of [SHAPES, 'graphql-linearish-def.graphql', 'solar-1.0.0-graphql-def.graphql']) {
+  for (const def of [SHAPES, INPUTS, 'graphql-linearish-def.graphql', 'solar-1.0.0-graphql-def.graphql']) {
     test(def + ': its own schema accepts every document', async () => {
       const { schema, points } = await pointsOf(def)
       assert.ok(0 < Object.keys(points).length)
