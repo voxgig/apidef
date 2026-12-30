@@ -389,6 +389,21 @@ type GuideBinary = {
   max?: number | false
 }
 
+// A link to a file an operation's answer hands out, keyed by where its URL is.
+type GuideLink = {
+  active?: boolean
+  why_inactive?: string
+  slot?: string
+  dir?: 'read' | 'write'
+  expires?: string | false
+  method?: string | false
+  headers?: string | Record<string, string> | false
+  fields?: string | false
+  digest?: string | false
+  session?: string | false
+  origins?: string[]
+}
+
 type GuideRenameParam = {
   target: string
   why_rename: string[]
@@ -410,6 +425,7 @@ type GuidePathOp = {
   response?: {
     media?: string
   }
+  link?: Record<string, GuideLink>
   transform: {
     req: any
     res: any
@@ -439,6 +455,7 @@ export type {
   GuidePath,
   GuidePathAction,
   GuideBinary,
+  GuideLink,
   GuideSession,
   GuideRenameParam,
   GuidePathOp,

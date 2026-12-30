@@ -753,6 +753,10 @@ func guideDeclarationErrors(guide map[string]any, def map[string]any, auth *ApiD
 		}
 	}
 
+	for _, err := range linkErrors(guide) {
+		errs = append(errs, guideError(err))
+	}
+
 	return errs
 }
 

@@ -17,6 +17,8 @@ import { documentName } from './graphql'
 
 import { applySession, pointBinary } from './file'
 
+import { pointLinks } from './link'
+
 import type {
   KitModel,
   Guide,
@@ -125,6 +127,10 @@ function resolveSelect(
     }
   }
 
+  const link = pointLinks(gpath, mpoint)
+  if (null != link) {
+    mpoint.bn = { ...mpoint.bn, link }
+  }
 }
 
 

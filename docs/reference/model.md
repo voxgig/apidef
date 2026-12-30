@@ -648,7 +648,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `br` | `string[]` or `false`, optional | the names in `bf` that [the body requires](#what-a-request-body-requires); `false` when it requires none |
 | `nb` | `boolean`, optional | `true` when the operation [declares no request body](#modelbody) and its method may carry one |
 | `rs` | `ModelBody?` | the media types a success response declares, present only when one declares a body |
-| `bn` | `ModelBinary?` | the facts of the [file slot](#modelbinary) a binary point moves |
+| `bn` | `ModelBinary?` | the facts of the [file](#modelbinary) a point moves, itself or by a link its answer hands out |
 | `sv` | `ModelServer[]?` | the [servers the operation, or its path item, declares](#modelserver) for itself, each variable at its default; present only when one of them declares a server |
 | `co` | `object?` | operation contract identity |
 | `cr` | `string`, optional | what the source says about the credential the operation needs: `required`, `optional`, `none` or `unspecified`, as [the next section](#what-a-point-says-about-its-credential) defines them; written on every point |
@@ -1112,16 +1112,19 @@ br: [ name, photoUrls ]
 
 ### `ModelBinary`
 
-`bn` is optional metadata about the file an action point moves, so a
-consumer that ignores it loses nothing it had. A point carries it only when
-its `rb` or `rs` is a binary `raw` body, its action's guide entry holds an
-active `binary`, and at least one fact is known.
+`bn` is optional metadata about the file a point moves, so a consumer that
+ignores it loses nothing it had. A point carries it only when at least one
+fact is known. `field`, `head`, and `max` belong to an action point whose
+`rb` or `rs` is a binary `raw` body, and whose action's guide entry holds an
+active `binary`. `link` belongs to any point whose answer hands out a link
+to a file.
 
 | field | type | meaning |
 |-------|------|---------|
 | `field` | `string?` | the entity field that describes the file, such as a record of its size |
 | `head` | `boolean?` | `true` when a `HEAD` is declared on the route; on the `GET` point only |
 | `max` | `number?` | the largest size in bytes the definition allows the file |
+| `link` | `ModelLink[]?` | the [links to a file](#modellink) the point's answer hands out, in the order of their `url` |
 
 `field` is by default the property of the entity's record schema named for
 the action, unless that property is itself bytes. `head` comes from the
@@ -1137,6 +1140,42 @@ as [File slots](./guide.md#file-slots) describes.
 bn: { field: "audio", head: true, max: 4194304 }
 # PUT /tracks/{track_id}/audio
 bn: { field: "audio", max: 4194304 }
+```
+
+### `ModelLink`
+
+An API often keeps its files elsewhere, and answers with the URL to read one
+from or write one to. A link says where the answer holds that URL, and where
+it says what to send there. Each path is one in the record the point
+answers, after `t.res`, so `asset.upload_url` is the `upload_url` of the
+record's `asset`.
+
+| field | type | meaning |
+|-------|------|---------|
+| `url` | `string` | the path of the URL, or `header:` and the name of a response header |
+| `slot` | `string` | the file slot whose bytes the link moves, empty for the entity's own file |
+| `dir` | `'read' \| 'write'` | whether the link gives the bytes or takes them |
+| `expires` | `string?` | the path of the link's expiry: when it ends, or how many seconds it lasts |
+| `method` | `string?` | the path of the HTTP method to send |
+| `headers` | `string \| object`, optional | the path of the headers to send, or the path of each header by its name |
+| `fields` | `string?` | the path of the form fields to send before the file |
+| `digest` | `string?` | the path of a SHA-256 or SHA-512 of the bytes the link gives |
+| `session` | `string?` | the dialect of the upload session the URL opens, such as `graph` |
+| `origins` | `string[]?` | the origins, besides the API's own, where the URL takes the API's credential |
+
+A URL is a secret of its own: whoever holds it can read or write the file
+until it expires. The API's credential goes with it to the API's own origins
+and those `origins` lists, and to no other.
+
+The guide sets or refuses each fact, as
+[Links to a file](./guide.md#links-to-a-file) describes, and a link it
+leaves switched off is not listed.
+
+```jsonic
+# GET /reports/{report_id}
+bn: { link: [ { url: "download_url", slot: "", dir: "read", expires: "expires_at" } ] }
+# POST /reports/{report_id}/upload_url
+bn: { link: [ { url: "url", slot: "", dir: "write", expires: "expires_in", method: "method", headers: "headers" } ] }
 ```
 
 ### `ModelServer`

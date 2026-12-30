@@ -3226,6 +3226,49 @@ func TestTsvGuideServers(t *testing.T) {
 	}
 }
 
+func TestTsvLink(t *testing.T) {
+	rows := loadTsv(t, "link")
+	if len(rows) == 0 {
+		t.Fatal("no link rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def, author map[string]any
+			var want any
+			unmarshalCol(t, row, "def", &def)
+			unmarshalCol(t, row, "author", &author)
+			unmarshalCol(t, row, "expected", &want)
+			guide := answerLinks(def, row["method"], row["path"], row["res"], row["action"])
+			link := map[string]any{}
+			for url, facts := range guide {
+				link[url] = facts
+			}
+			for url, facts := range author {
+				merged := map[string]any{}
+				for _, from := range []any{link[url], facts} {
+					entry, _ := from.(map[string]any)
+					for key, value := range entry {
+						merged[key] = value
+					}
+				}
+				link[url] = merged
+			}
+			got := map[string]any{"guide": nil, "bn": nil}
+			if guide != nil {
+				got["guide"] = guide
+			}
+			if bn := pointLinks(map[string]any{"op": map[string]any{"load": map[string]any{
+				"method": row["method"], "link": link}}},
+				map[string]any{"m": row["method"], "o": row["path"]}); bn != nil {
+				got["bn"] = bn
+			}
+			if !jsonEqual(got, want) {
+				t.Errorf("link\ngot  %s\nwant %s", asJSON(got), asJSON(want))
+			}
+		})
+	}
+}
+
 func TestTsvGuideDeclarationErrors(t *testing.T) {
 	rows := loadTsv(t, "guide-declaration-errors")
 	if len(rows) == 0 {

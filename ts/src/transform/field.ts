@@ -1467,12 +1467,16 @@ function ownType(type: any): any {
 
 
 export {
+  answersOnlyAccepted,
+  bodyKeys,
   bodyRequires,
   fieldTransform,
   findExampleObject,
   inferFieldsFromExamples,
   inferTypeFromValue,
   routeFieldNames,
+  recordBranches,
   singleIdentity,
+  throughNull,
   transformPlace,
 }

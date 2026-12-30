@@ -239,11 +239,26 @@ type ModelServer = {
 }
 
 
-// What a binary point's slot declares beside its bytes.
+// The file a point moves, directly or by a link its answer hands out.
 type ModelBinary = {
   field?: string
   head?: boolean
   max?: number
+  link?: ModelLink[]
+}
+
+
+type ModelLink = {
+  url: string
+  slot: string
+  dir: 'read' | 'write'
+  expires?: string
+  method?: string
+  headers?: string | Record<string, string>
+  fields?: string
+  digest?: string
+  session?: string
+  origins?: string[]
 }
 
 
@@ -361,6 +376,7 @@ export type {
   ModelField,
   ModelArg,
   ModelBinary,
+  ModelLink,
   ModelSession,
   ModelPoint,
   ModelServer,

@@ -390,6 +390,7 @@ function writeBaseGuide(ctx, baseguide, leave, reads = true) {
                         guideBlocks.push(`      op: ${opname}: transform: page: ${role}: *${qt(read)}|top`);
                     }
                 }
+                (0, struct_1.items)(op.link ?? {}).map(([url, link]) => guideBlocks.push(...linkLines(`op: ${opname}: link: ${qs(url)}: `, link)));
             });
             guideBlocks.push(`    }`);
         }
@@ -449,6 +450,21 @@ function binaryLines(prefix, binary) {
         lines.push(prefix + 'max: *' + binary.max + '|top');
     }
     return 0 < lines.length ? lines : [prefix + '{}'];
+}
+function linkLines(prefix, link) {
+    const lines = [];
+    if (false === link.active) {
+        lines.push(`      # Not a link to a file by the heuristic (${link.why_inactive}). Set` +
+            (null == link.dir ? ' `active: true` and `dir` (read or write)' : ' `active: true`') +
+            ' on it in guide.aontu to make it one.');
+        lines.push(`      ${prefix}active: *false`);
+    }
+    for (const key of ['slot', 'dir', 'expires', 'method', 'headers', 'fields', 'digest', 'session']) {
+        if ('string' === typeof link[key]) {
+            lines.push(`      ${prefix}${key}: *` + JSON.stringify(link[key]) + '|top');
+        }
+    }
+    return lines;
 }
 function sessionLines(session) {
     if (null == session) {

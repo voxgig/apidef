@@ -54,6 +54,7 @@ const body_1 = require("../dist/transform/body");
 const aontu_1 = require("aontu");
 const args_1 = require("../dist/transform/args");
 const file_1 = require("../dist/transform/file");
+const link_1 = require("../dist/transform/link");
 const entity_1 = require("../dist/transform/entity");
 const relation_1 = require("../dist/transform/relation");
 const top_2 = require("../dist/transform/top");
@@ -1812,6 +1813,21 @@ function movedList(row, def) {
             for (const method of methods.filter((method) => 'HEAD' !== method)) {
                 bn[method] = (0, file_1.pointBinary)(method, (0, body_1.requestBody)(def, method, row.path), (0, body_1.responseBody)(def, method, row.path), binary) ?? null;
             }
+            node_assert_1.default.deepStrictEqual({ guide, bn }, JSON.parse(row.expected));
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-link', () => {
+    const rows = loadTsv('link');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const guide = (0, link_1.answerLinks)(JSON.parse(row.def), row.method, row.path, row.res || undefined, row.action || undefined) ?? null;
+            const link = { ...guide };
+            for (const [url, facts] of Object.entries(JSON.parse(row.author))) {
+                link[url] = { ...link[url], ...facts };
+            }
+            const bn = (0, link_1.pointLinks)({ op: { load: { method: row.method, link } } }, { m: row.method, o: row.path }) ?? null;
             node_assert_1.default.deepStrictEqual({ guide, bn }, JSON.parse(row.expected));
         });
     }

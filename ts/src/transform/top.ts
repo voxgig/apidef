@@ -11,6 +11,7 @@ import { METHODS, guidedDef, guideRequires } from '../resolved'
 import { credentialCounts } from '../credential'
 import { leaveCounts } from '../leave'
 import { DUPLICATE_PARAMS_KEY, IGNORED_HEADERS_KEY } from '../parse'
+import { linkErrors } from './link'
 
 import type { TransformResult } from '../transform'
 
@@ -847,6 +848,8 @@ function guideDeclarationErrors(guide: any, def: any, auth?: any): string[] {
         ' is not a security scheme the definition or the guide declares'))
     }
   }
+
+  errs.push(...linkErrors(guide).map((err) => guideError(err)))
 
   return errs
 }

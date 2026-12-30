@@ -26,6 +26,7 @@ import {
   GuidePath,
   GuidePathAction,
   GuideBinary,
+  GuideLink,
   GuideSession,
   GuideRenameParam,
   GuidePathOp,
@@ -542,6 +543,8 @@ function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut, re
             guideBlocks.push(`      op: ${opname}: transform: page: ${role}: *${qt(read)}|top`)
           }
         }
+        items(op.link ?? {}).map(([url, link]: [string, GuideLink]) =>
+          guideBlocks.push(...linkLines(`op: ${opname}: link: ${qs(url)}: `, link)))
       })
 
       guideBlocks.push(`    }`)
@@ -620,6 +623,23 @@ function binaryLines(prefix: string, binary: GuideBinary | undefined): string[] 
     lines.push(prefix + 'max: *' + binary.max + '|top')
   }
   return 0 < lines.length ? lines : [prefix + '{}']
+}
+
+
+function linkLines(prefix: string, link: GuideLink): string[] {
+  const lines: string[] = []
+  if (false === link.active) {
+    lines.push(`      # Not a link to a file by the heuristic (${link.why_inactive}). Set` +
+      (null == link.dir ? ' `active: true` and `dir` (read or write)' : ' `active: true`') +
+      ' on it in guide.aontu to make it one.')
+    lines.push(`      ${prefix}active: *false`)
+  }
+  for (const key of ['slot', 'dir', 'expires', 'method', 'headers', 'fields', 'digest', 'session'] as const) {
+    if ('string' === typeof link[key]) {
+      lines.push(`      ${prefix}${key}: *` + JSON.stringify(link[key]) + '|top')
+    }
+  }
+  return lines
 }
 
 

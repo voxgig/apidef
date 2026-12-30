@@ -12,7 +12,11 @@ declare function transformPlace(schema: any, res: any): {
     record: any;
     envelope: string | null;
 };
+declare function recordBranches(schema: any): any[] | undefined;
+declare function throughNull(schema: any): any;
+declare function bodyKeys(res: any): string[];
+declare function answersOnlyAccepted(responses: any): boolean;
 declare function inferFieldsFromExamples(opdef: any, envelope?: string | null): SchemaDef[];
 declare function findExampleObject(opdef: any, envelope?: string | null): any;
 declare function inferTypeFromValue(value: any): string;
-export { bodyRequires, fieldTransform, findExampleObject, inferFieldsFromExamples, inferTypeFromValue, routeFieldNames, singleIdentity, transformPlace, };
+export { answersOnlyAccepted, bodyKeys, bodyRequires, fieldTransform, findExampleObject, inferFieldsFromExamples, inferTypeFromValue, routeFieldNames, recordBranches, singleIdentity, throughNull, transformPlace, };

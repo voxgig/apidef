@@ -10,6 +10,7 @@ const body_1 = require("./body");
 const entity_1 = require("./entity");
 const graphql_1 = require("./graphql");
 const file_1 = require("./file");
+const link_1 = require("./link");
 const selectTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
     const kit = apimodel.main[types_1.KIT];
@@ -74,6 +75,10 @@ function resolveSelect(guide, ment, _mop, mpoint, _pdef, carrier) {
         if (null != bn) {
             mpoint.bn = bn;
         }
+    }
+    const link = (0, link_1.pointLinks)(gpath, mpoint);
+    if (null != link) {
+        mpoint.bn = { ...mpoint.bn, link };
     }
 }
 function sortPoints(mop) {
