@@ -2747,7 +2747,7 @@ function isTroubleList(resprops: any, name: string): boolean {
 function listedRecords(resprops: any, example?: any): string | null {
   const lists = recordLists(resprops).filter((k: string) => !isTroubleList(resprops, k))
   if (lists.length < 2) {
-    return lists[0] ?? null
+    return lists[0] ?? openList(resprops)
   }
 
   const refs = new Set(lists.map((k: string) => listItems(resprops[k])?.['x-ref']))
@@ -2761,6 +2761,15 @@ function listedRecords(resprops: any, example?: any): string | null {
 
   const status = (k: string) => isEnvelopeStatusProp(k) || isEnvelopeStatusProp(k.replace(/s$/i, ''))
   return lists.find((k: string) => !isPageMetaProp(k) && !status(k)) ?? lists[0]
+}
+
+
+// The one array of a page that does not say what it holds, as OpenAQ's `results`.
+function openList(resprops: any): string | null {
+  const key = keysof(resprops).find((k: string) => true === propIsList(resprops[k]))
+  const said = (k: string) => 'items' !== k && !ANNOTATION_KEYS.has(k)
+  return null != key && !isStatusWord(key) && holdsPage(resprops) &&
+    !keysof(listItems(resprops[key]) ?? {}).some(said) ? key : null
 }
 
 
@@ -2844,8 +2853,13 @@ const ENVELOPE_STATUS_PROPS = new Set([
 ])
 
 
+// The names OData keeps for what describes an answer, such as `@odata.count`.
+const ODATA_NAME_RE = /@[a-z]+\.|^odata\./i
+
+
 function isEnvelopeStatusProp(name: string): boolean {
-  return ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''))
+  return ODATA_NAME_RE.test(name) ||
+    ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''))
 }
 
 
@@ -2899,7 +2913,9 @@ const ENVELOPE_PAGING_PROPS = new Set([
   'nextpagetoken', 'nexttoken', 'nexturl', 'previous', 'prev',
   'previouscursor', 'prevcursor', 'previouspage', 'prevpage', 'previousurl',
   'prevurl', 'hasmore', 'hasnext', 'hasprevious', 'object', 'url',
-  'currentpage', 'marker', 'nextmarker', 'istruncated', 'maxitems', 'maxresults', 'position',
+  'currentpage', 'marker', 'nextmarker', 'prevmarker', 'pagetoken', 'istruncated',
+  'maxitems', 'maxresults', 'position', 'totalelements', 'totalentries', 'totalrecords',
+  'startat', 'startindex', 'itemsperpage', 'nextlink', 'prevlink', 'previouslink',
 ])
 
 
@@ -2961,7 +2977,8 @@ const PAGE_POSITION_PROPS = new Set([
   'cursor', 'next', 'nextcursor', 'nextpage', 'nextpagetoken', 'nexttoken',
   'nexturl', 'previous', 'prev', 'previouscursor', 'prevcursor',
   'previouspage', 'prevpage', 'previousurl', 'prevurl', 'hasmore', 'hasnext',
-  'hasprevious',
+  'hasprevious', 'nextmarker', 'prevmarker', 'pagetoken', 'startat', 'startindex',
+  'nextlink', 'prevlink', 'previouslink',
 ])
 
 
@@ -3067,8 +3084,8 @@ function composedEnvelopeProp(schema: any, opname: string): string | null {
   if ('list' !== opname) {
     return strictEnvelopeProp(lessRequestProps(props), opname)
   }
-  return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
-    strictEnvelopeProp(props, opname)
+  const page = null != props && (!holdsOwnData(props) || (null == props.id && holdsPagePosition(props)))
+  return (page ? envelopeProp : strictEnvelopeProp)(props, opname)
 }
 
 
@@ -3602,6 +3619,8 @@ export {
   composedEnvelopeProp,
   pageRecords,
   holdsPage,
+  holdsPagePosition,
+  holdsOwnData,
   pageTransform,
   PAGE_ROLES,
   answersPage,

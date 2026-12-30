@@ -11,8 +11,8 @@ import {
   isEntityWrapperProp, mayBeScalar, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
   propIsList, statesArray, listItems, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
-  itemEnvelopeTransform, answersPage, pageRecords, holdsPage, answersRecordMap, pageTransform,
-  listingProps, standsAlone, isStatusWord, lessRequestProps,
+  itemEnvelopeTransform, answersPage, pageRecords, answersRecordMap, pageTransform,
+  listingProps, standsAlone, isStatusWord, lessRequestProps, holdsOwnData, holdsPagePosition,
   responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
@@ -1790,6 +1790,31 @@ function bodyKey(res: any): string | undefined {
 }
 
 
+const LIST_NAME_RE = /^(results?|items|records|data|entries|values?|objects|list|content)$/i
+
+// Of several lists, the one named for the route, from its last word back, as
+// the `rankings` of `/event/{key}/rankings`, else a page's one by a common name.
+function routeRecordList(props: any, path: string, rescmp?: string): string | null {
+  const lists = recordLists(props ?? {}).filter((k: string) => !isStatusWord(k) &&
+    (null == rescmp || listItems(props[k])?.['x-ref'] !== rescmp))
+  if (lists.length < 2) {
+    return null
+  }
+  const only = (found: string[]) => 1 === found.length ? found[0] : null
+  const words = path.split('/').filter((part: string) => '' !== part && !isParam(part))
+    .flatMap((part: string) => part.split(':')).map(canonize).filter((word: string) => '' !== word)
+  for (const word of words.reverse()) {
+    const exact = lists.filter((k: string) => canonize(k) === word)
+    const near = lists.filter((k: string) => canonize(k).endsWith('_' + word) || word.endsWith('_' + canonize(k)))
+    if (0 < exact.length + near.length) {
+      return only(exact) ?? only(near)
+    }
+  }
+  return holdsOwnData(props) && !holdsPagePosition(props) ? null :
+    only(lists.filter((k: string) => LIST_NAME_RE.test(k)))
+}
+
+
 // Named for the entity, else for the last words of its name, else the one list
 // of the entity's component; a list of the response's own component is nested.
 function entityRecordList(data: any, props: any, name: string, rescmp?: string): string | null {
@@ -1836,7 +1861,8 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   // project, and may declare properties of its own beside them.
   const partprops = mergedProperties(resschema)
 
-  const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null
+  const listed = 'list' !== opname ? null : entityRecordList(data, partprops, entdesc.name, rescmp) ??
+    routeRecordList(partprops, pathStr, rescmp)
 
   // A list reads records, so an object named for the entity does not win over
   // a list of them beside it, such as the matches beside the competition a
@@ -1954,11 +1980,10 @@ function ResolveTransform(spec: TaskSpec) {
   let opname = ment.opname
   let read = responseRead(spec.data, mdesc, entdesc, opname)
 
-  // A GET whose list would read one object, or the whole body, answers one
-  // record, so it is a load, unless the body is a page whose items are not records.
+  // A read whose list would find no records, but one object or the whole body,
+  // such as a page of names, answers one record, so it is a load.
   const place = read.props?.[bodyKey(read.res) ?? '']
-  if ('list' === opname && 'GET' === methodName && (null == read.res ?
-    0 < keysof(read.props ?? {}).length && !holdsPage(read.props) :
+  if ('list' === opname && (null == read.res ? 0 < keysof(read.props ?? {}).length :
     true !== propIsList(place) && isEntityWrapperProp(place))) {
     opname = loadOneRecord(mdesc, op)
     read = responseRead(spec.data, mdesc, entdesc, opname)

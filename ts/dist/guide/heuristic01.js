@@ -1392,6 +1392,28 @@ function warnLoadBody(ctx, method, path, res, props) {
 function bodyKey(res) {
     return 'string' === typeof res ? res.match(/^`body\.([^.`]+)`$/)?.[1] : undefined;
 }
+const LIST_NAME_RE = /^(results?|items|records|data|entries|values?|objects|list|content)$/i;
+// Of several lists, the one named for the route, from its last word back, as
+// the `rankings` of `/event/{key}/rankings`, else a page's one by a common name.
+function routeRecordList(props, path, rescmp) {
+    const lists = (0, utility_1.recordLists)(props ?? {}).filter((k) => !(0, utility_1.isStatusWord)(k) &&
+        (null == rescmp || (0, utility_1.listItems)(props[k])?.['x-ref'] !== rescmp));
+    if (lists.length < 2) {
+        return null;
+    }
+    const only = (found) => 1 === found.length ? found[0] : null;
+    const words = path.split('/').filter((part) => '' !== part && !isParam(part))
+        .flatMap((part) => part.split(':')).map(utility_2.canonize).filter((word) => '' !== word);
+    for (const word of words.reverse()) {
+        const exact = lists.filter((k) => (0, utility_2.canonize)(k) === word);
+        const near = lists.filter((k) => (0, utility_2.canonize)(k).endsWith('_' + word) || word.endsWith('_' + (0, utility_2.canonize)(k)));
+        if (0 < exact.length + near.length) {
+            return only(exact) ?? only(near);
+        }
+    }
+    return (0, utility_1.holdsOwnData)(props) && !(0, utility_1.holdsPagePosition)(props) ? null :
+        only(lists.filter((k) => LIST_NAME_RE.test(k)));
+}
 // Named for the entity, else for the last words of its name, else the one list
 // of the entity's component; a list of the response's own component is nested.
 function entityRecordList(data, props, name, rescmp) {
@@ -1429,7 +1451,8 @@ function responseRead(data, mdesc, entdesc, opname) {
     // A composed response carries the record as one of its parts, such as Neon's
     // project, and may declare properties of its own beside them.
     const partprops = (0, utility_2.mergedProperties)(resschema);
-    const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null;
+    const listed = 'list' !== opname ? null : entityRecordList(data, partprops, entdesc.name, rescmp) ??
+        routeRecordList(partprops, pathStr, rescmp);
     // A list reads records, so an object named for the entity does not win over
     // a list of them beside it, such as the matches beside the competition a
     // page of them repeats, unless the route ends in the object's name, as
@@ -1525,11 +1548,10 @@ function ResolveTransform(spec) {
     const op = pathdesc.op;
     let opname = ment.opname;
     let read = responseRead(spec.data, mdesc, entdesc, opname);
-    // A GET whose list would read one object, or the whole body, answers one
-    // record, so it is a load, unless the body is a page whose items are not records.
+    // A read whose list would find no records, but one object or the whole body,
+    // such as a page of names, answers one record, so it is a load.
     const place = read.props?.[bodyKey(read.res) ?? ''];
-    if ('list' === opname && 'GET' === methodName && (null == read.res ?
-        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props) :
+    if ('list' === opname && (null == read.res ? 0 < (0, struct_1.keysof)(read.props ?? {}).length :
         true !== (0, utility_1.propIsList)(place) && (0, utility_1.isEntityWrapperProp)(place))) {
         opname = loadOneRecord(mdesc, op);
         read = responseRead(spec.data, mdesc, entdesc, opname);

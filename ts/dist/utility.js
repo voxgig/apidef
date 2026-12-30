@@ -99,6 +99,8 @@ exports.envelopeItemRef = envelopeItemRef;
 exports.composedEnvelopeProp = composedEnvelopeProp;
 exports.pageRecords = pageRecords;
 exports.holdsPage = holdsPage;
+exports.holdsPagePosition = holdsPagePosition;
+exports.holdsOwnData = holdsOwnData;
 exports.pageTransform = pageTransform;
 exports.answersPage = answersPage;
 exports.listingProps = listingProps;
@@ -2371,7 +2373,7 @@ function isTroubleList(resprops, name) {
 function listedRecords(resprops, example) {
     const lists = recordLists(resprops).filter((k) => !isTroubleList(resprops, k));
     if (lists.length < 2) {
-        return lists[0] ?? null;
+        return lists[0] ?? openList(resprops);
     }
     const refs = new Set(lists.map((k) => listItems(resprops[k])?.['x-ref']));
     if (1 === refs.size && null != [...refs][0]) {
@@ -2382,6 +2384,13 @@ function listedRecords(resprops, example) {
     }
     const status = (k) => isEnvelopeStatusProp(k) || isEnvelopeStatusProp(k.replace(/s$/i, ''));
     return lists.find((k) => !isPageMetaProp(k) && !status(k)) ?? lists[0];
+}
+// The one array of a page that does not say what it holds, as OpenAQ's `results`.
+function openList(resprops) {
+    const key = (0, struct_1.keysof)(resprops).find((k) => true === propIsList(resprops[k]));
+    const said = (k) => 'items' !== k && !ANNOTATION_KEYS.has(k);
+    return null != key && !isStatusWord(key) && holdsPage(resprops) &&
+        !(0, struct_1.keysof)(listItems(resprops[key]) ?? {}).some(said) ? key : null;
 }
 function singleEnvelope(resprops, opname) {
     const keys = (0, struct_1.keysof)(resprops);
@@ -2448,8 +2457,11 @@ const ENVELOPE_STATUS_PROPS = new Set([
     'errormessage', 'requestid', 'timestamp', 'took', 'version', 'apiversion',
     'warning',
 ]);
+// The names OData keeps for what describes an answer, such as `@odata.count`.
+const ODATA_NAME_RE = /@[a-z]+\.|^odata\./i;
 function isEnvelopeStatusProp(name) {
-    return ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
+    return ODATA_NAME_RE.test(name) ||
+        ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
 }
 // Whether only status, paging and metadata stand beside a member, whatever
 // shape they have.
@@ -2492,7 +2504,9 @@ const ENVELOPE_PAGING_PROPS = new Set([
     'nextpagetoken', 'nexttoken', 'nexturl', 'previous', 'prev',
     'previouscursor', 'prevcursor', 'previouspage', 'prevpage', 'previousurl',
     'prevurl', 'hasmore', 'hasnext', 'hasprevious', 'object', 'url',
-    'currentpage', 'marker', 'nextmarker', 'istruncated', 'maxitems', 'maxresults', 'position',
+    'currentpage', 'marker', 'nextmarker', 'prevmarker', 'pagetoken', 'istruncated',
+    'maxitems', 'maxresults', 'position', 'totalelements', 'totalentries', 'totalrecords',
+    'startat', 'startindex', 'itemsperpage', 'nextlink', 'prevlink', 'previouslink',
 ]);
 function isEnvelopePagingProp(name) {
     return ENVELOPE_PAGING_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
@@ -2537,7 +2551,8 @@ const PAGE_POSITION_PROPS = new Set([
     'cursor', 'next', 'nextcursor', 'nextpage', 'nextpagetoken', 'nexttoken',
     'nexturl', 'previous', 'prev', 'previouscursor', 'prevcursor',
     'previouspage', 'prevpage', 'previousurl', 'prevurl', 'hasmore', 'hasnext',
-    'hasprevious',
+    'hasprevious', 'nextmarker', 'prevmarker', 'pagetoken', 'startat', 'startindex',
+    'nextlink', 'prevlink', 'previouslink',
 ]);
 function holdsPagePosition(resprops) {
     return (0, struct_1.keysof)(resprops).some((k) => PAGE_POSITION_PROPS.has(k.toLowerCase().replace(/[_-]/g, '')) &&
@@ -2623,8 +2638,8 @@ function composedEnvelopeProp(schema, opname) {
     if ('list' !== opname) {
         return strictEnvelopeProp(lessRequestProps(props), opname);
     }
-    return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
-        strictEnvelopeProp(props, opname);
+    const page = null != props && (!holdsOwnData(props) || (null == props.id && holdsPagePosition(props)));
+    return (page ? envelopeProp : strictEnvelopeProp)(props, opname);
 }
 // The list of records a page response holds: the response itself when it is
 // a list of records, else the one list of them a list unwraps, beside nothing
