@@ -1094,7 +1094,9 @@ function specDeclaresAuth(def) {
         return true;
     if (nonEmptyObj(def.securityDefinitions))
         return true;
-    if (Array.isArray(def.security) && def.security.length > 0)
+    // `[{}]` asks for nothing.
+    const names = (security) => Array.isArray(security) && security.some(nonEmptyObj);
+    if (names(def.security))
         return true;
     const paths = def.paths;
     if (paths && 'object' === typeof paths) {
@@ -1102,8 +1104,7 @@ function specDeclaresAuth(def) {
             if (null == pathItem || 'object' !== typeof pathItem)
                 continue;
             for (const op of Object.values(pathItem)) {
-                if (op && 'object' === typeof op &&
-                    Array.isArray(op.security) && op.security.length > 0) {
+                if (op && 'object' === typeof op && names(op.security)) {
                     return true;
                 }
             }

@@ -20,7 +20,7 @@ TypeScript types are in [`ts/src/model.ts`](../../ts/src/model.ts).
 | `title` | `string` | from `spec.info.title` |
 | `version` | `string` | from `spec.info.version` |
 | `servers` | `{ url, description?, variables?, name?, scheme? }[]` | from `spec.servers`, normalised as `info.servers` describes, with the guide's servers |
-| `auth` | `false` | present only when neither the spec nor the guide declares security |
+| `auth` | `false` | present only when neither the spec nor the guide declares a scheme, or names one in a requirement: `security: [{}]` names none |
 | `scheme` | `{ <name>: { type, http?, in, name, prefix, exchange? } }`, or `{ <name>: { type, hmac } }` for an `hmac` scheme | each scheme a set of `requirement` names, keyed by its declared name |
 | `requirement` | `string[][]` | the sets of schemes a call can send, each one sent together; present with `scheme` |
 | `credential` | `{ required, optional, none, unspecified }` | how many of the spec's operations take each [credential value](#what-a-point-says-about-its-credential); always present |
