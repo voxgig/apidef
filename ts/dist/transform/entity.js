@@ -8,6 +8,8 @@ exports.mergeCommandEntities = mergeCommandEntities;
 exports.joinPathMethods = joinPathMethods;
 exports.separateNamespaces = separateNamespaces;
 exports.separateSharedPoints = separateSharedPoints;
+exports.pathLiterals = pathLiterals;
+exports.literalsAction = literalsAction;
 const jostraca_1 = require("jostraca");
 const types_1 = require("../types");
 const utility_1 = require("../utility");
@@ -443,6 +445,17 @@ function separateNamespaces(guide, log, recordRef, isVersion, recordName) {
     }
     return { added, emptied };
 }
+// A path's parts that are no parameter.
+function pathLiterals(pathStr) {
+    return (0, utility_1.selectorParts)(pathStr).filter((part) => !(0, utility_1.isParam)(part));
+}
+// The action some literals of a path name.
+function literalsAction(lits) {
+    return lits
+        .map((lit) => (0, jostraca_1.snakify)(lit.replace(/\.?\{[^}]*\}/g, '').replace(/\./g, '_'))
+        .replace(/[^a-zA-Z0-9_]/g, ''))
+        .filter((word) => '' !== word).join('_');
+}
 // Points of one operation that share a selector reach only the first, so each
 // path beyond the plainest (a current route before a deprecated one, then one
 // whose last literal names the entity, then fewest literals) takes the literals
@@ -450,19 +463,14 @@ function separateNamespaces(guide, log, recordRef, isVersion, recordName) {
 // fragment stay as they are. Guide stage only.
 function separateSharedPoints(guide, def, log) {
     const separated = [];
-    const literals = (key) => (0, utility_1.selectorParts)(key).filter((part) => !(0, utility_1.isParam)(part));
-    const actionOf = (lits) => lits
-        .map((lit) => (0, jostraca_1.snakify)(lit.replace(/\.?\{[^}]*\}/g, '').replace(/\./g, '_'))
-        .replace(/[^a-zA-Z0-9_]/g, ''))
-        .filter((word) => '' !== word).join('_');
     for (const ename of Object.keys(guide.entity ?? {}).sort(refcount_1.byCodePoint)) {
         const entity = guide.entity[ename];
         if (false === entity.active)
             continue;
         const deprecated = (pathStr, opname) => true === def?.paths?.[pathStr]?.[String(entity.path[pathStr]?.op?.[opname]?.method ?? '').toLowerCase()]?.deprecated;
-        const names = (key) => (0, utility_1.depluralize)((0, jostraca_1.snakify)(literals(key).pop() ?? '')) === ename ? 0 : 1;
+        const names = (key) => (0, utility_1.depluralize)((0, jostraca_1.snakify)(pathLiterals(key).pop() ?? '')) === ename ? 0 : 1;
         const plainest = (a, b) => names(a) - names(b) ||
-            literals(a).length - literals(b).length || a.length - b.length || (0, refcount_1.byCodePoint)(a, b);
+            pathLiterals(a).length - pathLiterals(b).length || a.length - b.length || (0, refcount_1.byCodePoint)(a, b);
         const points = [];
         for (const pathStr of Object.keys(entity.path ?? {}).sort(refcount_1.byCodePoint)) {
             const gpath = entity.path[pathStr];
@@ -475,7 +483,7 @@ function separateSharedPoints(guide, def, log) {
                 points.push({ pathStr, opname, key: opname + '\t' + exist.join(',') });
             }
         }
-        separated.push(...separateDeprecatedTwins(entity, ename, points, deprecated, literals, actionOf, plainest, log));
+        separated.push(...separateDeprecatedTwins(entity, ename, points, deprecated, plainest, log));
         const groups = {};
         const reserved = {};
         for (const { pathStr, key } of points) {
@@ -496,12 +504,12 @@ function separateSharedPoints(guide, def, log) {
             if (keys.length < 2)
                 continue;
             const plain = keys[0];
-            const plainLits = new Set(literals(plain));
+            const plainLits = new Set(pathLiterals(plain));
             const taken = new Set(reserved[key] ?? []);
             for (const other of keys.slice(1)) {
-                let action = actionOf(literals(other).filter((lit) => !plainLits.has(lit)));
+                let action = literalsAction(pathLiterals(other).filter((lit) => !plainLits.has(lit)));
                 if ('' === action || taken.has(action))
-                    action = actionOf(literals(other));
+                    action = literalsAction(pathLiterals(other));
                 if ('' === action || taken.has(action))
                     continue;
                 taken.add(action);
@@ -525,8 +533,8 @@ function separateSharedPoints(guide, def, log) {
 // A deprecated route whose points share their operation, arguments and action
 // with a current route's takes the literals that set it apart from the
 // plainest current route, joined to each of its actions, and its own actions
-// are switched off. Neither or both deprecated, the routes stay as they are.
-function separateDeprecatedTwins(entity, ename, points, deprecated, literals, actionOf, plainest, log) {
+// are switched off. Neither or both deprecated, the select step names them.
+function separateDeprecatedTwins(entity, ename, points, deprecated, plainest, log) {
     const separated = [];
     const selected = (pathStr) => Object.keys((0, utility_1.activeActions)(entity.path[pathStr]?.action)).sort(refcount_1.byCodePoint);
     const clashes = {};
@@ -543,12 +551,12 @@ function separateDeprecatedTwins(entity, ename, points, deprecated, literals, ac
         if (0 === current.length || 0 === twins.length)
             continue;
         const plain = [...new Set(current.map((m) => (0, utility_1.selectorPath)(m.pathStr)))].sort(plainest)[0];
-        const plainLits = new Set(literals(plain));
+        const plainLits = new Set(pathLiterals(plain));
         const taken = new Set(points.filter((p) => p.key === members[0].key)
             .flatMap((p) => selected(p.pathStr)));
         const moved = [];
         for (const pathStr of [...new Set(twins.map((m) => m.pathStr))]) {
-            const namespace = actionOf(literals(pathStr).filter((lit) => !plainLits.has(lit)));
+            const namespace = literalsAction(pathLiterals(pathStr).filter((lit) => !plainLits.has(lit)));
             const actions = selected(pathStr);
             const joined = actions.map((action) => namespace + '_' + action);
             if ('' === namespace || joined.some((action) => taken.has(action)))

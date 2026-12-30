@@ -1,15 +1,19 @@
 
 
-import { each } from 'jostraca'
+import { each, snakify } from 'jostraca'
 
 import type { TransformResult, Transform } from '../transform'
 
 
 import { KIT } from '../types'
 
-import { activeActions } from '../utility'
+import { activeActions, depluralize, selectorPath } from '../utility'
 
 import { arrayCarrier, guideMedia } from './body'
+
+import { literalsAction, pathLiterals } from './entity'
+
+import { documentName } from './graphql'
 
 import { applySession, pointBinary } from './file'
 
@@ -52,6 +56,7 @@ const selectTransform: Transform = async function(
       })
       if (null != mop.points && 0 < mop.points.length) {
         sortPoints(mop)
+        separateSelectors(ctx, ment, mop)
         warnSharedSelectors(ctx, ment, mop)
       }
     })
@@ -81,7 +86,7 @@ function resolveSelect(
   // who omits it. A path parameter fills the route and always counts; a
   // GraphQL root field's arguments are params too, and count only when
   // required.
-  const graphql = 'graphql' === (mpoint as any).k
+  const graphql = isGraphql(mpoint)
 
   argkinds.map((kind: string) => {
     each(margs[kind], (marg: ModelArg) => {
@@ -153,17 +158,97 @@ function sortPoints(mop: ModelOp) {
   })
 }
 
+
 // The first point whose selector matches is chosen, so of the points that
 // share a selector only the first is ever reached.
-function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
+function sharedSelectors(mop: ModelOp): ModelPoint[][] {
   const groups = new Map<string, ModelPoint[]>()
   for (const mpoint of mop.points) {
     const key = JSON.stringify([mpoint.q.$action ?? null, mpoint.q.exist])
     groups.set(key, [...(groups.get(key) ?? []), mpoint])
   }
+  return [...groups.values()].filter((group) => 1 < group.length)
+}
 
-  for (const group of groups.values()) {
-    if (group.length < 2) continue
+
+// The point a call reaches keeps the shared selector, and each other takes an
+// action that sets it apart from that one.
+function separateSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
+  const taken = new Set(mop.points.map((mpoint) => mpoint.q.$action))
+  const label = (mpoint: ModelPoint) => mpoint.m + ' ' + mpoint.o
+
+  for (const group of sharedSelectors(mop)) {
+    const kept = keptPoint(ctx.def, ment, mop, group)
+    for (const mpoint of group.filter((other) => other !== kept)) {
+      const action = ownActions(ment, kept, mpoint).find((name) => !taken.has(name))
+      if (null == action) continue
+      taken.add(action)
+      mpoint.q.$action = action
+      if (null != mpoint.gq) {
+        mpoint.gq.doc = mpoint.gq.doc.replace(/^(\w+) \w+/,
+          '$1 ' + documentName(ment.name, mop.name, action))
+      }
+      ctx.log?.info?.({
+        point: 'shared-selector-action', entity: ment.name, op: mop.name, action,
+        note: `${label(mpoint)} on entity=${ment.name} op=${mop.name} takes the action ${action}:` +
+          ` ${label(kept)} has the same selector and keeps it.`,
+      })
+    }
+  }
+  sortPoints(mop)
+}
+
+
+// A field that names the entity, else the first that is not deprecated.
+function keptPoint(def: any, ment: ModelEntity, mop: ModelOp, group: ModelPoint[]): ModelPoint {
+  const names = (mpoint: ModelPoint) => {
+    const field = snakify(mpoint.o)
+    return isGraphql(mpoint) && ('list' === mop.name ?
+      field !== ment.name && depluralize(field) === ment.name : field === ment.name)
+  }
+  const deprecated = (mpoint: ModelPoint) => true === (isGraphql(mpoint) ?
+    def?.query?.[mpoint.o] ?? def?.mutation?.[mpoint.o] :
+    def?.paths?.[mpoint.o]?.[String(mpoint.m).toLowerCase()])?.deprecated
+  return group.find(names) ?? group.find((mpoint) => !deprecated(mpoint)) ?? group[0]
+}
+
+
+// The actions that would set a point apart, the shortest first: its field less
+// the entity's name, else its path's own literals, or the method where the path
+// is the same, before the action it has.
+function ownActions(ment: ModelEntity, kept: ModelPoint, mpoint: ModelPoint): string[] {
+  const field = snakify(mpoint.o)
+  const literals = pathLiterals(mpoint.o)
+  const shared = new Set(pathLiterals(kept.o))
+  const spelled = (path: string) => selectorPath(path).replace(/:/g, '/')
+
+  if (isGraphql(mpoint)) {
+    return [lessEntity(field, ment.name), field]
+  }
+  const own = spelled(mpoint.o) !== spelled(kept.o) ?
+    [literalsAction(literals.filter((lit) => !shared.has(lit))), literalsAction(literals)] :
+    mpoint.m !== kept.m ? [String(mpoint.m).toLowerCase()] : []
+  return own.filter((name) => '' !== name)
+    .map((name) => null == mpoint.q.$action ? name : name + '_' + mpoint.q.$action)
+}
+
+
+function lessEntity(field: string, entity: string): string {
+  const words = field.split('_')
+  const size = entity.split('_').length
+  const names = (run: string[]) => run.length < words.length && depluralize(run.join('_')) === entity
+  return (names(words.slice(0, size)) ? words.slice(size) :
+    names(words.slice(-size)) ? words.slice(0, -size) : words).join('_')
+}
+
+
+function isGraphql(mpoint: ModelPoint): boolean {
+  return 'graphql' === mpoint.k
+}
+
+
+function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
+  for (const group of sharedSelectors(mop)) {
     const points = group.map((mpoint) => mpoint.m + ' ' + mpoint.o)
     const { exist, $action } = group[0].q
     ctx.warn?.({
@@ -184,4 +269,5 @@ function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
 export {
   selectTransform,
   sortPoints,
+  separateSelectors,
 }

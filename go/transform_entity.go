@@ -916,6 +916,32 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 	return added, emptied
 }
 
+// pathLiterals mirrors ts/src/transform/entity.ts: a path's parts that are no
+// parameter.
+func pathLiterals(pathStr string) []string {
+	out := []string{}
+	for _, part := range selectorParts(pathStr) {
+		if !isParam(part) {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// literalsAction mirrors ts/src/transform/entity.ts: the action some literals
+// of a path name.
+func literalsAction(lits []string) string {
+	words := []string{}
+	for _, lit := range lits {
+		word := verbSpellingRE.ReplaceAllString(Snakify(strings.ReplaceAll(
+			fusedPlaceholderRE.ReplaceAllString(lit, ""), ".", "_")), "")
+		if word != "" {
+			words = append(words, word)
+		}
+	}
+	return strings.Join(words, "_")
+}
+
 // separateSharedPoints mirrors ts/src/transform/entity.ts: points of one
 // operation that share a selector reach only the first, so each path beyond
 // the plainest takes the literals that set it apart as its action, and a
@@ -923,26 +949,6 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 // those literals joined to each action instead.
 func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 	separated := []string{}
-	literals := func(key string) []string {
-		out := []string{}
-		for _, part := range selectorParts(key) {
-			if !isParam(part) {
-				out = append(out, part)
-			}
-		}
-		return out
-	}
-	actionOf := func(lits []string) string {
-		words := []string{}
-		for _, lit := range lits {
-			word := verbSpellingRE.ReplaceAllString(Snakify(strings.ReplaceAll(
-				fusedPlaceholderRE.ReplaceAllString(lit, ""), ".", "_")), "")
-			if word != "" {
-				words = append(words, word)
-			}
-		}
-		return strings.Join(words, "_")
-	}
 	hasAction := func(gpath map[string]any) bool {
 		return 0 < len(activeActions(gpath["action"]))
 	}
@@ -964,7 +970,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			return mdef["deprecated"] == true
 		}
 		names := func(k string) int {
-			lits := literals(k)
+			lits := pathLiterals(k)
 			last := ""
 			if 0 < len(lits) {
 				last = lits[len(lits)-1]
@@ -978,7 +984,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			if d := names(a) - names(b); d != 0 {
 				return d
 			}
-			if d := len(literals(a)) - len(literals(b)); d != 0 {
+			if d := len(pathLiterals(a)) - len(pathLiterals(b)); d != 0 {
 				return d
 			}
 			if d := len(a) - len(b); d != 0 {
@@ -1021,8 +1027,8 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			}
 		}
 
-		separated = append(separated, separateDeprecatedTwins(entity, ename, points, deprecated,
-			literals, actionOf, plainest)...)
+		separated = append(separated,
+			separateDeprecatedTwins(entity, ename, points, deprecated, plainest)...)
 
 		groups := map[string][]string{}
 		reserved := map[string]map[string]bool{}
@@ -1082,7 +1088,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			})
 			plain := keys[0]
 			plainLits := map[string]bool{}
-			for _, lit := range literals(plain) {
+			for _, lit := range pathLiterals(plain) {
 				plainLits[lit] = true
 			}
 			taken := map[string]bool{}
@@ -1091,14 +1097,14 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			}
 			for _, other := range keys[1:] {
 				apart := []string{}
-				for _, lit := range literals(other) {
+				for _, lit := range pathLiterals(other) {
 					if !plainLits[lit] {
 						apart = append(apart, lit)
 					}
 				}
-				action := actionOf(apart)
+				action := literalsAction(apart)
 				if action == "" || taken[action] {
-					action = actionOf(literals(other))
+					action = literalsAction(pathLiterals(other))
 				}
 				if action == "" || taken[action] {
 					continue
@@ -1134,8 +1140,7 @@ type sharedPoint struct{ pathStr, opname, key string }
 // current route, joined to each of its actions, and its own actions are
 // switched off.
 func separateDeprecatedTwins(entity map[string]any, ename string, points []sharedPoint,
-	deprecated func(pathStr string, opname string) bool, literals func(key string) []string,
-	actionOf func(lits []string) string, plainest func(a, b string) int) []string {
+	deprecated func(pathStr string, opname string) bool, plainest func(a, b string) int) []string {
 	separated := []string{}
 	paths, _ := entity["path"].(map[string]any)
 	selected := func(pathStr string) []string {
@@ -1173,7 +1178,7 @@ func separateDeprecatedTwins(entity map[string]any, ename string, points []share
 		sort.SliceStable(plains, func(i, j int) bool { return plainest(plains[i], plains[j]) < 0 })
 		plain := plains[0]
 		plainLits := map[string]bool{}
-		for _, lit := range literals(plain) {
+		for _, lit := range pathLiterals(plain) {
 			plainLits[lit] = true
 		}
 		taken := map[string]bool{}
@@ -1186,12 +1191,12 @@ func separateDeprecatedTwins(entity map[string]any, ename string, points []share
 		}
 		for _, pathStr := range twins {
 			apart := []string{}
-			for _, lit := range literals(pathStr) {
+			for _, lit := range pathLiterals(pathStr) {
 				if !plainLits[lit] {
 					apart = append(apart, lit)
 				}
 			}
-			namespace := actionOf(apart)
+			namespace := literalsAction(apart)
 			actions := selected(pathStr)
 			joined := make([]string, len(actions))
 			clear := "" != namespace

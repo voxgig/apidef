@@ -3765,6 +3765,45 @@ func TestSortPoints(t *testing.T) {
 	}
 }
 
+// Expected holds each point's path, or field, and its action; a path named
+// twice has its method.
+func TestSharedSelectors(t *testing.T) {
+	rows := loadTsv(t, "shared-selectors")
+	if len(rows) == 0 {
+		t.Fatal("no shared-selectors rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def map[string]any
+			var points, want []any
+			for col, into := range map[string]any{"def": &def, "points": &points, "expected": &want} {
+				if err := json.Unmarshal([]byte(row[col]), into); err != nil {
+					t.Fatalf("bad %s %q: %v", col, row[col], err)
+				}
+			}
+			mop := map[string]any{"name": row["op"], "points": points}
+			sortPoints(mop)
+			separateSelectors(&ApiDefContext{Def: def}, map[string]any{"name": row["entity"]}, mop)
+			named := map[string]int{}
+			for _, point := range points {
+				named[safeStr(point.(map[string]any)["o"])]++
+			}
+			got := make([]any, len(points))
+			for i, point := range mop["points"].([]any) {
+				mpoint := point.(map[string]any)
+				name := safeStr(mpoint["o"])
+				if 1 < named[name] {
+					name += " " + safeStr(mpoint["m"])
+				}
+				got[i] = []any{name, mpoint["q"].(map[string]any)["$action"]}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got  %s\nwant %s", asJSON(got), asJSON(want))
+			}
+		})
+	}
+}
+
 func TestResponseBody(t *testing.T) {
 	rows := loadTsv(t, "response-body")
 	if len(rows) == 0 {

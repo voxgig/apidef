@@ -128,6 +128,8 @@ type DeletePayload {
 type Query {
   issue(id: String!): Issue
   issues(filter: IssueFilter, first: Int, after: String): IssueConnection!
+  issueSearch(query: String, first: Int, after: String): IssueConnection!
+  attachmentIssue(id: String!): Issue
   team(id: String!): Team
   teams(first: Int, after: String): TeamConnection!
   version: String!

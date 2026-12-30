@@ -7,7 +7,7 @@ guide: {
   metrics: count: entity: 3
   metrics: count: path: 0
   metrics: count: method: 0
-  metrics: count: field: 11
+  metrics: count: field: 13
 
   entity: comment: {
     field: "commentCreate": {
@@ -21,6 +21,10 @@ guide: {
   }
 
   entity: issue: {
+    field: "attachmentIssue": {
+      op: load: method: *POST
+      op: load: optype: *query
+    }
     field: "issue": {
       op: load: method: *POST
       op: load: optype: *query
@@ -37,6 +41,10 @@ guide: {
     field: "issueDelete": {
       op: remove: method: *POST
       op: remove: optype: *mutation
+    }
+    field: "issueSearch": {
+      op: list: method: *POST
+      op: list: optype: *query
     }
     field: "issueUpdate": {
       op: update: method: *POST
