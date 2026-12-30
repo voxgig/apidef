@@ -71,6 +71,7 @@ const ordu_1 = require("ordu");
 const jostraca_1 = require("jostraca");
 const struct_1 = require("@voxgig/struct");
 const utility_1 = require("../utility");
+const decycle_1 = require("../decycle");
 const body_1 = require("../transform/body");
 const field_1 = require("../transform/field");
 const utility_2 = require("../utility");
@@ -3532,7 +3533,7 @@ function resolveSchemaProperties(schema) {
     for (const part of [...(schema.allOf ?? [])].reverse().concat(schema)) {
         for (const [name, prop] of Object.entries(part?.properties ?? {})) {
             const held = properties[name];
-            properties[name] = (0, struct_1.ismap)(held) && (0, struct_1.ismap)(prop) ? { ...held, ...prop } : prop;
+            properties[name] = (0, struct_1.ismap)(held) && (0, struct_1.ismap)(prop) ? { ...(0, decycle_1.copyNode)(held), ...(0, decycle_1.copyNode)(prop) } : prop;
         }
     }
     return properties;

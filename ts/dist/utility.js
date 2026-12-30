@@ -2444,14 +2444,14 @@ function isRecordList(prop) {
 }
 // An object, or a composition with a branch that is one. A nullable string
 // written as a oneOf is not.
-function isObjectSchema(schema) {
-    if (null == schema || 'object' !== typeof schema) {
+function isObjectSchema(schema, within = []) {
+    if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
         return false;
     }
     if (null != schema.$ref || null != schema.properties || 'object' === schema.type) {
         return true;
     }
-    return ['allOf', 'oneOf', 'anyOf'].some((k) => Array.isArray(schema[k]) && schema[k].some(isObjectSchema));
+    return ['allOf', 'oneOf', 'anyOf'].some((k) => Array.isArray(schema[k]) && schema[k].some((part) => isObjectSchema(part, [...within, schema])));
 }
 // The object a page may carry about itself beside its records, compared as
 // the paging names are.
@@ -2739,7 +2739,7 @@ function scannedNode(schema) {
     return node;
 }
 function heldNodes(node) {
-    return node.held ??= (0, decycle_1.decycledChildren)(node.schema)
+    return node.held ??= (0, decycle_1.nodeKeys)(node.schema).map((key) => node.schema[key])
         .filter((child) => null != child && 'object' === typeof child).map(scannedNode);
 }
 function scanUntaggedUnion(schema) {
@@ -2773,8 +2773,8 @@ function scanUntaggedUnion(schema) {
     return 0 === found.count ? null : found;
 }
 const MAX_UNION_SCAN_DEPTH = 64;
-function propIsList(schema) {
-    if (null == schema || 'object' !== typeof schema) {
+function propIsList(schema, within = []) {
+    if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
         return null;
     }
     const branches = schema.allOf ?? schema.oneOf ?? schema.anyOf;
@@ -2782,12 +2782,12 @@ function propIsList(schema) {
         if (0 === branches.length) {
             return null;
         }
-        const first = propIsList(branches[0]);
+        const first = propIsList(branches[0], [...within, schema]);
         if (null == first) {
             return null;
         }
         for (const branch of branches) {
-            if (propIsList(branch) !== first) {
+            if (propIsList(branch, [...within, schema]) !== first) {
                 return null;
             }
         }

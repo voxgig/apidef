@@ -1,4 +1,4 @@
-declare function decycledChild(holder: any, key: string | number): any;
-declare function decycledChildren(holder: any): any[];
 declare function decycle(root: any): any;
-export { decycle, decycledChild, decycledChildren, };
+declare function nodeKeys(node: any): string[];
+declare function copyNode(node: any): any;
+export { copyNode, decycle, nodeKeys, };

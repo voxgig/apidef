@@ -132,7 +132,7 @@ declare function itemEnvelopeOf(res: any): string | null;
 declare function envelopeProp(resprops: any, opname: string, example?: any): string | null;
 declare function recordLists(resprops: any): string[];
 declare function singleEnvelope(resprops: any, opname: string): string | null;
-declare function isObjectSchema(schema: any): boolean;
+declare function isObjectSchema(schema: any, within?: any[]): boolean;
 declare function listingProps(resprops: any, pathStr: string): string[];
 declare function envelopeItemRef(schema: any, opname: string): string | null;
 declare function strictEnvelopeProp(props: any, opname: string): string | null;
@@ -151,7 +151,7 @@ declare function scanUntaggedUnion(schema: any): null | {
     branches: number;
     depth: number;
 };
-declare function propIsList(schema: any): boolean | null;
+declare function propIsList(schema: any, within?: any[]): boolean | null;
 declare function closedBodyTransform(schema: any): Record<string, string> | null;
 declare function requestWrapperOf(req: any): string | null;
 declare function bodyRequestTransform(schema: any, names: string[]): any;

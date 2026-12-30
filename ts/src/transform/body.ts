@@ -598,25 +598,27 @@ function arrayShape(schema: any): any {
 
 // Null must pass the schema's own type, const and enum, every allOf part,
 // exactly one oneOf member, and some anyOf member.
-function admitsNull(schema: any): boolean {
-  if (!isMap(schema)) return false
+function admitsNull(schema: any, within: any[] = []): boolean {
+  if (!isMap(schema) || within.includes(schema)) return false
+  const partAdmits = (part: any) => admitsNull(part, [...within, schema])
   const own = (null == schema.type || hasType(schema, 'null') || true === schema.nullable) &&
     (!('const' in schema) || null === schema.const) &&
     (!Array.isArray(schema.enum) || schema.enum.includes(null))
-  return own && listOf(schema.allOf).every(admitsNull) &&
-    (!Array.isArray(schema.oneOf) || 1 === schema.oneOf.filter(admitsNull).length) &&
-    (!Array.isArray(schema.anyOf) || schema.anyOf.some(admitsNull))
+  return own && listOf(schema.allOf).every(partAdmits) &&
+    (!Array.isArray(schema.oneOf) || 1 === schema.oneOf.filter(partAdmits).length) &&
+    (!Array.isArray(schema.anyOf) || schema.anyOf.some(partAdmits))
 }
 
 
 // Only null passes: by its type, a const or enum of null alone, an allOf part
 // that passes only null, or a oneOf or anyOf every member of which does.
-function nullOnly(schema: any): boolean {
-  if (!isMap(schema)) return false
+function nullOnly(schema: any, within: any[] = []): boolean {
+  if (!isMap(schema) || within.includes(schema)) return false
+  const partIs = (part: any) => nullOnly(part, [...within, schema])
   if ('const' in schema) return null === schema.const
   if (Array.isArray(schema.enum)) return 0 < schema.enum.length && schema.enum.every((v: any) => null === v)
-  if (listOf(schema.allOf).some(nullOnly)) return true
-  if ([schema.oneOf, schema.anyOf].some((one) => Array.isArray(one) && 0 < one.length && one.every(nullOnly))) {
+  if (listOf(schema.allOf).some(partIs)) return true
+  if ([schema.oneOf, schema.anyOf].some((one) => Array.isArray(one) && 0 < one.length && one.every(partIs))) {
     return true
   }
   return null != schema.type && [schema.type].flat().every((type) => 'null' === type)

@@ -21,7 +21,7 @@ import type {
   Warner,
 } from './types'
 
-import { decycledChildren } from './decycle'
+import { nodeKeys } from './decycle'
 
 
 const KONSOLE_LOG = console['log']
@@ -2848,15 +2848,15 @@ function isRecordList(prop: any): boolean {
 
 // An object, or a composition with a branch that is one. A nullable string
 // written as a oneOf is not.
-function isObjectSchema(schema: any): boolean {
-  if (null == schema || 'object' !== typeof schema) {
+function isObjectSchema(schema: any, within: any[] = []): boolean {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return false
   }
   if (null != schema.$ref || null != schema.properties || 'object' === schema.type) {
     return true
   }
   return ['allOf', 'oneOf', 'anyOf'].some((k: string) =>
-    Array.isArray(schema[k]) && schema[k].some(isObjectSchema))
+    Array.isArray(schema[k]) && schema[k].some((part: any) => isObjectSchema(part, [...within, schema])))
 }
 
 
@@ -3223,7 +3223,7 @@ function scannedNode(schema: any): ScannedNode {
 
 
 function heldNodes(node: ScannedNode): ScannedNode[] {
-  return node.held ??= decycledChildren(node.schema)
+  return node.held ??= nodeKeys(node.schema).map((key) => node.schema[key])
     .filter((child: any) => null != child && 'object' === typeof child).map(scannedNode)
 }
 
@@ -3266,8 +3266,8 @@ function scanUntaggedUnion(schema: any): null | { count: number, branches: numbe
 const MAX_UNION_SCAN_DEPTH = 64
 
 
-function propIsList(schema: any): boolean | null {
-  if (null == schema || 'object' !== typeof schema) {
+function propIsList(schema: any, within: any[] = []): boolean | null {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return null
   }
 
@@ -3276,12 +3276,12 @@ function propIsList(schema: any): boolean | null {
     if (0 === branches.length) {
       return null
     }
-    const first = propIsList(branches[0])
+    const first = propIsList(branches[0], [...within, schema])
     if (null == first) {
       return null
     }
     for (const branch of branches) {
-      if (propIsList(branch) !== first) {
+      if (propIsList(branch, [...within, schema]) !== first) {
         return null
       }
     }

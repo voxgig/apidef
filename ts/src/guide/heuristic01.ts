@@ -17,6 +17,8 @@ import {
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
 
+import { copyNode } from '../decycle'
+
 import { requestSchema, selectedRequestSchema } from '../transform/body'
 import { findExampleObject } from '../transform/field'
 
@@ -4552,7 +4554,7 @@ function resolveSchemaProperties(schema: any): Record<string, any> {
   for (const part of [...(schema.allOf ?? [])].reverse().concat(schema)) {
     for (const [name, prop] of Object.entries(part?.properties ?? {})) {
       const held = properties[name]
-      properties[name] = ismap(held) && ismap(prop) ? { ...held, ...(prop as any) } : prop
+      properties[name] = ismap(held) && ismap(prop) ? { ...copyNode(held), ...copyNode(prop) } : prop
     }
   }
   return properties

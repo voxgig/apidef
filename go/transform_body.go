@@ -884,9 +884,8 @@ func admitsNull(schema any) bool {
 	return admitsNullOn(schema, map[string]bool{})
 }
 
-// enterPart reports whether a part is already on the path down to it. Go keeps
-// a reference cycle that TypeScript's parse cuts to a string, so a part met
-// inside itself counts as that string: no schema at all.
+// enterPart reports whether a part is not on the path down to it yet. A part
+// met inside itself counts as no schema at all.
 func enterPart(path map[string]bool, m map[string]any) (string, bool) {
 	id := fmt.Sprintf("%p", m)
 	if m == nil || path[id] {

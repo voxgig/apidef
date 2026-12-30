@@ -1,30 +1,15 @@
 /* Copyright (c) 2024-2026 Voxgig, MIT License */
 
 
-// The edges decycle cut, so that a reader of a schema still sees through them; a clone has none.
-const DECYCLED = new WeakMap<object, Map<string, object>>()
+// By the object that holds a closing reference: its key, and its text as JSON.
+const CLOSING = new WeakMap<object, Map<string, string>>()
 
-
-function decycledChild(holder: any, key: string | number): any {
-  const cut = DECYCLED.get(holder)?.get(String(key))
-  return undefined === cut ? holder[key] : cut
-}
-
-
-function decycledChildren(holder: any): any[] {
-  const cuts = DECYCLED.get(holder)
-  return undefined === cuts ? Object.values(holder) :
-    Object.keys(holder).map((key) => cuts.get(key) ?? holder[key])
-}
-
-
+// A reader that names its key reads the schema a closing reference goes back
+// to, but no walk over the keys of an object meets one, so every walk ends.
 function decycle(root: any) {
-  // Entry path of each node on the current ancestor chain; presence in this
-  // map is what identifies a back-edge. Nodes are removed on the way out, so
-  // a node reachable twice as a *sibling* is not treated as a cycle.
+  // The place of each node above the one walked.
   const onPath = new Map<any, string[]>()
-  // Fully-processed nodes. Revisiting one is legitimate sharing, not a cycle,
-  // and must not be walked (or copied) again.
+  // A node met again beside those is shared, and closes no cycle.
   const done = new WeakSet<any>()
   const path: string[] = []
 
@@ -45,15 +30,15 @@ function decycle(root: any) {
       const val = node[key]
       if (null == val || 'object' !== typeof val) continue
 
-      const cyclePath = onPath.get(val)
-      if (undefined !== cyclePath) {
-        let cuts = DECYCLED.get(node)
-        if (undefined === cuts) {
-          cuts = new Map()
-          DECYCLED.set(node, cuts)
+      const start = onPath.get(val)
+      if (undefined !== start) {
+        const mark = `[Circular *${start.join('.')}]`
+        if (Array.isArray(node)) {
+          node[key] = mark
         }
-        cuts.set(String(key), val)
-        node[key] = `[Circular *${cyclePath.join('.')}]`
+        else {
+          hide(node, key, mark)
+        }
         continue
       }
 
@@ -71,8 +56,37 @@ function decycle(root: any) {
 }
 
 
+function hide(holder: any, key: string, mark: string) {
+  if (!CLOSING.has(holder)) {
+    CLOSING.set(holder, new Map())
+    Object.defineProperty(holder, 'toJSON', { value: marked, configurable: true })
+  }
+  CLOSING.get(holder)!.set(key, mark)
+  Object.defineProperty(holder, key, { enumerable: false })
+}
+
+
+function marked(this: any): any {
+  const marks = CLOSING.get(this)!
+  return Object.fromEntries(nodeKeys(this).map((key) => [key, marks.get(key) ?? this[key]]))
+}
+
+
+function nodeKeys(node: any): string[] {
+  const marks = CLOSING.get(node)
+  return undefined === marks ? Object.keys(node) : Object.getOwnPropertyNames(node)
+    .filter((key) => marks.has(key) || Object.prototype.propertyIsEnumerable.call(node, key))
+}
+
+
+// No cycle runs through a copy, so every key of one is in sight.
+function copyNode(node: any): any {
+  return CLOSING.has(node) ? Object.fromEntries(nodeKeys(node).map((key) => [key, node[key]])) : { ...node }
+}
+
+
 export {
+  copyNode,
   decycle,
-  decycledChild,
-  decycledChildren,
+  nodeKeys,
 }

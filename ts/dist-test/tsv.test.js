@@ -63,7 +63,6 @@ const graphql01_1 = require("../dist/guide/graphql01");
 const heuristic01_1 = require("../dist/guide/heuristic01");
 const guide_1 = require("../dist/guide/guide");
 const parse_1 = require("../dist/parse");
-const decycle_1 = require("../dist/decycle");
 const openapi_1 = require("@tabnas/openapi");
 const refcount_1 = require("../dist/refcount");
 const clean_1 = require("../dist/transform/clean");
@@ -1685,7 +1684,7 @@ function movedList(row, def) {
             let node = def;
             for (const part of JSON.parse(row.select)) {
                 node = '#keys' === part ? Object.keys(node).sort() :
-                    null == node || 'object' !== typeof node ? undefined : (0, decycle_1.decycledChild)(node, part);
+                    null == node || 'object' !== typeof node ? undefined : node[part];
             }
             node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify(node ?? null)), JSON.parse(row.expected));
         });

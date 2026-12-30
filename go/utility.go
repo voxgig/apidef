@@ -3135,11 +3135,26 @@ func isRecordList(prop any) bool {
 	return isObjectSchema(sch["items"])
 }
 
+// holdsMap reports whether a schema is one of those it is read within. A schema
+// composed of itself says nothing where it is met again.
+func holdsMap(within []map[string]any, sch map[string]any) bool {
+	for _, one := range within {
+		if reflect.ValueOf(one).Pointer() == reflect.ValueOf(sch).Pointer() {
+			return true
+		}
+	}
+	return false
+}
+
 // isObjectSchema mirrors ts/src/utility.ts: an object, or a composition with
 // a branch that is one.
 func isObjectSchema(schema any) bool {
+	return isObjectWithin(schema, nil)
+}
+
+func isObjectWithin(schema any, within []map[string]any) bool {
 	sch, _ := schema.(map[string]any)
-	if sch == nil {
+	if sch == nil || holdsMap(within, sch) {
 		return false
 	}
 	if sch["$ref"] != nil || sch["properties"] != nil || sch["type"] == "object" {
@@ -3148,7 +3163,7 @@ func isObjectSchema(schema any) bool {
 	for _, k := range []string{"allOf", "oneOf", "anyOf"} {
 		parts, _ := sch[k].([]any)
 		for _, part := range parts {
-			if isObjectSchema(part) {
+			if isObjectWithin(part, append(within, sch)) {
 				return true
 			}
 		}
@@ -3593,8 +3608,12 @@ func isRecordSchema(schema map[string]any) bool {
 }
 
 func propIsList(schema any) (bool, bool) {
+	return isListWithin(schema, nil)
+}
+
+func isListWithin(schema any, within []map[string]any) (bool, bool) {
 	sch, ok := schema.(map[string]any)
-	if !ok || sch == nil {
+	if !ok || sch == nil || holdsMap(within, sch) {
 		return false, false
 	}
 
@@ -3609,12 +3628,13 @@ func propIsList(schema any) (bool, bool) {
 		if len(branches) == 0 {
 			return false, false
 		}
-		first, known := propIsList(branches[0])
+		within = append(within, sch)
+		first, known := isListWithin(branches[0], within)
 		if !known {
 			return false, false
 		}
 		for _, branch := range branches {
-			islist, known := propIsList(branch)
+			islist, known := isListWithin(branch, within)
 			if !known || islist != first {
 				return false, false
 			}

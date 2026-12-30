@@ -130,8 +130,6 @@ import {
   colonPathKeys,
 } from '../dist/parse'
 
-import { decycledChild } from '../dist/decycle'
-
 import { aliasedSize as yamlAliasedSize } from '@tabnas/openapi'
 
 import {
@@ -2080,7 +2078,7 @@ describe('tsv-parse-resolve', () => {
       let node: any = def
       for (const part of JSON.parse(row.select)) {
         node = '#keys' === part ? Object.keys(node).sort() :
-          null == node || 'object' !== typeof node ? undefined : decycledChild(node, part)
+          null == node || 'object' !== typeof node ? undefined : node[part]
       }
       assert.deepStrictEqual(JSON.parse(JSON.stringify(node ?? null)), JSON.parse(row.expected))
     })

@@ -12,6 +12,8 @@ import {
   cmpNamespace, stripNamespace, isObjectSchema,
 } from '../utility'
 
+import { copyNode, nodeKeys } from '../decycle'
+
 import { arrayCarrier, guideMedia, requestFieldSchema, sameType, nullableType, nullOnly } from './body'
 
 import { mustHave, requestFields, valueType } from './graphql'
@@ -994,7 +996,7 @@ function graphqlSent(mpoint: ModelPoint, def: any): SchemaDef[] | undefined {
 // property the request also declares is marked to leave the op's requiredness alone.
 function answeredAndSent(record: SchemaDef[], sent: SchemaDef[]): SchemaDef[] {
   const declared = new Set(sent.map((fd: any) => fd.key$))
-  return [...record.map((fd: any) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent]
+  return [...record.map((fd: any) => declared.has(fd.key$) ? { ...copyNode(fd), ans$: true } : fd), ...sent]
 }
 
 
@@ -1060,7 +1062,7 @@ function pointFields(
     if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
       record.push(...composedFields(fieldSets))
       fielddefs.push(...answeredAndSent(record,
-        composedFields(reqschema).map((fd: any) => ({ ...fd, sent$: true }))))
+        composedFields(reqschema).map((fd: any) => ({ ...copyNode(fd), sent$: true }))))
     }
 
     else {
@@ -1138,7 +1140,7 @@ function nullableBranch(schema: any): any {
 function recordBranches(schema: any): any[] | undefined {
   for (const one of [schema?.oneOf, schema?.anyOf]) {
     const branches = liveBranches(one)
-    if (1 < branches.length && branches.every(isObjectSchema)) {
+    if (1 < branches.length && branches.every((branch: any) => isObjectSchema(branch))) {
       return branches
     }
   }
@@ -1197,7 +1199,10 @@ function carrierDef(carrier: { name: string, type: string | string[], descriptio
 // branch of a union requires. A property declared more than once is one field
 // taking each fact from the first declaration that states it. A union of
 // several objects adds the fields of each.
-function composedFields(schema: any): any[] {
+function composedFields(schema: any, within: any[] = []): any[] {
+  if (within.includes(schema)) {
+    return []
+  }
   const parts: any[] = []
   const unions: any[][] = []
   const seen = new Set<any>()
@@ -1227,7 +1232,7 @@ function composedFields(schema: any): any[] {
     })
   }
   for (const records of unions) {
-    for (const decl of unitedFields(records)) {
+    for (const decl of unitedFields(records, [...within, schema])) {
       declare(decl.key$, decl)
       if (true === decl.required) {
         required.add(decl.key$)
@@ -1239,7 +1244,7 @@ function composedFields(schema: any): any[] {
     const property = 1 === decls[name].length ? decls[name][0] : mergeDeclarations(decls[name])
     // A copy: parsed schemas are shared by every operation referencing them.
     // An object property's own `required` lists ITS fields: only the parent's says it is required.
-    return true !== property.required && required.has(name) ? { ...property, required: true } : property
+    return true !== property.required && required.has(name) ? { ...copyNode(property), required: true } : property
   })
 }
 
@@ -1266,8 +1271,8 @@ function requiredNames(schema: any, seen: Set<any> = new Set()): Set<string> {
 
 // A field of any of several records, required only where each requires it,
 // and typed as one of the types they declare.
-function unitedFields(records: any[]): any[] {
-  const fieldsets = records.map(composedFields)
+function unitedFields(records: any[], within: any[]): any[] {
+  const fieldsets = records.map((record) => composedFields(record, within))
   const names = [...new Set(fieldsets.flatMap((fields) => fields.map((fd: any) => fd.key$)))]
   return names.map((name) => {
     const decls = fieldsets.map((fields) => fields.find((fd: any) => name === fd.key$))
@@ -1306,7 +1311,8 @@ function fieldSchema(property: any): any {
 function mergeDeclarations(decls: any[]): any {
   const merged: any = {}
   for (const decl of decls) {
-    for (const [key, value] of Object.entries(decl)) {
+    for (const key of nodeKeys(decl)) {
+      const value = decl[key]
       if (!statesFact(key, merged[key]) && statesFact(key, value)) {
         merged[key] = value
       }
