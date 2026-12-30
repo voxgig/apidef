@@ -1954,7 +1954,7 @@ const AUTH_TOKEN_FIELDS = [
 
 // What the exchange SENDS. Optional: an operation answering with an access
 // token is an exchange whether or not apidef recognises the credential it
-// was bought with, and sdkgen carries its own default for the field name.
+// takes, and sdkgen carries its own default for the field name.
 const AUTH_CREDENTIAL_FIELDS = [
   'refresh_token', 'refreshToken', 'refresh-token',
   'client_secret', 'clientSecret',

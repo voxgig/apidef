@@ -104,7 +104,7 @@ main: kit: type: type({ # Reusable model types.
       time: 'unix' | 'unixms' | 'iso' # Form of the timestamp.
       path: 'path' | 'path+query' # Whether the signed path carries the query.
     }
-    exchange?: { # How a client buys an access token for this scheme.
+    exchange?: { # How a client refreshes an access token for this scheme.
       grant?: string # Grant type, when the definition declares the flow.
       method: string # Method of the token request.
       response: string # Response field that holds the token.
