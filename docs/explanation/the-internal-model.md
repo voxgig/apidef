@@ -131,8 +131,10 @@ can keep only the names the body declares. A body that reuses the response
 schema declares its read-only properties too, so such a generator also
 leaves out a field marked `ro`. A body that declares no properties is
 `false`, and a point that declares no body, or sends one that is not JSON,
-has no `bf`, unless the guide names a JSON media type for it. The rules are in the
-[model reference](../reference/model.md#request-body-fields).
+has no `bf`, unless the guide names a JSON media type for it. In a GraphQL
+schema the input object of a mutation is such a body, and its fields belong to
+the entity as well, so a caller finds `teamId` beside the record's `team`. The
+rules are in the [model reference](../reference/model.md#request-body-fields).
 
 An operation's own `req` has the same limit one level down: it is true only
 where every body of the operation requires the field. An operation often has

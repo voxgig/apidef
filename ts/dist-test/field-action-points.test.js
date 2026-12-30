@@ -187,10 +187,13 @@ function commitByMutation() {
                     kind: 'OBJECT',
                     name: 'Commit',
                     fields: {
-                        oid: { name: 'oid', type: 'String', reqd: true, list: false, args: [], desc: '' },
-                        message: { name: 'message', type: 'String', reqd: false, list: false, args: [], desc: '' },
+                        oid: { name: 'oid', gqltype: 'String!', type: 'String', reqd: true, list: false, args: [], desc: '' },
+                        message: {
+                            name: 'message', gqltype: 'String', type: 'String', reqd: false, list: false, args: [], desc: '',
+                        },
                         committedViaWeb: {
-                            name: 'committedViaWeb', type: 'Boolean', reqd: false, list: false, args: [], desc: '',
+                            name: 'committedViaWeb', gqltype: 'Boolean', type: 'Boolean', reqd: false, list: false, args: [],
+                            desc: '',
                         },
                     },
                 },

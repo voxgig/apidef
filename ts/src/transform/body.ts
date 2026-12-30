@@ -9,6 +9,8 @@ import {
   routeParams, sortedKeys,
 } from '../utility'
 
+import { requestFields } from './graphql'
+
 import type {
   BodyKind,
   ModelBody,
@@ -63,6 +65,10 @@ const bodyTransform: Transform = async function(
     for (const opname of sortedKeys(ops)) {
       for (const mpoint of (ops[opname]?.points ?? []) as ModelPoint[]) {
         if ('graphql' === mpoint.k) {
+          const fields = requestFields(mpoint, def)
+          if (null != fields) {
+            mpoint.bf = namesOf(fields.map((field) => field.name))
+          }
           continue
         }
         const media = guideMedia(guide, entname, opname, mpoint)
@@ -518,10 +524,13 @@ function bodyFields(def: any, mpoint: ModelPoint, media?: string): string[] | fa
     return undefined
   }
   const carrier = arrayCarrier(def, mpoint, media)?.name
-  const names = declaredProperties(requestFieldSchema(def, mpoint, media))
-    .concat(null == carrier ? [] : [carrier])
-    .map(fieldName)
-  const unique = [...new Set(names)].sort(compare)
+  return namesOf(declaredProperties(requestFieldSchema(def, mpoint, media))
+    .concat(null == carrier ? [] : [carrier]))
+}
+
+
+function namesOf(wires: string[]): string[] | false {
+  const unique = [...new Set(wires.map(fieldName))].sort(compare)
   return 0 < unique.length ? unique : false
 }
 

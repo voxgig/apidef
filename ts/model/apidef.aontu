@@ -180,8 +180,8 @@ main: kit: type: type({ # Reusable model types.
     rb?: %body & { # Request body, when it is not JSON alone.
       alternatives?: [ &: %body ] # Other accepted media types, in preference order.
     }
-    bf?: [ &: string ] | false # Property names the JSON request body declares, or false for none.
-    br?: [ &: string ] | false # Names in bf the JSON request body requires, or false for none.
+    bf?: [ &: string ] | false # Names the JSON body or GraphQL input object declares, or false for none.
+    br?: [ &: string ] | false # Names in bf that the request requires, or false for none.
     nb?: boolean # Whether the operation declares no request body, where its method may carry one.
     rs?: %body & { # Success response body, when a success response declares one.
       alternatives?: [ &: %body ] # Other declared media types, in preference order.

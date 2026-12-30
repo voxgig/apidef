@@ -54,6 +54,15 @@ function defaultLiteral(G, ga) {
     return ga.default?.literal ??
         (undefined === ga.defaultValue ? undefined : G.astFromValue(ga.defaultValue, ga.type));
 }
+// A null default says nothing: a variable left out is null as well.
+function withDefault(G, out, source) {
+    const literal = defaultLiteral(G, source);
+    if (null != literal && 'NullValue' !== literal.kind) {
+        out.deflt = G.valueFromASTUntyped(literal);
+        out.literal = G.print(literal);
+    }
+    return out;
+}
 function buildArgs(G, gargs) {
     return (gargs || []).map((ga) => {
         const d = describeType(G, ga.type);
@@ -63,12 +72,7 @@ function buildArgs(G, gargs) {
             type: d.type,
             reqd: d.reqd,
         };
-        const literal = defaultLiteral(G, ga);
-        if (null != literal && 'NullValue' !== literal.kind) {
-            arg.deflt = G.valueFromASTUntyped(literal);
-            arg.literal = G.print(literal);
-        }
-        return arg;
+        return withDefault(G, arg, ga);
     });
 }
 function buildField(G, gfield) {
@@ -85,7 +89,7 @@ function buildField(G, gfield) {
     if (null != gfield.description && '' !== gfield.description) {
         field.desc = gfield.description;
     }
-    return field;
+    return withDefault(G, field, gfield);
 }
 function fieldMap(G, gtype) {
     const out = {};

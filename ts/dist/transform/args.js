@@ -10,6 +10,7 @@ const types_1 = require("../types");
 const credential_1 = require("../credential");
 const resolved_1 = require("../resolved");
 const contract_1 = require("./contract");
+const graphql_1 = require("./graphql");
 const top_1 = require("./top");
 const argsTransform = async function (ctx) {
     const { apimodel, def } = ctx;
@@ -24,22 +25,20 @@ const argsTransform = async function (ctx) {
                 if ('graphql' === mpoint.k) {
                     // GraphQL root-field arguments become 'param' args, so the existing
                     // arg machinery (select.exist matching, request typing, test
-                    // generation) works on them unchanged. Input-object arguments are
-                    // the request body and are bound as variables by the document
-                    // renderer instead, so they are not surfaced as params here.
+                    // generation) works on them unchanged. The input object that is the
+                    // whole request has fields instead, which the body step names.
                     const fielddef = graphqlFieldDef(def, mpoint);
                     for (const arg of (fielddef?.args ?? [])) {
-                        const argtype = def.types?.[arg.type];
-                        if (null != argtype && 'INPUT_OBJECT' === argtype.kind) {
+                        const from = mpoint.gq?.vars.find((v) => arg.name === v.name)?.from;
+                        if ('' === from) {
                             continue;
                         }
                         argdefs.push({
                             name: arg.name,
+                            from$: from,
                             in: 'path',
-                            // A schema default makes a non-null argument omittable by the
-                            // caller, so it is not required of the SDK caller either.
-                            required: arg.reqd && undefined === arg.deflt,
-                            schema: { type: gqlScalarType(arg.type) },
+                            required: (0, graphql_1.mustHave)(arg),
+                            schema: { type: (0, graphql_1.valueType)(arg, def) },
                         });
                     }
                 }
@@ -87,13 +86,6 @@ function graphqlFieldDef(def, mpoint) {
     const field = mpoint.gq?.field ?? mpoint.o;
     return 'mutation' === mpoint.gq?.optype ?
         def.mutation?.[field] : def.query?.[field];
-}
-function gqlScalarType(typeName) {
-    return 'Int' === typeName ? 'integer' :
-        'Float' === typeName ? 'number' :
-            'Boolean' === typeName ? 'boolean' :
-                ('String' === typeName || 'ID' === typeName) ? 'string' :
-                    undefined;
 }
 const ARG_KIND = {
     'query': 'query',
@@ -148,7 +140,8 @@ function resolveArgs(ctx, ment, mop, mpoint, argdefs, swagger) {
         const path = 'param' === kind;
         const fills = path && placeholders.some((p) => p === argdef.name || (0, utility_1.canonizeParam)(p) === orig);
         const renamed = (0, utility_1.renameTarget)(argdef.name, mpoint.r[kind]);
-        const name = renamed ?? (path ? orig : String(argdef.name));
+        // A GraphQL argument has the name that its document's variable reads.
+        const name = argdef.from$ ?? renamed ?? (path ? orig : String(argdef.name));
         const schema = paramSchema(argdef);
         // The name the definition gives, which the SDK sends on the wire. The
         // model name beside it is only what a caller writes.

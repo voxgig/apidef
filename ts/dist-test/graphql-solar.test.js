@@ -39,6 +39,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 Object.defineProperty(exports, "__esModule", { value: true });
 const Path = __importStar(require("node:path"));
 const Fs = __importStar(require("node:fs"));
+const Os = __importStar(require("node:os"));
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const aontu_1 = require("aontu");
@@ -79,15 +80,26 @@ async function buildGraphql(over) {
     spec.spec.base = GQL_FOLDER;
     return await build({ name: 'solar', def: GQL_PREFIX + 'def.graphql' }, spec, {});
 }
+// Built from a copy: apidef.test.ts builds test/solar in place, at the same time,
+// and Windows refuses a second writer.
 async function buildRest() {
-    const build = await apidef_1.ApiDef.makeBuild({
-        folder: REST_FOLDER,
-        outprefix: REST_PREFIX,
-        debug: 'debug',
-    });
-    const spec = steps({ generate: false });
-    spec.spec.base = REST_FOLDER;
-    return await build({ name: 'solar', def: REST_PREFIX + 'def.yaml' }, spec, {});
+    const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-graphql-solar-'));
+    try {
+        const folder = Path.join(dir, 'model');
+        const def = REST_PREFIX + 'def.yaml';
+        const guide = Path.join('guide', REST_PREFIX + 'guide.aontu');
+        Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true });
+        Fs.mkdirSync(Path.join(dir, 'def'));
+        Fs.copyFileSync(Path.join(REST_FOLDER, guide), Path.join(folder, guide));
+        Fs.copyFileSync(Path.join(REST_FOLDER, '..', 'def', def), Path.join(dir, 'def', def));
+        const build = await apidef_1.ApiDef.makeBuild({ folder, outprefix: REST_PREFIX, debug: 'debug' });
+        const spec = steps({ generate: false });
+        spec.spec.base = folder;
+        return await build({ name: 'solar', def }, spec, {});
+    }
+    finally {
+        Fs.rmSync(dir, { recursive: true, force: true });
+    }
 }
 (0, node_test_1.describe)('graphql-solar', () => {
     // The whole domain arrives: both entities, all five ops on each.

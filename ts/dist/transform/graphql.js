@@ -6,6 +6,9 @@ exports.documentName = documentName;
 exports.selectionFields = selectionFields;
 exports.renderDoc = renderDoc;
 exports.buildVars = buildVars;
+exports.valueType = valueType;
+exports.mustHave = mustHave;
+exports.requestFields = requestFields;
 const jostraca_1 = require("jostraca");
 const types_1 = require("../types");
 const graphql01_1 = require("../guide/graphql01");
@@ -81,15 +84,43 @@ function bareSelection(typeName, def) {
             .filter((member) => member.id.gqltype === ids[0].id.gqltype)
             .map((member) => '... on ' + member.name + ' ' + REL_STUB)].join(' ') + ' }';
 }
+function gqlKind(typeName, def) {
+    return def.types?.[typeName]?.kind;
+}
+// The JSON type of an argument's or a field's value; none for a scalar of the schema's own.
+function valueType(decl, def) {
+    const kind = gqlKind(decl.type, def);
+    return decl.gqltype.startsWith('[') ? 'array' :
+        'ENUM' === kind ? 'string' :
+            'INPUT_OBJECT' === kind ? 'object' :
+                'Int' === decl.type ? 'integer' :
+                    'Float' === decl.type ? 'number' :
+                        'Boolean' === decl.type ? 'boolean' :
+                            ('String' === decl.type || 'ID' === decl.type) ? 'string' :
+                                undefined;
+}
+// A default lets a caller leave out what the schema declares non-null.
+function mustHave(decl) {
+    return decl.reqd && undefined === decl.deflt;
+}
+// The fields of the input object that is a point's whole request, less each that another
+// variable takes; undefined where the point has none.
+function requestFields(mpoint, def) {
+    const vars = mpoint.gq?.vars ?? [];
+    const whole = vars.find((v) => '' === v.from);
+    if (null == whole) {
+        return undefined;
+    }
+    const taken = vars.map((v) => v.from);
+    const fields = Object.values(def.types?.[whole.gqltype.replace(/\W/g, '')]?.fields ?? {});
+    return fields.filter((field) => !taken.includes(field.name));
+}
 function buildVars(fielddef, def, optype, renames) {
     const args = fielddef?.args ?? [];
     // Only the one input object of a mutation, issueCreate(input: IssueCreateInput!),
     // is the whole request. A query's filter, each of several input objects and a
     // list of them, cartLinesAdd(lines: [CartLineInput!]!), have an argument each.
-    const inputs = args.filter((a) => {
-        const atype = def.types?.[a.type];
-        return null != atype && 'INPUT_OBJECT' === atype.kind;
-    });
+    const inputs = args.filter((a) => 'INPUT_OBJECT' === gqlKind(a.type, def));
     const soleInput = 'mutation' === optype && 1 === inputs.length &&
         !inputs[0].gqltype.startsWith('[') ? inputs[0].name : undefined;
     return args.map((arg) => {
@@ -97,7 +128,8 @@ function buildVars(fielddef, def, optype, renames) {
         const v = {
             name: arg.name,
             from: arg.name === soleInput ? '' :
-                inputs.includes(arg) ? arg.name : (0, utility_1.paramName)(arg.name, renames),
+                inputs.includes(arg) ? (0, utility_1.renameTarget)(arg.name, renames) ?? arg.name :
+                    (0, utility_1.paramName)(arg.name, renames),
             gqltype: arg.gqltype,
         };
         // The `$` keeps it out of the model, where the document carries it.

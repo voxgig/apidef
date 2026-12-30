@@ -182,6 +182,13 @@ function plainPoint(points: any[] | undefined): any {
 }
 
 
+// The parameters a step gives a value: a path's all fill it, while a GraphQL argument may be
+// optional, such as a list's `after` or its filter.
+function stepParams(point: any): any[] {
+  return (point?.g?.params ?? []).filter((param: any) => 'graphql' !== point.k || false !== param.r)
+}
+
+
 // Reverse-lookup: given a point with rename.param like {spaceId: 'id'} or
 // {space_id: 'id'}, return the snake_case ORIGINAL name (e.g. 'space_id') of
 // any param whose URL placeholder is now `{id}`. Returns null when no
@@ -216,7 +223,7 @@ const createStep: MakeFlowStep = (
 
 
 function fillCreateMatch(opmap: any, point: any, step: ModelEntityFlowStep, args: Record<string, any>) {
-  each(point.g.params, (param: any) => {
+  each(stepParams(point), (param: any) => {
     if ('id' === param.n) {
       const origName = originalSnakeNameOfRenamedId(point)
       if (origName) {
@@ -238,9 +245,10 @@ function seedRelatedOpParams(opmap: any, createPoint: any, step: ModelEntityFlow
   for (const opname of otherOps) {
     const op = opmap[opname]
     if (!op?.points) continue
-    for (const point of op.points) {
-      const params: any[] = point?.g?.params || []
-      for (const param of params) {
+    // A GraphQL server refuses an input that holds a name it does not declare, so a create
+    // sends only what the flow's own steps look the record up by.
+    for (const point of 'graphql' === createPoint?.k ? [plainPoint(op.points)] : op.points) {
+      for (const param of stepParams(point)) {
         if (!param?.n) continue
         if (isEntityIdParam(point, param, opname as any)) continue
         if (step.m[param.n] !== undefined) continue
@@ -263,7 +271,7 @@ const listStep: MakeFlowStep = (
     const point = plainPoint(opmap.list.points)
     const step = newFlowStep('list', args, point)
 
-    each(point.g.params, (param: any) => {
+    each(stepParams(point), (param: any) => {
       if ('id' === param.n) {
         const origName = originalSnakeNameOfRenamedId(point)
         if (origName) {
@@ -290,7 +298,7 @@ function changeStep(opname: 'update' | 'patch'): MakeFlowStep {
       const point = plainPoint(opmap[opname].points)
       const step = newFlowStep(opname, args, point)
 
-      each(point.g.params, (param: any) => {
+      each(stepParams(point), (param: any) => {
         if (isEntityIdParam(point, param, opname)) {
           // Entity's own id — supplied at test time via the loaded/created
           // entity's id field, not as a separate body parameter. Skip.
@@ -341,7 +349,7 @@ const loadStep: MakeFlowStep = (
     const point = plainPoint(opmap.load.points)
     const step = newFlowStep('load', args, point)
 
-    each(point.g.params, (param: any) => {
+    each(stepParams(point), (param: any) => {
       if (isEntityIdParam(point, param, 'load')) {
         step.m.id = args.input?.id ?? ent.name + '01'
       }
@@ -369,7 +377,7 @@ const removeStep: MakeFlowStep = (
     const point = plainPoint(opmap.remove.points)
     const step = newFlowStep('remove', args, point)
 
-    each(point.g.params, (param: any) => {
+    each(stepParams(point), (param: any) => {
       if (isEntityIdParam(point, param, 'remove')) {
         step.m.id = args.input?.id ?? ent.name + '01'
       }
@@ -546,7 +554,7 @@ function fileSteps(opmap: any, flow: ModelEntityFlow, ent: ModelEntity, ref: str
     const step: ModelEntityFlowStep = {
       o: opname, i: { ref, suffix: '_tf' + (tf++) }, m: {}, d: {}, s: [], v: [], f,
     }
-    each(point.g?.params, (param: any) => {
+    each(stepParams(point), (param: any) => {
       if (isEntityIdParam(point, param, opname)) {
         step.m.id = ent.name + '01'
       }

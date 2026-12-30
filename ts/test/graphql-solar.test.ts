@@ -3,6 +3,7 @@
 
 import * as Path from 'node:path'
 import * as Fs from 'node:fs'
+import * as Os from 'node:os'
 
 import { test, describe } from 'node:test'
 import assert from 'node:assert'
@@ -58,18 +59,28 @@ async function buildGraphql(over?: Record<string, boolean>) {
 }
 
 
+// Built from a copy: apidef.test.ts builds test/solar in place, at the same time,
+// and Windows refuses a second writer.
 async function buildRest() {
-  const build = await ApiDef.makeBuild({
-    folder: REST_FOLDER,
-    outprefix: REST_PREFIX,
-    debug: 'debug',
-  })
+  const dir = Fs.mkdtempSync(Path.join(Os.tmpdir(), 'apidef-graphql-solar-'))
+  try {
+    const folder = Path.join(dir, 'model')
+    const def = REST_PREFIX + 'def.yaml'
+    const guide = Path.join('guide', REST_PREFIX + 'guide.aontu')
+    Fs.mkdirSync(Path.join(folder, 'guide'), { recursive: true })
+    Fs.mkdirSync(Path.join(dir, 'def'))
+    Fs.copyFileSync(Path.join(REST_FOLDER, guide), Path.join(folder, guide))
+    Fs.copyFileSync(Path.join(REST_FOLDER, '..', 'def', def), Path.join(dir, 'def', def))
 
-  const spec: any = steps({ generate: false })
-  spec.spec.base = REST_FOLDER
+    const build = await ApiDef.makeBuild({ folder, outprefix: REST_PREFIX, debug: 'debug' })
+    const spec: any = steps({ generate: false })
+    spec.spec.base = folder
 
-  return await build(
-    { name: 'solar', def: REST_PREFIX + 'def.yaml' }, spec, {})
+    return await build({ name: 'solar', def }, spec, {})
+  }
+  finally {
+    Fs.rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 

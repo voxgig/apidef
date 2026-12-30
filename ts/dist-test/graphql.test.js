@@ -113,7 +113,7 @@ async function buildGraphql(step) {
         const names = Object.keys(issue.fields);
         node_assert_1.default.deepStrictEqual(names, [
             'archivedAt', 'createdAt', 'id', 'identifier', 'priority',
-            'team', 'title',
+            'team', 'teamId', 'title',
         ]);
         node_assert_1.default.ok(!names.includes('legacy_code'));
         node_assert_1.default.ok(!names.includes('icon'));

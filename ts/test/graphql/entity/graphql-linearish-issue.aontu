@@ -41,9 +41,27 @@ main: kit: entity: issue: {
       r: false
       t: "`$OBJECT`"
     }
+    teamId: {
+      h: "Team Id"
+      n: "teamId"
+      op: {
+        create: {
+          req: true
+          type: "`$STRING`"
+        }
+      }
+      r: false
+      t: "`$STRING`"
+    }
     title: {
       h: "Title"
       n: "title"
+      op: {
+        update: {
+          req: false
+          type: "`$STRING`"
+        }
+      }
       r: true
       t: "`$STRING`"
     }
@@ -60,6 +78,15 @@ main: kit: entity: issue: {
       name: "create"
       points: [
         {
+          bf: [
+            "priority"
+            "teamId"
+            "title"
+          ]
+          br: [
+            "teamId"
+            "title"
+          ]
           co: {
             id: "POST issueCreate"
             source: "graphql"
@@ -106,6 +133,13 @@ main: kit: entity: issue: {
                 or: "after"
                 r: false
                 t: "`$STRING`"
+              }
+              {
+                k: "param"
+                n: "filter"
+                or: "filter"
+                r: false
+                t: "`$OBJECT`"
               }
               {
                 k: "param"
@@ -369,6 +403,11 @@ main: kit: entity: issue: {
       name: "update"
       points: [
         {
+          bf: [
+            "priority"
+            "title"
+          ]
+          br: false
           co: {
             id: "POST issueUpdate"
             source: "graphql"

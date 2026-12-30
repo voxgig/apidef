@@ -8,6 +8,12 @@ main: kit: entity: moon: {
     diameter: {
       h: "Diameter"
       n: "diameter"
+      op: {
+        update: {
+          req: false
+          type: "`$NUMBER`"
+        }
+      }
       r: true
       t: "`$NUMBER`"
     }
@@ -20,12 +26,24 @@ main: kit: entity: moon: {
     kind: {
       h: "Kind"
       n: "kind"
+      op: {
+        update: {
+          req: false
+          type: "`$STRING`"
+        }
+      }
       r: true
       t: "`$STRING`"
     }
     name: {
       h: "Name"
       n: "name"
+      op: {
+        update: {
+          req: false
+          type: "`$STRING`"
+        }
+      }
       r: true
       t: "`$STRING`"
     }
@@ -34,6 +52,18 @@ main: kit: entity: moon: {
       n: "planet"
       r: false
       t: "`$OBJECT`"
+    }
+    planetId: {
+      h: "Planet Id"
+      n: "planetId"
+      op: {
+        create: {
+          req: true
+          type: "`$STRING`"
+        }
+      }
+      r: false
+      t: "`$STRING`"
     }
   }
 
@@ -48,6 +78,18 @@ main: kit: entity: moon: {
       name: "create"
       points: [
         {
+          bf: [
+            "diameter"
+            "kind"
+            "name"
+            "planetId"
+          ]
+          br: [
+            "diameter"
+            "kind"
+            "name"
+            "planetId"
+          ]
           co: {
             id: "POST moonCreate"
             source: "graphql"
@@ -249,6 +291,12 @@ main: kit: entity: moon: {
       name: "update"
       points: [
         {
+          bf: [
+            "diameter"
+            "kind"
+            "name"
+          ]
+          br: false
           co: {
             id: "POST moonUpdate"
             source: "graphql"

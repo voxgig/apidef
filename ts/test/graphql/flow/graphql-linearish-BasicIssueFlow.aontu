@@ -11,21 +11,10 @@ main: kit: flow: BasicIssueFlow:
         ref: "issue_ref01"
       }
 
-      m: {
-        after: "after01",
-        first: "first01",
-        query: "query01"
-      }
-
       o: "create"
     }
 
     {
-      m: {
-        after: "after01",
-        first: "first01"
-      }
-
       o: "list",
       v: [
         {
@@ -94,11 +83,6 @@ main: kit: flow: BasicIssueFlow:
     {
       i: {
         suffix: "_rt0"
-      }
-
-      m: {
-        after: "after01",
-        first: "first01"
       }
 
       o: "list",
