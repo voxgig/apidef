@@ -77,6 +77,16 @@ is `widget` with the action `batch_delete`, and `/records.get_entries` is
 `/#Action=Select`, keeps its own name, and a dotted name that does not open
 with a verb, such as a class name, is no procedure.
 
+A name with a bare verb after its dot, as `POST /parcels.delete`, is a method of
+the noun before the dot. So is every other dotted name on that noun whose verb
+has no object, such as `/parcels.upload`, `/parcels.remote.info` and, since a
+preposition follows the verb, `/parcels.lookupByCode`. Each method is an action
+of `parcel` under its whole name, `parcels_delete`. The operation's own method
+keeps the plain call: `/parcels.list` for a list, `/parcels.info` or
+`/parcels.get` for a load, `/parcels.create` or `/parcels.add` for a create, and
+likewise for an update and a remove. So no plain `create` deletes a parcel, and
+where a noun has no method of the operation's own, the call names an action.
+
 ## Naming an entity
 
 The entity name is taken from the last collection literal, then normalized so
@@ -903,6 +913,7 @@ none with an action and each needing the same parameters, every path but
 the plainest takes the literals that set it apart as its action:
 `GET /widgets` stays as it is, and `GET /catalog/widgets` becomes the action
 `catalog`. The plainest path is the one whose last literal names the entity,
+then the operation's own method after a dot, as `/widgets.list` is for a list,
 then the one with fewest literals. A path that needs another required query
 parameter is already apart, and a variant of one path in its query string,
 `GET /widgets?view=full`, stays as it is.

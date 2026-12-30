@@ -214,7 +214,7 @@ async function heuristic01(ctx) {
     for (const entity of Object.values(guide.entity)) {
         nameEntityParams(entity);
     }
-    (0, entity_1.separateSharedPoints)(guide, ctx.def, ctx.log);
+    (0, entity_1.separateSharedPoints)(guide, ctx.def, (word) => VERB_WORDS.has(word) || PROCEDURE_VERBS.includes(word), ctx.log);
     (0, file_1.markFileSlots)(guide, ctx.def, (entity) => cmpSchemaOf(ctx.def, entity.orig));
     (0, file_1.markSessions)(guide, ctx.def);
     ctx.nearmiss = nearMisses(result.data, guide);
@@ -641,11 +641,11 @@ function ResolveEntityComponent(spec) {
             entname: fcmp.cmp,
         });
     }
-    const tags = methodDef.tags ?? [];
+    // A blank tag was not measured, and names nothing.
+    const tags = Array.isArray(methodDef.tags) ? methodDef.tags : [];
     const goodtags = tags.filter((tag) => {
         const tagdesc = metrics.found.tag[tag];
-        const ctag = tagdesc?.canon;
-        return (!!metrics.found.cmp[ctag] // tag matches a cmp
+        return null != tagdesc && (!!metrics.found.cmp[tagdesc.canon] // tag matches a cmp
             || null == fcmp // there's no cmp, so use tag
         );
     });
@@ -654,7 +654,7 @@ function ResolveEntityComponent(spec) {
     if (null != ftag) {
         const tagdesc = metrics.found.tag[ftag];
         const tagcmp = metrics.found.cmp[tagdesc.canon];
-        if (tagdesc && (tagcmp || null == fcmp)) {
+        if (tagcmp || null == fcmp) {
             if (null == out) {
                 out = makeMethodEntityDesc({
                     ref: 'tag',
@@ -1442,9 +1442,10 @@ function responseRead(data, mdesc, entdesc, opname) {
         (0, utility_2.mergedRequired)(resschema) : null;
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) &&
         (null == required || required.has(key)) &&
-        (null == records || true === (0, utility_1.propIsList)(prop) ||
+        (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
-    if (null != listed) {
+    // A property may have an empty name, which is no place to read.
+    if (listed) {
         res = '`body.' + listed + '`';
     }
     else if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
@@ -1460,13 +1461,13 @@ function responseRead(data, mdesc, entdesc, opname) {
         // whatever lists it holds, though a list route may declare it.
         const own = null != rescmp && [entdesc.cmp, entdesc.name].includes((0, utility_2.cmpRefName)(rescmp));
         const envelope = own ? (0, utility_1.singleEnvelope)(resprops, opname) : (0, utility_1.envelopeProp)(resprops, opname, example);
-        if (null != envelope) {
+        if (envelope) {
             res = '`body.' + envelope + '`';
         }
     }
     if (null == res) {
         const envelope = (0, utility_1.composedEnvelopeProp)(resschema, opname);
-        if (null != envelope) {
+        if (envelope) {
             res = '`body.' + envelope + '`';
         }
     }
@@ -1980,6 +1981,8 @@ function idsOfItem(data, parts, pathowner) {
 }
 // Verbs a remote procedure opens with beside the verb words.
 const PROCEDURE_VERBS = ['put', 'set', 'post'];
+// A verb that one of these follows has no object, as in users.lookupByEmail.
+const PREPOSITIONS = ['as', 'at', 'by', 'for', 'from', 'in', 'into', 'of', 'on', 'to', 'via', 'with'];
 // A remote procedure in an `Action=` value or after a segment's last dot: the
 // object after its verb names the entity, and the verb is the action.
 function procedureOf(pathStr) {
@@ -1990,7 +1993,8 @@ function procedureOf(pathStr) {
     // An Action value may open with a word before its verb, as Batch does; a
     // dotted name only with the verb, so a class name is not read as one.
     const verb = words.slice(0, null == action ? 1 : 2).findIndex((word) => VERB_WORDS.has(word) || PROCEDURE_VERBS.includes(word));
-    const parent = verb < 0 ? '' : words.slice(verb + 1).join('_');
+    const lacksObject = verb < 0 || (null == action && PREPOSITIONS.includes(words[verb + 1]));
+    const parent = lacksObject ? '' : words.slice(verb + 1).join('_');
     return parent.replace(/_/g, '').length < 3 ? null :
         { parent, action: words.slice(0, verb + 1).join('_'), why: 'procedure' };
 }
@@ -3520,18 +3524,16 @@ function isListResponse(mdesc, pm, pathStr, why, listed) {
     (0, utility_2.debugpath)(pathStr, mdesc.method, 'IS-LIST', islist, why, schema);
     return islist;
 }
-// struct's merge rewrites every list element it walks, not just the first, so
-// each schema is cloned: the definition shares one object per $ref target.
+// The properties of a schema: its own, then those of each allOf member in turn.
+// Only what several declare is copied, since a schema with its references
+// resolved can be too large to copy.
 function resolveSchemaProperties(schema) {
-    let properties = {};
-    // This is definitely heuristic!
-    if (schema.allOf) {
-        for (let i = schema.allOf.length - 1; -1 < i; --i) {
-            properties = (0, struct_1.merge)([properties, (0, struct_1.clone)(schema.allOf[i].properties || {})]);
+    const properties = Object.create(null);
+    for (const part of [...(schema.allOf ?? [])].reverse().concat(schema)) {
+        for (const [name, prop] of Object.entries(part?.properties ?? {})) {
+            const held = properties[name];
+            properties[name] = (0, struct_1.ismap)(held) && (0, struct_1.ismap)(prop) ? { ...held, ...prop } : prop;
         }
-    }
-    if (schema.properties) {
-        properties = (0, struct_1.merge)([properties, (0, struct_1.clone)(schema.properties)]);
     }
     return properties;
 }

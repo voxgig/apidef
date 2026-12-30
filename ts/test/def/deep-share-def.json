@@ -1,0 +1,40 @@
+{
+ "openapi": "3.0.0",
+ "info": { "title": "deep-share", "version": "1.0.0" },
+ "servers": [{ "url": "https://example.com" }],
+ "paths": {
+  "/summary": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Layer00"}}}}}}},
+  "/pages": {"get": {"responses": {"200": {"description": "ok", "content": {"application/json": {"schema": {"type": "object", "properties": {"value": {"type": "array", "items": {"$ref": "#/components/schemas/Layer00"}}}}}}}}}}
+ },
+ "components": {
+  "schemas": {
+   "Layer00": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer01"}, "right": {"$ref": "#/components/schemas/Layer01"}}},
+   "Layer01": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer02"}, "right": {"$ref": "#/components/schemas/Layer02"}}},
+   "Layer02": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer03"}, "right": {"$ref": "#/components/schemas/Layer03"}}},
+   "Layer03": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer04"}, "right": {"$ref": "#/components/schemas/Layer04"}}},
+   "Layer04": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer05"}, "right": {"$ref": "#/components/schemas/Layer05"}}},
+   "Layer05": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer06"}, "right": {"$ref": "#/components/schemas/Layer06"}}},
+   "Layer06": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer07"}, "right": {"$ref": "#/components/schemas/Layer07"}}},
+   "Layer07": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer08"}, "right": {"$ref": "#/components/schemas/Layer08"}}},
+   "Layer08": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer09"}, "right": {"$ref": "#/components/schemas/Layer09"}}},
+   "Layer09": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer10"}, "right": {"$ref": "#/components/schemas/Layer10"}}},
+   "Layer10": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer11"}, "right": {"$ref": "#/components/schemas/Layer11"}}},
+   "Layer11": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer12"}, "right": {"$ref": "#/components/schemas/Layer12"}}},
+   "Layer12": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer13"}, "right": {"$ref": "#/components/schemas/Layer13"}}},
+   "Layer13": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer14"}, "right": {"$ref": "#/components/schemas/Layer14"}}},
+   "Layer14": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer15"}, "right": {"$ref": "#/components/schemas/Layer15"}}},
+   "Layer15": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer16"}, "right": {"$ref": "#/components/schemas/Layer16"}}},
+   "Layer16": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer17"}, "right": {"$ref": "#/components/schemas/Layer17"}}},
+   "Layer17": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer18"}, "right": {"$ref": "#/components/schemas/Layer18"}}},
+   "Layer18": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer19"}, "right": {"$ref": "#/components/schemas/Layer19"}}},
+   "Layer19": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer20"}, "right": {"$ref": "#/components/schemas/Layer20"}}},
+   "Layer20": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer21"}, "right": {"$ref": "#/components/schemas/Layer21"}}},
+   "Layer21": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer22"}, "right": {"$ref": "#/components/schemas/Layer22"}}},
+   "Layer22": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer23"}, "right": {"$ref": "#/components/schemas/Layer23"}}},
+   "Layer23": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer24"}, "right": {"$ref": "#/components/schemas/Layer24"}}},
+   "Layer24": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer25"}, "right": {"$ref": "#/components/schemas/Layer25"}}},
+   "Layer25": {"type": "object", "properties": {"id": {"type": "string"}, "left": {"$ref": "#/components/schemas/Layer26"}, "right": {"$ref": "#/components/schemas/Layer26"}}},
+   "Layer26": {"type": "object", "properties": {"id": {"type": "string"}}}
+  }
+ }
+}

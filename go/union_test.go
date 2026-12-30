@@ -139,6 +139,21 @@ func TestScanUntaggedUnionWidest(t *testing.T) {
 	}
 }
 
+func TestScanUntaggedUnionShared(t *testing.T) {
+	shared := map[string]any{"oneOf": []any{
+		map[string]any{"type": "string"}, map[string]any{"type": "number"}}}
+	props := func(of map[string]any) map[string]any { return map[string]any{"properties": of} }
+	schema := props(map[string]any{
+		"a": props(map[string]any{"b": props(map[string]any{"c": shared})}),
+		"d": shared,
+	})
+
+	got := ScanUntaggedUnion(schema)
+	if got == nil || *got != (UnionScan{Count: 1, Branches: 2, Depth: 2}) {
+		t.Fatalf("got %+v, want Count:1 Branches:2 Depth:2", got)
+	}
+}
+
 func TestScanUntaggedUnionCyclic(t *testing.T) {
 	// These specs reference themselves freely; an unguarded walk would spin.
 	node := map[string]any{"type": "object"}

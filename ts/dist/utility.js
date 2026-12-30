@@ -2090,28 +2090,34 @@ function debugpath(pathStr, methodName, ...args) {
     }
     KONSOLE_LOG(methodName || '', ...args);
 }
+// The paths of a definition, in order, so that those with one beginning stand
+// together: with the names of their parameters, and without.
+const orderedPaths = new WeakMap();
+// The number of paths that start with a prefix; strict leaves out its own.
 function findPathsWithPrefix(ctx, pathStr, opts) {
-    const strict = opts?.strict ?? false;
-    const param = opts?.param ?? false;
-    if (!param) {
-        pathStr = pathStr.replace(/\{[^}]+\}/g, '{}');
-    }
-    const matchingPaths = (0, jostraca_1.each)(ctx.def.paths)
-        .filter((pathDef) => {
-        let path = pathDef.key$;
-        if (!param) {
-            path = path.replace(/\{[^}]+\}/g, '{}');
-        }
-        if (strict) {
-            // Strict mode: path must start with prefix and have more segments
-            return path.startsWith(pathStr) && path.length > pathStr.length;
+    const defpaths = ctx.def.paths ?? {};
+    const kind = opts?.param ? 'named' : 'plain';
+    const written = (path) => opts?.param ? path : path.replace(/\{[^}]+\}/g, '{}');
+    const held = orderedPaths.get(defpaths) ?? {};
+    orderedPaths.set(defpaths, held);
+    const paths = held[kind] = held[kind] ?? Object.keys(defpaths).map(written).sort();
+    const prefix = written(pathStr);
+    let low = 0;
+    let high = paths.length;
+    while (low < high) {
+        const mid = (low + high) >> 1;
+        if (paths[mid] < prefix) {
+            low = mid + 1;
         }
         else {
-            // Non-strict mode: simple prefix match
-            return path.startsWith(pathStr);
+            high = mid;
         }
-    });
-    return matchingPaths.length;
+    }
+    let count = 0;
+    for (let at = low; at < paths.length && paths[at].startsWith(prefix); at++) {
+        count += opts?.strict && paths[at] === prefix ? 0 : 1;
+    }
+    return count;
 }
 function allcapify(s) {
     return 'string' === typeof s ? (0, jostraca_1.snakify)(s).toUpperCase() : '';
@@ -2689,38 +2695,29 @@ function untaggedUnionBranches(schema) {
     const real = branches.filter((b) => null != b && 'null' !== b.type);
     return real.length < 2 ? 0 : real.length;
 }
-function scanUntaggedUnion(schema, depth = 0, seen = new Set()) {
-    if (null == schema || 'object' !== typeof schema ||
-        seen.has(schema) || depth > MAX_UNION_SCAN_DEPTH) {
-        return null;
+function scanUntaggedUnion(schema) {
+    const found = { count: 0, branches: 0, depth: 0 };
+    const seen = new Set();
+    // Level by level, so a shared schema counts at its least depth in any key order.
+    let level = [schema];
+    for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
+        const next = [];
+        for (const node of level) {
+            if (null == node || 'object' !== typeof node || seen.has(node)) {
+                continue;
+            }
+            seen.add(node);
+            const branches = untaggedUnionBranches(node);
+            if (0 < branches) {
+                found.count++;
+                found.branches = Math.max(found.branches, branches);
+                found.depth = depth;
+            }
+            Object.values(node).forEach((child) => next.push(child));
+        }
+        level = next;
     }
-    seen.add(schema);
-    let count = 0;
-    let branches = 0;
-    let at = 0;
-    const here = untaggedUnionBranches(schema);
-    if (0 < here) {
-        count = 1;
-        branches = here;
-        at = depth;
-    }
-    for (const child of Object.values(schema)) {
-        if (null == child || 'object' !== typeof child) {
-            continue;
-        }
-        const found = scanUntaggedUnion(child, depth + 1, seen);
-        if (null == found) {
-            continue;
-        }
-        count += found.count;
-        if (found.branches > branches) {
-            branches = found.branches;
-        }
-        if (found.depth > at) {
-            at = found.depth;
-        }
-    }
-    return 0 === count ? null : { count, branches, depth: at };
+    return 0 === found.count ? null : found;
 }
 const MAX_UNION_SCAN_DEPTH = 64;
 function propIsList(schema) {

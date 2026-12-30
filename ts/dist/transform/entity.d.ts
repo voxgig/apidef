@@ -12,7 +12,7 @@ declare function separateNamespaces(guide: any, log?: any, recordRef?: (pathStr:
 };
 declare function pathLiterals(pathStr: string): string[];
 declare function literalsAction(lits: string[]): string;
-declare function separateSharedPoints(guide: any, def: any, log?: any): string[];
+declare function separateSharedPoints(guide: any, def: any, isVerb: (word: string) => boolean, log?: any): string[];
 declare function resolvePathList(guideEntity: GuideEntity, def: {
     paths: Record<string, any>;
 }): PathDesc[];

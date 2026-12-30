@@ -704,8 +704,9 @@ its own words:
 | another method of the same path | the method, joined to the action it has | `PUT /orders/{orderId}/import` beside `PATCH /orders/{orderId}/import` takes `put_import` |
 
 Where another point of the operation has that action, a field takes all of
-its words and a path all of its literals. The build logs each action it
-gives. An action that the guide entry file gives one of the paths or fields
+its words and a path all of its literals. A method has no longer form, so
+`put_import` serves each such path of the entity, as `import` does, where
+their arguments differ. The build logs each action it gives. An action that the guide entry file gives one of the paths or fields
 sets them apart before this pass, so a name of your own stays. The methods of
 one path share the path's action, so this pass joins the method to your name
 as well, as in `put_load_file`.

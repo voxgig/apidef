@@ -553,21 +553,85 @@ function literalsAction(lits: string[]): string {
 }
 
 
+// The words after a noun's dot that say what an operation does itself.
+const OWN_WORDS: Record<string, string[]> = {
+  create: ['create', 'add'],
+  list: ['list', 'search', 'find', 'query', 'get'],
+  load: ['get', 'info', 'find', 'query', 'search', 'list'],
+  patch: ['update', 'edit', 'set', 'put'],
+  remove: ['delete', 'remove'],
+  update: ['update', 'edit', 'set', 'put'],
+}
+
+
+// The noun and the words after it in a path's last literal: files and
+// remote_add, of /files.remote.add. A class name, as org.Widget, has none.
+function dottedName(pathStr: string): { noun: string, words: string[] } | null {
+  const [noun, ...rest] = (pathLiterals(pathStr).pop() ?? '').split('.')
+  const last = rest[rest.length - 1] ?? ''
+  return '' === noun || !/^[a-z][A-Za-z0-9_]*$/.test(last) ? null :
+    { noun, words: rest.map((word: string) => snakify(word)) }
+}
+
+
+// How plainly a dotted name says what the operation does: the index of its
+// one word in the operation's own, or their number.
+function ownWord(pathStr: string, opname: string): number {
+  const own = OWN_WORDS[opname] ?? []
+  const words = dottedName(pathStr)?.words ?? []
+  const at = 1 === words.length ? own.indexOf(words[0]) : -1
+  return at < 0 ? own.length : at
+}
+
+
+// Dotted names on one noun are methods where one is a verb, as /files.delete
+// is: each is an action but an operation's own, as /files.list of a list, or
+// the shortest name would be the plain create that deletes.
+function nameDottedMethods(entity: any, ename: string, isVerb: (word: string) => boolean): string[] {
+  const nouns: Record<string, string[]> = Object.create(null)
+  for (const pathStr of Object.keys(entity.path ?? {}).sort(byCodePoint)) {
+    const noun = dottedName(pathStr)?.noun
+    if (null != noun) (nouns[noun] = nouns[noun] ?? []).push(pathStr)
+  }
+  const named: string[] = []
+  for (const noun of Object.keys(nouns).sort(byCodePoint)) {
+    const paths = nouns[noun]
+    const own = (pathStr: string) => Object.keys(entity.path[pathStr].op ?? {})
+      .some((opname: string) => ownWord(pathStr, opname) < (OWN_WORDS[opname] ?? []).length)
+    if (!paths.some((pathStr) => own(pathStr) || isVerb(dottedName(pathStr)?.words.pop() ?? ''))) {
+      continue
+    }
+    for (const pathStr of paths) {
+      const gpath = entity.path[pathStr]
+      if (own(pathStr) || 0 < Object.keys(activeActions(gpath.action)).length) continue
+      const action = literalsAction(pathLiterals(pathStr).slice(-1))
+      gpath.action = { ...(gpath.action ?? {}), [action]: { why_action: ['ent', ename, 'dotted-method', noun] } }
+      named.push(pathStr)
+    }
+  }
+  return named
+}
+
+
 // Points of one operation that share a selector reach only the first, so each
 // path beyond the plainest (a current route before a deprecated one, then one
-// whose last literal names the entity, then fewest literals) takes the literals
-// that set it apart as its action. Variants of one path in its query string or
-// fragment stay as they are. Guide stage only.
-function separateSharedPoints(guide: any, def: any, log?: any): string[] {
+// whose last literal names the entity, then a dotted one that names the
+// operation, then fewest literals) takes the literals that set it apart as its
+// action. Variants of one path in its query string or fragment stay as they are.
+function separateSharedPoints(
+  guide: any, def: any, isVerb: (word: string) => boolean, log?: any,
+): string[] {
   const separated: string[] = []
 
   for (const ename of Object.keys(guide.entity ?? {}).sort(byCodePoint)) {
     const entity = guide.entity[ename]
     if (false === entity.active) continue
+    separated.push(...nameDottedMethods(entity, ename, isVerb))
     const deprecated = (pathStr: string, opname: string) => true === def?.paths?.[pathStr]?.[
       String(entity.path[pathStr]?.op?.[opname]?.method ?? '').toLowerCase()]?.deprecated
     const names = (key: string) => depluralize(snakify(pathLiterals(key).pop() ?? '')) === ename ? 0 : 1
-    const plainest = (a: string, b: string) => names(a) - names(b) ||
+    const plainest = (a: string, b: string, opname = '') => names(a) - names(b) ||
+      ownWord(a, opname) - ownWord(b, opname) ||
       pathLiterals(a).length - pathLiterals(b).length || a.length - b.length || byCodePoint(a, b)
 
     const points: { pathStr: string, opname: string, key: string }[] = []
@@ -601,10 +665,15 @@ function separateSharedPoints(guide: any, def: any, log?: any): string[] {
       const paths = groups[key].filter((pathStr: string) =>
         0 === Object.keys(activeActions(entity.path[pathStr]?.action)).length)
       const opname = key.slice(0, key.indexOf('\t'))
-      const old = (sel: string) => paths.filter((pathStr: string) => selectorPath(pathStr) === sel)
-        .every((pathStr: string) => deprecated(pathStr, opname)) ? 1 : 0
-      const keys = [...new Set(paths.map(selectorPath))].sort((a: string, b: string) =>
-        old(a) - old(b) || plainest(a, b))
+      const routes: Record<string, string[]> = Object.create(null)
+      for (const pathStr of paths) {
+        const sel = selectorPath(pathStr)
+        routes[sel] = [...(routes[sel] ?? []), pathStr]
+      }
+      const old = Object.fromEntries(Object.keys(routes).map((sel: string) =>
+        [sel, routes[sel].every((pathStr: string) => deprecated(pathStr, opname)) ? 1 : 0]))
+      const keys = Object.keys(routes).sort((a: string, b: string) =>
+        old[a] - old[b] || plainest(a, b, opname))
       if (keys.length < 2) continue
       const plain = keys[0]
       const plainLits = new Set(pathLiterals(plain))
@@ -614,7 +683,7 @@ function separateSharedPoints(guide: any, def: any, log?: any): string[] {
         if ('' === action || taken.has(action)) action = literalsAction(pathLiterals(other))
         if ('' === action || taken.has(action)) continue
         taken.add(action)
-        for (const pathStr of paths.filter((p: string) => selectorPath(p) === other)) {
+        for (const pathStr of routes[other]) {
           entity.path[pathStr].action = {
             ...(entity.path[pathStr].action ?? {}),
             [action]: { why_action: ['ent', ename, 'shared-selector', plain] },

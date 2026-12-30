@@ -656,6 +656,34 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     },
   },
   {
+    def: 'blank-tag-def.json',
+    expect: {
+      'GET /alerts': 'alert load',
+      'GET /settings': 'setting load',
+      'GET /suggestions': 'suggestion list',
+    },
+  },
+  {
+    def: 'dotted-method-def.json',
+    expect: {
+      'GET /parcels.info': 'parcel load',
+      'GET /parcels.list': 'parcel list',
+      'GET /parcels.lookupByCode': 'parcel load parcels_lookup_by_code',
+      'GET /parcels.remote.info': 'parcel load parcels_remote_info',
+      'GET /plugins.scopes.list': 'plugin list plugins_scopes_list',
+      'GET /plugins.uninstall': 'plugin load plugins_uninstall',
+      'GET /posters.landscape': 'poster load posters_landscape',
+      'GET /posters.portrait': 'poster load',
+      'GET /rooms.history': 'room list rooms_history',
+      'POST /badges.revoke': 'badge create badges_revoke',
+      'POST /parcels.delete': 'parcel create parcels_delete',
+      'POST /parcels.upload': 'parcel create parcels_upload',
+      'POST /rooms.archive': 'room create rooms_archive',
+      'POST /rooms.create': 'room create',
+      'POST /rooms.join': 'room create rooms_join',
+    },
+  },
+  {
     def: 'generated-name-def.json',
     expect: {
       'GET /night_mode': 'night_mode load',

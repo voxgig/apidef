@@ -942,6 +942,109 @@ func literalsAction(lits []string) string {
 	return strings.Join(words, "_")
 }
 
+// ownWords mirrors OWN_WORDS in ts/src/transform/entity.ts: the words after a
+// noun's dot that say what an operation does itself.
+var ownWords = map[string][]string{
+	"create": {"create", "add"},
+	"list":   {"list", "search", "find", "query", "get"},
+	"load":   {"get", "info", "find", "query", "search", "list"},
+	"patch":  {"update", "edit", "set", "put"},
+	"remove": {"delete", "remove"},
+	"update": {"update", "edit", "set", "put"},
+}
+
+var methodWordRE = regexp.MustCompile(`^[a-z][A-Za-z0-9_]*$`)
+
+// dottedName mirrors ts/src/transform/entity.ts: the noun and the words after
+// it in a path's last literal, or no words for one that names no method.
+func dottedName(pathStr string) (string, []string) {
+	lits := pathLiterals(pathStr)
+	if 0 == len(lits) {
+		return "", nil
+	}
+	parts := strings.Split(lits[len(lits)-1], ".")
+	if len(parts) < 2 || parts[0] == "" || !methodWordRE.MatchString(parts[len(parts)-1]) {
+		return "", nil
+	}
+	words := []string{}
+	for _, word := range parts[1:] {
+		words = append(words, Snakify(word))
+	}
+	return parts[0], words
+}
+
+// ownWord mirrors ts/src/transform/entity.ts: the index of a dotted name's one
+// word in the operation's own, or their number.
+func ownWord(pathStr string, opname string) int {
+	own := ownWords[opname]
+	if _, words := dottedName(pathStr); 1 == len(words) {
+		for i, word := range own {
+			if word == words[0] {
+				return i
+			}
+		}
+	}
+	return len(own)
+}
+
+// nameDottedMethods mirrors ts/src/transform/entity.ts: dotted names on one
+// noun are methods where one is a verb, and each but an operation's own is an
+// action.
+func nameDottedMethods(entity map[string]any, ename string) []string {
+	paths, _ := entity["path"].(map[string]any)
+	nouns := map[string][]string{}
+	order := []string{}
+	for _, pathStr := range sortedKeys(paths) {
+		if noun, words := dottedName(pathStr); 0 < len(words) {
+			if nil == nouns[noun] {
+				order = append(order, noun)
+			}
+			nouns[noun] = append(nouns[noun], pathStr)
+		}
+	}
+	sort.Strings(order)
+	own := func(pathStr string) bool {
+		gpath, _ := paths[pathStr].(map[string]any)
+		ops, _ := gpath["op"].(map[string]any)
+		for opname := range ops {
+			if ownWord(pathStr, opname) < len(ownWords[opname]) {
+				return true
+			}
+		}
+		return false
+	}
+	named := []string{}
+	for _, noun := range order {
+		methods := false
+		for _, pathStr := range nouns[noun] {
+			_, words := dottedName(pathStr)
+			last := words[len(words)-1]
+			methods = methods || own(pathStr) || verbWords[last] || procedureVerbs[last]
+		}
+		if !methods {
+			continue
+		}
+		for _, pathStr := range nouns[noun] {
+			gpath, _ := paths[pathStr].(map[string]any)
+			if gpath == nil || own(pathStr) || 0 < len(activeActions(gpath["action"])) {
+				continue
+			}
+			lits := pathLiterals(pathStr)
+			next := map[string]any{}
+			if prior, ok := gpath["action"].(map[string]any); ok {
+				for name, entry := range prior {
+					next[name] = entry
+				}
+			}
+			next[literalsAction(lits[len(lits)-1:])] = map[string]any{
+				"why_action": []any{"ent", ename, "dotted-method", noun}}
+			gpath["action"] = next
+			named = append(named, pathStr)
+		}
+	}
+	return named
+}
+
 // separateSharedPoints mirrors ts/src/transform/entity.ts: points of one
 // operation that share a selector reach only the first, so each path beyond
 // the plainest takes the literals that set it apart as its action, and a
@@ -969,6 +1072,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			mdef, _ := item[strings.ToLower(safeStr(op["method"]))].(map[string]any)
 			return mdef["deprecated"] == true
 		}
+		separated = append(separated, nameDottedMethods(entity, ename)...)
 		names := func(k string) int {
 			lits := pathLiterals(k)
 			last := ""
@@ -980,8 +1084,11 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 			}
 			return 1
 		}
-		plainest := func(a, b string) int {
+		plainest := func(a, b, opname string) int {
 			if d := names(a) - names(b); d != 0 {
+				return d
+			}
+			if d := ownWord(a, opname) - ownWord(b, opname); d != 0 {
 				return d
 			}
 			if d := len(pathLiterals(a)) - len(pathLiterals(b)); d != 0 {
@@ -1059,32 +1166,30 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 					members = append(members, pathStr)
 				}
 			}
+			opname := key[:strings.Index(key, "\t")]
 			keys := []string{}
-			seen := map[string]bool{}
+			routes := map[string][]string{}
+			old := map[string]int{}
 			for _, pathStr := range members {
-				if k := selectorPath(pathStr); !seen[k] {
-					seen[k] = true
-					keys = append(keys, k)
+				sel := selectorPath(pathStr)
+				if nil == routes[sel] {
+					keys = append(keys, sel)
+					old[sel] = 1
+				}
+				routes[sel] = append(routes[sel], pathStr)
+				if !deprecated(pathStr, opname) {
+					old[sel] = 0
 				}
 			}
 			if len(keys) < 2 {
 				continue
 			}
-			opname := key[:strings.Index(key, "\t")]
-			old := func(sel string) int {
-				for _, pathStr := range members {
-					if selectorPath(pathStr) == sel && !deprecated(pathStr, opname) {
-						return 0
-					}
-				}
-				return 1
-			}
 			sort.SliceStable(keys, func(i, j int) bool {
 				a, b := keys[i], keys[j]
-				if d := old(a) - old(b); d != 0 {
+				if d := old[a] - old[b]; d != 0 {
 					return d < 0
 				}
-				return plainest(a, b) < 0
+				return plainest(a, b, opname) < 0
 			})
 			plain := keys[0]
 			plainLits := map[string]bool{}
@@ -1110,10 +1215,7 @@ func separateSharedPoints(guide map[string]any, def map[string]any) []string {
 					continue
 				}
 				taken[action] = true
-				for _, pathStr := range members {
-					if selectorPath(pathStr) != other {
-						continue
-					}
+				for _, pathStr := range routes[other] {
 					gpath, _ := paths[pathStr].(map[string]any)
 					next := map[string]any{}
 					if prior, ok := gpath["action"].(map[string]any); ok {
@@ -1140,7 +1242,7 @@ type sharedPoint struct{ pathStr, opname, key string }
 // current route, joined to each of its actions, and its own actions are
 // switched off.
 func separateDeprecatedTwins(entity map[string]any, ename string, points []sharedPoint,
-	deprecated func(pathStr string, opname string) bool, plainest func(a, b string) int) []string {
+	deprecated func(pathStr string, opname string) bool, plainest func(a, b, opname string) int) []string {
 	separated := []string{}
 	paths, _ := entity["path"].(map[string]any)
 	selected := func(pathStr string) []string {
@@ -1175,7 +1277,7 @@ func separateDeprecatedTwins(entity map[string]any, ename string, points []share
 		if 0 == len(plains) || 0 == len(twins) {
 			continue
 		}
-		sort.SliceStable(plains, func(i, j int) bool { return plainest(plains[i], plains[j]) < 0 })
+		sort.SliceStable(plains, func(i, j int) bool { return plainest(plains[i], plains[j], "") < 0 })
 		plain := plains[0]
 		plainLits := map[string]bool{}
 		for _, lit := range pathLiterals(plain) {

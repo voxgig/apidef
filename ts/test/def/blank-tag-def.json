@@ -1,0 +1,107 @@
+{
+ "openapi": "3.0.0",
+ "info": {
+  "title": "blank-tag",
+  "version": "1.0.0"
+ },
+ "servers": [
+  {
+   "url": "https://example.com"
+  }
+ ],
+ "tags": [
+  {
+   "name": "",
+   "description": "core"
+  }
+ ],
+ "paths": {
+  "/settings": {
+   "get": {
+    "tags": [
+     ""
+    ],
+    "operationId": ".GetSettings",
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "locale": {
+           "type": "string"
+          },
+          "theme": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/suggestions": {
+   "get": {
+    "tags": [
+     "Suggestion"
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "": {
+           "type": "array",
+           "items": {
+            "type": "string"
+           }
+          }
+         },
+         "example": [
+          "first",
+          "second"
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/alerts": {
+   "get": {
+    "tags": [
+     "",
+     "Alert"
+    ],
+    "responses": {
+     "200": {
+      "description": "ok",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "locale": {
+           "type": "string"
+          },
+          "theme": {
+           "type": "string"
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

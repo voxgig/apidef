@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -212,27 +213,41 @@ func separateSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]a
 		}
 	}
 
+	given := map[string]bool{}
+
 	for _, group := range sharedSelectors(mop) {
 		kept := keptPoint(ctx.Def, entname, opname, group)
+		q, _ := group[kept]["q"].(map[string]any)
+		shared, exist := q["$action"], q["exist"]
+		key := func(parts ...any) string {
+			b, _ := json.Marshal(append([]any{shared}, parts...))
+			return string(b)
+		}
 		for i, mpoint := range group {
 			if i == kept {
 				continue
 			}
-			for _, action := range ownActions(entname, group[kept], mpoint) {
-				if taken[action] {
-					continue
-				}
-				taken[action] = true
-				mpoint["q"].(map[string]any)["$action"] = action
-				if ctx.Log != nil {
-					ctx.Log.Info(map[string]any{
-						"point": "shared-selector-action", "entity": entname, "op": opname, "action": action,
-						"note": pointLabel(mpoint) + " on entity=" + entname + " op=" + opname +
-							" takes the action " + action + ": " + pointLabel(group[kept]) +
-							" has the same selector and keeps it.",
-					})
-				}
-				break
+			names := ownActions(entname, group[kept], mpoint)
+			at := slices.IndexFunc(names, func(name string) bool { return !taken[name] })
+			if at < 0 {
+				// Like the action the group shares, a name also serves its other arguments.
+				at = slices.IndexFunc(names, func(name string) bool {
+					return given[key(name)] && !given[key(name, exist)]
+				})
+			}
+			if at < 0 {
+				continue
+			}
+			action := names[at]
+			taken[action], given[key(action)], given[key(action, exist)] = true, true, true
+			mpoint["q"].(map[string]any)["$action"] = action
+			if ctx.Log != nil {
+				ctx.Log.Info(map[string]any{
+					"point": "shared-selector-action", "entity": entname, "op": opname, "action": action,
+					"note": pointLabel(mpoint) + " on entity=" + entname + " op=" + opname +
+						" takes the action " + action + ": " + pointLabel(group[kept]) +
+						" has the same selector and keeps it.",
+				})
 			}
 		}
 	}

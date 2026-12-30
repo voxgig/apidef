@@ -2687,27 +2687,34 @@ func sameFileAsAny(info os.FileInfo, files []os.FileInfo) bool {
 
 // FindPathsWithPrefix counts paths that start with a given prefix.
 func FindPathsWithPrefix(ctx *ApiDefContext, pathStr string, strict bool, param bool) int {
-	if !param {
-		paramRE := regexp.MustCompile(`\{[^}]+\}`)
-		pathStr = paramRE.ReplaceAllString(pathStr, "{}")
-	}
-
-	count := 0
 	defPaths, _ := ctx.Def["paths"].(map[string]any)
-	for _, p := range sortedKeys(defPaths) {
-		path := p
-		if !param {
-			paramRE := regexp.MustCompile(`\{[^}]+\}`)
-			path = paramRE.ReplaceAllString(path, "{}")
-		}
-		if strict {
-			if strings.HasPrefix(path, pathStr) && len(path) > len(pathStr) {
-				count++
-			}
-		} else {
-			if strings.HasPrefix(path, pathStr) {
-				count++
-			}
+	return countPathsWithPrefix(orderedPaths(defPaths, param), writtenPath(pathStr, param), strict)
+}
+
+// writtenPath gives a path with the names of its parameters, or without.
+func writtenPath(path string, param bool) string {
+	if param {
+		return path
+	}
+	return pathParamRE.ReplaceAllString(path, "{}")
+}
+
+func orderedPaths(defPaths map[string]any, param bool) []string {
+	paths := make([]string, 0, len(defPaths))
+	for path := range defPaths {
+		paths = append(paths, writtenPath(path, param))
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// countPathsWithPrefix counts, in ordered paths, those that start with a
+// prefix; strict leaves out its own.
+func countPathsWithPrefix(paths []string, prefix string, strict bool) int {
+	count := 0
+	for at := sort.SearchStrings(paths, prefix); at < len(paths) && strings.HasPrefix(paths[at], prefix); at++ {
+		if !strict || paths[at] != prefix {
+			count++
 		}
 	}
 	return count
@@ -3816,69 +3823,41 @@ type UnionScan struct {
 const maxUnionScanDepth = 64
 
 func ScanUntaggedUnion(schema any) *UnionScan {
-	return scanUntaggedUnion(schema, 0, map[any]bool{})
-}
+	found := &UnionScan{}
+	seen := map[uintptr]bool{}
 
-func scanUntaggedUnion(schema any, depth int, seen map[any]bool) *UnionScan {
-	sch, ok := schema.(map[string]any)
-	if !ok || sch == nil || depth > maxUnionScanDepth {
-		return nil
-	}
-	// Go maps are not comparable, so identity is tracked by the address of the
-	// reflected value rather than the map itself.
-	key := fmt.Sprintf("%p", sch)
-	if seen[key] {
-		return nil
-	}
-	seen[key] = true
+	// Level by level, so a shared schema counts at its least depth in any key order.
+	level := []any{schema}
+	for depth := 0; len(level) > 0 && depth <= maxUnionScanDepth; depth++ {
+		next := []any{}
+		for _, node := range level {
+			if list, ok := node.([]any); ok {
+				next = append(next, list...)
+				continue
+			}
+			sch, _ := node.(map[string]any)
+			at := reflect.ValueOf(sch).Pointer()
+			if sch == nil || seen[at] {
+				continue
+			}
+			seen[at] = true
 
-	count := 0
-	branches := 0
-	at := 0
-
-	if here := UntaggedUnionBranches(sch); here > 0 {
-		count = 1
-		branches = here
-		at = depth
-	}
-
-	for _, child := range sch {
-		var found *UnionScan
-		switch c := child.(type) {
-		case map[string]any:
-			found = scanUntaggedUnion(c, depth+1, seen)
-		case []any:
-			for _, item := range c {
-				if sub := scanUntaggedUnion(item, depth+2, seen); sub != nil {
-					if found == nil {
-						found = &UnionScan{}
-					}
-					found.Count += sub.Count
-					if sub.Branches > found.Branches {
-						found.Branches = sub.Branches
-					}
-					if sub.Depth > found.Depth {
-						found.Depth = sub.Depth
-					}
-				}
+			if branches := UntaggedUnionBranches(sch); branches > 0 {
+				found.Count++
+				found.Branches = max(found.Branches, branches)
+				found.Depth = depth
+			}
+			for _, child := range sch {
+				next = append(next, child)
 			}
 		}
-		if found == nil {
-			continue
-		}
-		count += found.Count
-		if found.Branches > branches {
-			branches = found.Branches
-		}
-		if found.Depth > at {
-			at = found.Depth
-		}
+		level = next
 	}
 
-	if count == 0 {
+	if found.Count == 0 {
 		return nil
 	}
-	return &UnionScan{Count: count, Branches: branches, Depth: at}
+	return found
 }
 
 const jsWhitespace = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005" +

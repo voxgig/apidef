@@ -2391,34 +2391,43 @@ function debugpath(pathStr: string, methodName: string | null | undefined, ...ar
 }
 
 
+// The paths of a definition, in order, so that those with one beginning stand
+// together: with the names of their parameters, and without.
+const orderedPaths = new WeakMap<object, Record<string, string[]>>()
+
+
+// The number of paths that start with a prefix; strict leaves out its own.
 function findPathsWithPrefix(
   ctx: any,
   pathStr: string,
   opts?: { strict?: boolean, param?: boolean }
 ): number {
-  const strict = opts?.strict ?? false
-  const param = opts?.param ?? false
+  const defpaths = ctx.def.paths ?? {}
+  const kind = opts?.param ? 'named' : 'plain'
+  const written = (path: string) => opts?.param ? path : path.replace(/\{[^}]+\}/g, '{}')
 
-  if (!param) {
-    pathStr = pathStr.replace(/\{[^}]+\}/g, '{}')
+  const held = orderedPaths.get(defpaths) ?? {}
+  orderedPaths.set(defpaths, held)
+  const paths = held[kind] = held[kind] ?? Object.keys(defpaths).map(written).sort()
+
+  const prefix = written(pathStr)
+  let low = 0
+  let high = paths.length
+  while (low < high) {
+    const mid = (low + high) >> 1
+    if (paths[mid] < prefix) {
+      low = mid + 1
+    }
+    else {
+      high = mid
+    }
   }
 
-  const matchingPaths = each(ctx.def.paths)
-    .filter((pathDef: any) => {
-      let path = pathDef.key$
-      if (!param) {
-        path = path.replace(/\{[^}]+\}/g, '{}')
-      }
-      if (strict) {
-        // Strict mode: path must start with prefix and have more segments
-        return path.startsWith(pathStr) && path.length > pathStr.length
-      } else {
-        // Non-strict mode: simple prefix match
-        return path.startsWith(pathStr)
-      }
-    })
-
-  return matchingPaths.length
+  let count = 0
+  for (let at = low; at < paths.length && paths[at].startsWith(prefix); at++) {
+    count += opts?.strict && paths[at] === prefix ? 0 : 1
+  }
+  return count
 }
 
 
@@ -3157,46 +3166,32 @@ function untaggedUnionBranches(schema: any): number {
 }
 
 
-function scanUntaggedUnion(
-  schema: any,
-  depth: number = 0,
-  seen: Set<any> = new Set()
-): null | { count: number, branches: number, depth: number } {
-  if (null == schema || 'object' !== typeof schema ||
-    seen.has(schema) || depth > MAX_UNION_SCAN_DEPTH) {
-    return null
-  }
-  seen.add(schema)
+function scanUntaggedUnion(schema: any): null | { count: number, branches: number, depth: number } {
+  const found = { count: 0, branches: 0, depth: 0 }
+  const seen = new Set<any>()
 
-  let count = 0
-  let branches = 0
-  let at = 0
+  // Level by level, so a shared schema counts at its least depth in any key order.
+  let level: any[] = [schema]
+  for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
+    const next: any[] = []
+    for (const node of level) {
+      if (null == node || 'object' !== typeof node || seen.has(node)) {
+        continue
+      }
+      seen.add(node)
 
-  const here = untaggedUnionBranches(schema)
-  if (0 < here) {
-    count = 1
-    branches = here
-    at = depth
-  }
-
-  for (const child of Object.values(schema)) {
-    if (null == child || 'object' !== typeof child) {
-      continue
+      const branches = untaggedUnionBranches(node)
+      if (0 < branches) {
+        found.count++
+        found.branches = Math.max(found.branches, branches)
+        found.depth = depth
+      }
+      Object.values(node).forEach((child: any) => next.push(child))
     }
-    const found = scanUntaggedUnion(child, depth + 1, seen)
-    if (null == found) {
-      continue
-    }
-    count += found.count
-    if (found.branches > branches) {
-      branches = found.branches
-    }
-    if (found.depth > at) {
-      at = found.depth
-    }
+    level = next
   }
 
-  return 0 === count ? null : { count, branches, depth: at }
+  return 0 === found.count ? null : found
 }
 
 const MAX_UNION_SCAN_DEPTH = 64

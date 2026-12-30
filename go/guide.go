@@ -104,6 +104,10 @@ var numberPartRE = regexp.MustCompile(`^\d+$`)
 // Verbs a remote procedure opens with beside the verb words.
 var procedureVerbs = map[string]bool{"put": true, "set": true, "post": true}
 
+// A verb that one of these follows has no object, as in users.lookupByEmail.
+var prepositions = map[string]bool{"as": true, "at": true, "by": true, "for": true, "from": true, "in": true,
+	"into": true, "of": true, "on": true, "to": true, "via": true, "with": true}
+
 // A version tag groups routes by release, not by resource.
 var versionTagRE = regexp.MustCompile(`^v\d+([a-z]+\d*)?$`)
 
@@ -3659,7 +3663,7 @@ func procedureOf(pathStr string) (string, string, bool) {
 			break
 		}
 	}
-	if verb < 0 {
+	if verb < 0 || (window == 1 && verb+1 < len(words) && prepositions[words[verb+1]]) {
 		return "", "", false
 	}
 	parent := strings.Join(words[verb+1:], "_")
@@ -6777,27 +6781,17 @@ func isOrigCmp(data map[string]any, name string) bool {
 	return ok
 }
 
-// findPathsWithPrefixFromData counts paths with a given prefix using data map.
+// findPathsWithPrefixFromData counts paths with a given prefix using data map,
+// which holds them in order, so that those with one beginning stand together.
 func findPathsWithPrefixFromData(data map[string]any, pathStr string, strict bool) int {
-	paramRE := regexp.MustCompile(`\{[^}]+\}`)
-	pathStr = paramRE.ReplaceAllString(pathStr, "{}")
-
-	count := 0
-	def := data["def"].(map[string]any)
-	defPaths, _ := def["paths"].(map[string]any)
-	for _, p := range sortedKeys(defPaths) {
-		path := paramRE.ReplaceAllString(p, "{}")
-		if strict {
-			if strings.HasPrefix(path, pathStr) && len(path) > len(pathStr) {
-				count++
-			}
-		} else {
-			if strings.HasPrefix(path, pathStr) {
-				count++
-			}
-		}
+	paths, held := data["orderedPaths"].([]string)
+	if !held {
+		def := data["def"].(map[string]any)
+		defPaths, _ := def["paths"].(map[string]any)
+		paths = orderedPaths(defPaths, false)
+		data["orderedPaths"] = paths
 	}
-	return count
+	return countPathsWithPrefix(paths, writtenPath(pathStr, false), strict)
 }
 
 // getPM extracts PathMatchResult from a ment map.
