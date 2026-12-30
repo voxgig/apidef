@@ -584,6 +584,9 @@ deployment still reads `body.deployment`, and a component that no route reads
 as its own, such as a restart's result, is read by name as before. The
 `def-routes` tests pin these in both builds, on
 [`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
+One record with an id of its own is the record too, so a place that answers
+`{ locationId, name, location }` is read whole, with its coordinates under
+`location`. The id is `id`, or the entity's name and `id`.
 A property that can also hold a scalar refers to a record and unwraps nothing.
 A Stripe tax id holds its `customer` as an id, or as the whole customer where
 the call asks for it, so `GET /v1/customers/{customer}/tax_ids/{id}` gives the

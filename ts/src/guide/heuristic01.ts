@@ -1832,9 +1832,8 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   const named = null == rescmp || null == entdesc.cmp ||
     cmpRefName(rescmp) !== entdesc.cmp
 
-  // A composed response carries the record as one of its parts, such as the
-  // project in Neon's project create beside its branch and roles, and may
-  // declare properties of its own beside them.
+  // A composed response carries the record as one of its parts, such as Neon's
+  // project, and may declare properties of its own beside them.
   const partprops = mergedProperties(resschema)
 
   const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null
@@ -1865,12 +1864,15 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
     ('list' === opname || true !== propIsList(partprops?.[key])) && standsAlone(partprops, key))
   const wrapper = [entdesc.origname, entdesc.name, ...cased]
     .find((key: string) => holdsRecord(partprops?.[key], key))
+  // One record with an id of its own wraps none, as a place is no wrapper of its `location`.
+  const ownId = 'list' !== opname && null == required && keysof(partprops).some((key: string) =>
+    ['id', entdesc.name + '_id'].includes(snakify(key)) && !isEntityWrapperProp(partprops?.[key]))
 
   // A property may have an empty name, which is no place to read.
   if (listed) {
     res = '`body.' + listed + '`'
   }
-  else if (named && null != wrapper) {
+  else if (named && !ownId && null != wrapper) {
     res = '`body.' + wrapper + '`'
   }
   else if (resprops) {

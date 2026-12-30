@@ -2946,10 +2946,16 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		}
 	}
 	at := slices.IndexFunc(wrappers, func(key string) bool { return key != "" && holdsRecord(partprops[key], key) })
+	// One record with an id of its own wraps none, as a place is no wrapper of its `location`.
+	ownID := false
+	for key, prop := range partprops {
+		snake := Snakify(key)
+		ownID = ownID || ("list" != opname && required == nil && ("id" == snake || ename+"_id" == snake) && !isEntityWrapperProp(prop))
+	}
 
 	if listed != "" {
 		res = "`body." + listed + "`"
-	} else if named && 0 <= at {
+	} else if named && !ownID && 0 <= at {
 		res = "`body." + wrappers[at] + "`"
 	} else if resprops != nil {
 		// One record is read with what it inherits, as each Azure resource its id.
