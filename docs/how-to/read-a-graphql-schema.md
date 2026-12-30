@@ -82,3 +82,10 @@ gq: {
 
 [The model reference](../reference/model.md#modelarg) describes how `vars`
 reads a call's arguments and what `doc` selects.
+
+Several fields can be one operation of an entity and require the same
+arguments. In the Linear API `issues` and `issueSearch` both list issues, and
+neither requires one. The field that names the entity is the plain `list`,
+and `issueSearch` takes the action `search`, after its own word, so a client
+reaches it with `$action: 'search'` in the call. [Points with one selector](../reference/model.md#points-with-one-selector)
+has the rule, and the build logs each action it gives.
