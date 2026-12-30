@@ -1992,6 +1992,42 @@ function flowPoint(spec) {
         });
     }
 });
+// The field an update marks, from what its body and the answers declare.
+(0, node_test_1.describe)('tsv-flow-mark', () => {
+    const rows = loadTsv('flow-mark');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const said = (cell) => '' === cell ? undefined : JSON.parse(cell);
+            const holds = (schema) => null == schema ? {} : { content: { 'application/json': { schema } } };
+            const own = [{ m: 'GET', o: '/things/{id}', answer: said(row.load) },
+                { m: 'PUT', o: '/things/{id}', body: said(row.body), answer: said(row.update) }];
+            const other = said(row.other) ?? [];
+            const routes = [...other.filter(({ o }) => o.includes('{id}')), ...own,
+                ...other.filter(({ o }) => !o.includes('{id}'))];
+            const points = (method) => routes.filter(({ m }) => m === method)
+                .map(({ m, o }) => ({ ...flowPoint(o), k: 'http', m, o }));
+            const ment = { name: 'thing', fields: {}, op: {
+                    load: { name: 'load', points: points('GET') },
+                    update: { name: 'update', points: points('PUT') },
+                } };
+            const flow = { name: 'BasicThingFlow', entity: 'thing', kind: 'basic', step: [] };
+            const def = { paths: {} };
+            for (const { m, o, body, answer } of routes) {
+                def.paths[o] = { ...def.paths[o], [m.toLowerCase()]: {
+                        ...(null == body ? {} : { requestBody: holds(body) }), responses: { 200: holds(answer) },
+                    } };
+            }
+            const ctx = {
+                apimodel: { main: { kit: { entity: { thing: ment }, flow: { BasicThingFlow: flow } } } },
+                def, guide: {}, log: { debug: () => undefined },
+            };
+            await (0, field_1.fieldTransform)(ctx);
+            await (0, flowstep_1.flowstepTransform)(ctx);
+            node_assert_1.default.strictEqual(flow.step.find((step) => 'update' === step.o).i.textfield ?? null, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-guide-security', () => {
     const rows = loadTsv('guide-security');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

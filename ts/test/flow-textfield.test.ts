@@ -60,7 +60,7 @@ function entityWith(first: any) {
       first,
       { n: 'id', t: '`$STRING`', r: true },
       { n: 'kind', t: '`$STRING`', r: true },
-      { n: 'name', t: '`$STRING`', r: true },
+      { n: 'orbit', t: '`$STRING`', r: true },
     ].map(f => [f.n, f])),
     id: { name: 'id', field: 'id' },
     op: {
@@ -170,7 +170,7 @@ describe('flow-patch', () => {
       }
 
       assert.deepStrictEqual(flow.BasicNoteFlow.step[3], {
-        i: { ref: 'note_ref01', srcdatavar: 'note_ref01_data', suffix: '_pt0', textfield: 'body' },
+        i: { ref: 'note_ref01', srcdatavar: 'note_ref01_data', suffix: '_pt0', textfield: 'title' },
         o: 'patch',
         s: [{ apply: 'TextFieldMark', def: { mark: 'Mark01-note_ref01' } }],
       })

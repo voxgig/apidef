@@ -44,6 +44,7 @@ import type {
   ModelEntity,
   ModelEntityFlow,
   ModelEntityFlowStep,
+  ModelField,
   ModelFlowFile,
   ModelOp,
 } from '../model'
@@ -327,7 +328,7 @@ function markArgs(
   return {
     input: {
       ref,
-      textfield: firstTextField(ent, op)?.n,
+      textfield: markField(ent, op, mark)?.n,
       suffix,
       srcdatavar: ref + '_data',
     },
@@ -391,31 +392,42 @@ const removeStep: MakeFlowStep = (
 }
 
 
-function firstTextField(ent: ModelEntity, op?: ModelOp) {
-  const paramNames: Record<string, boolean> = {}
-  each((op as any)?.points).forEach((pt: any) => {
-    each(pt?.g?.params).forEach((p: any) => {
-      if (p && null != p.n) {
-        paramNames[p.n] = true
-      }
-    })
-  })
+// The names of fields that hold a person's words, which a server seldom checks.
+const WORDS = ['description', 'summary', 'title', 'subtitle', 'note', 'comment', 'message', 'text',
+  'body', 'content', 'label', 'name']
 
+const SECRET = /secret|passw|token|credential|api_?key|private_?key/i
+
+
+// The points a step on a known record may reach: each without an action that takes the
+// record's id, or, where none does, the one a call without arguments reaches.
+function recordPoints(points: any[] | undefined): any[] {
+  const keyed = (points ?? []).filter((point) => null == point?.q?.$action &&
+    (point?.g?.params ?? []).some((param: any) => 'id' === param.n))
+  return 0 < keyed.length ? keyed : [plainPoint(points) ?? {}]
+}
+
+
+// The text field that an update writes a mark into, and that a live test then reads back:
+// one that each point the update may reach takes, without rules for its text, long enough
+// for the mark, a separator and a time in milliseconds, and that each point the update or a
+// load may reach gives back. A point that doesn't declare it leaves the entity's own field.
+function markField(ent: ModelEntity, op: ModelOp | undefined, mark: string): ModelField | undefined {
+  const paramNames = new Set((op?.points ?? [])
+    .flatMap((pt: any) => (pt?.g?.params ?? []).map((p: any) => p?.n)))
   const identity = identityFields(ent)
+  const writes = recordPoints(op?.points)
+  const reads = [...writes, ...recordPoints(ent.op.load?.points)]
+  const free = (name: string) =>
+    writes.every(({ text$ }) => null == text$ || mark.length + 14 <= (text$[name] ?? 0)) &&
+    reads.every(({ answer$ }) => null == answer$ || answer$.has(name))
 
-  const fields = Object.keys(ent.fields).sort().map(n => ent.fields[n])
-  for (let fI = 0; fI < fields.length; fI++) {
-    const field = fields[fI]
-    // NOT A readOnly FIELD, NOR A FILE. The flow writes this one and then
-    // asserts the mark comes back, which a field the client may not send, or
-    // one holding bytes, never does. Fields are sorted by name, so the choice
-    // is alphabetical accident: solar's planet, once its spec declared the
-    // server-assigned `forbidReason`, marked that instead of `kind`.
-    if ('`$STRING`' === nonNullType(field.t) && true !== identity[field.n] && true !== field.ro &&
-      'binary' !== field.fo && true !== paramNames[field.n]) {
-      return field
-    }
-  }
+  const fields = Object.keys(ent.fields).sort().map(n => ent.fields[n]).filter((field) =>
+    '`$STRING`' === nonNullType(field.t) && true !== identity[field.n] && true !== field.ro &&
+    null == field.fo && !paramNames.has(field.n) && !SECRET.test(field.n) && free(field.n))
+
+  return fields.find((field) => field.n === WORDS.find((name) => fields.some((f) => name === f.n))) ??
+    fields[0]
 }
 
 

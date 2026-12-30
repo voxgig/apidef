@@ -2441,6 +2441,45 @@ describe('tsv-flow-textfield', () => {
 })
 
 
+// The field an update marks, from what its body and the answers declare.
+describe('tsv-flow-mark', () => {
+  const rows = loadTsv('flow-mark')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const said = (cell: string) => '' === cell ? undefined : JSON.parse(cell)
+      const holds = (schema: any) => null == schema ? {} : { content: { 'application/json': { schema } } }
+      const own = [{ m: 'GET', o: '/things/{id}', answer: said(row.load) },
+        { m: 'PUT', o: '/things/{id}', body: said(row.body), answer: said(row.update) }]
+      const other: any[] = said(row.other) ?? []
+      const routes: any[] = [...other.filter(({ o }) => o.includes('{id}')), ...own,
+        ...other.filter(({ o }) => !o.includes('{id}'))]
+      const points = (method: string) => routes.filter(({ m }) => m === method)
+        .map(({ m, o }) => ({ ...flowPoint(o), k: 'http', m, o }))
+      const ment: any = { name: 'thing', fields: {}, op: {
+        load: { name: 'load', points: points('GET') },
+        update: { name: 'update', points: points('PUT') },
+      } }
+      const flow = { name: 'BasicThingFlow', entity: 'thing', kind: 'basic', step: [] as any[] }
+      const def: any = { paths: {} }
+      for (const { m, o, body, answer } of routes) {
+        def.paths[o] = { ...def.paths[o], [m.toLowerCase()]: {
+          ...(null == body ? {} : { requestBody: holds(body) }), responses: { 200: holds(answer) },
+        } }
+      }
+      const ctx: any = {
+        apimodel: { main: { kit: { entity: { thing: ment }, flow: { BasicThingFlow: flow } } } },
+        def, guide: {}, log: { debug: () => undefined },
+      }
+      await fieldTransform(ctx)
+      await flowstepTransform(ctx)
+      assert.strictEqual(flow.step.find((step: any) => 'update' === step.o).i.textfield ?? null,
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-guide-security', () => {
   const rows = loadTsv('guide-security')
   test('has rows', () => assert.ok(0 < rows.length))

@@ -1308,14 +1308,29 @@ mark, with the suffix `_pt0` where the update has `_up0`. An entity keeps a `pat
 routes of `ts/test/def/patch-flow-def.json` take both methods, and their
 flows carry both steps.
 
-The update and patch steps each name the field they mark in `i.textfield`:
-the first field by name whose type is a string, `` `$STRING` `` alone or
-with `` `$NULL` ``, that a client may send and that holds no file. It is
-never a parameter of that operation, and never a field that holds the
-record's identity: `id`, the identity's `field`, a composite part, or the
-record field a part is read from. Without such a field the step marks none.
-`test/flow-textfield.tsv` and `test/flow-step.tsv` pin each case, and
-`ts/test/flow-step.json` pins every step whole.
+The update and patch steps each name the field they mark in `i.textfield`. A
+live test writes the mark into it and reads it back. It is a string field,
+`` `$STRING` `` alone or with `` `$NULL` ``, that the body of the step's point
+takes as a text. The answers of that operation and of the `load` hold it too,
+where the definition says what they hold. Where several points without an
+action take the record's `id`, all this holds for each of them. These fields
+are never marked:
+
+- one with an `enum`, a `const`, a `format`, or a `pattern`, or with a
+  `maxLength` that leaves no room for the mark
+- one that a client may not send
+- a parameter of that operation
+- one that holds the record's identity: `id`, the identity's `field`, a
+  composite part, or the record field a part is read from
+- one with a name such as `password`, `access_token`, or `api_key`, which a
+  server doesn't give back
+
+Of the others, the step takes the first in this list, and without one of these
+names the first by name: `description`, `summary`, `title`, `subtitle`, `note`,
+`comment`, `message`, `text`, `body`, `content`, `label`, `name`. Without any
+field left the step marks none. `test/flow-mark.tsv`, `test/flow-textfield.tsv`,
+and `test/flow-step.tsv` pin each case, and `ts/test/flow-step.json` pins every
+step whole.
 
 A basic flow sets `a: false` on a step whose point sends or answers a body
 that is not JSON, such as a raw, multipart, or form body. The step reads the

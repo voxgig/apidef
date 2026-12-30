@@ -65,11 +65,18 @@ const fieldTransform: Transform = async function(
             copies.push(found.copy)
           }
 
+          const answered = new Set<string>()
           for (const fielddef of found.defs) {
             const opfield = modelField(fielddef)
             ;(wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String((fielddef as any).key$))
             addField(fields, opfield)
             said.push(declaration(mop, opfield, fielddef))
+            if (true !== (fielddef as any).sent$) {
+              answered.add(opfield.n)
+            }
+          }
+          if (0 < answered.size) {
+            ;(mpoint as any).answer$ = answered
           }
         }
       }
@@ -94,6 +101,12 @@ const fieldTransform: Transform = async function(
         if (null != br) {
           mpoint.br = br
         }
+      }
+    }
+
+    for (const opname of ['update', 'patch'] as OpName[]) {
+      for (const mpoint of ment.op[opname]?.points ?? []) {
+        ;(mpoint as any).text$ = freeTexts(def, mpoint, guideMedia(guide, entname, opname, mpoint).body)
       }
     }
 
@@ -882,6 +895,26 @@ function bodyRequires(def: any, mpoint: ModelPoint, media?: string): string[] | 
 }
 
 
+// The fields of a point's body that take any text, with no enum, format or pattern, each with
+// how long the text may be. Undefined where the definition doesn't say what the body holds.
+function freeTexts(def: any, mpoint: ModelPoint, media?: string): Record<string, number> | undefined {
+  const sent = graphqlSent(mpoint, def) ?? composedFields(requestFieldSchema(def, mpoint, media))
+  if (0 === sent.length && !Array.isArray(mpoint.bf) && 'graphql' !== mpoint.k &&
+    true !== mpoint.nb && 'raw' !== mpoint.rb?.kind) {
+    return undefined
+  }
+  const texts: Record<string, number> = Object.create(null)
+  for (const fd of sent as any[]) {
+    const types: any[] = [modelField(fd).t as any].flat(2)
+    if (types.some((type) => '`$STRING`' === type || '`$ANY`' === type) &&
+      true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
+      texts[fieldName(fd.key$)] = fd.maxLength ?? Infinity
+    }
+  }
+  return texts
+}
+
+
 // GraphQL entity fields come straight from the object type: every
 // non-deprecated scalar field, minus any that require arguments (selecting
 // `download(format: Format!)` without binding its argument makes every
@@ -947,6 +980,7 @@ function graphqlSent(mpoint: ModelPoint, def: any): SchemaDef[] | undefined {
   return requestFields(mpoint, def)?.map((field: any) => ({
     key$: field.name,
     type: valueType(field, def),
+    enum: def.types?.[field.type]?.values,
     required: mustHave(field),
     description: field.desc,
     deprecated: field.deprecated,

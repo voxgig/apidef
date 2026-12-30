@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -49,6 +50,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				if held != nil {
 					copies = append(copies, held)
 				}
+				answered := map[string]bool{}
 				for _, fielddef := range fielddefs {
 					opfield := modelField(fielddef)
 					n, _ := opfield["n"].(string)
@@ -58,6 +60,12 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					wires[n][fmt.Sprint(fielddef["key$"])] = true
 					addField(fields, opfield)
 					said = append(said, declaration(opname, opfield, fielddef))
+					if fielddef["sent$"] != true {
+						answered[n] = true
+					}
+				}
+				if len(answered) > 0 {
+					mtarget["answer$"] = answered
 				}
 			}
 		}
@@ -94,6 +102,21 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
 				if br := bodyRequires(def, mtarget, media); br != nil {
 					mtarget["br"] = br
+				}
+			}
+		}
+
+		for _, opname := range []string{"update", "patch"} {
+			mop, _ := opMap[opname].(map[string]any)
+			points, _ := mop["points"].([]any)
+			for _, pt := range points {
+				mtarget, _ := pt.(map[string]any)
+				if mtarget == nil {
+					continue
+				}
+				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
+				if texts := freeTexts(def, mtarget, media); texts != nil {
+					mtarget["text$"] = texts
 				}
 			}
 		}
@@ -856,6 +879,44 @@ func bodyRequires(def map[string]any, mtarget map[string]any, media string) any 
 		return false
 	}
 	return out
+}
+
+// freeTexts mirrors ts/src/transform/field.ts: the fields of a point's body
+// that take any text, with no enum, format or pattern, each with how long the
+// text may be; nil where the definition doesn't say what the body holds.
+func freeTexts(def map[string]any, mtarget map[string]any, media string) map[string]int {
+	sent := composedFields(requestFieldSchema(def, mtarget, media))
+	_, listed := mtarget["bf"].([]any)
+	rb, _ := mtarget["rb"].(map[string]any)
+	if len(sent) == 0 && !listed && mtarget["nb"] != true && rb["kind"] != "raw" {
+		return nil
+	}
+	texts := map[string]int{}
+	for _, fd := range sent {
+		if takesText(modelField(fd)["t"]) && fd["readOnly"] != true &&
+			fd["enum"] == nil && fd["const"] == nil && fd["format"] == nil && fd["pattern"] == nil {
+			longest, bound := boundOf(fd["maxLength"])
+			if !bound {
+				longest = math.MaxInt
+			}
+			texts[fieldName(fmt.Sprint(fd["key$"]))] = longest
+		}
+	}
+	return texts
+}
+
+// takesText tells whether a field of this type takes a text.
+func takesText(ftype any) bool {
+	members := []any{ftype}
+	if union, _ := ftype.([]any); len(union) > 1 {
+		members, _ = union[1].([]any)
+	}
+	for _, member := range members {
+		if member == validCanon["string"] || member == validCanon["any"] {
+			return true
+		}
+	}
+	return false
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every

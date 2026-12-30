@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -300,8 +301,8 @@ func changeStep(opname string, op, ent map[string]any, ref, suffix, mark string)
 		"suffix":     suffix,
 		"srcdatavar": ref + "_data",
 	}
-	if firstTF := firstTextField(ent, op); firstTF != "" {
-		input["textfield"] = firstTF
+	if field := markField(ent, op, mark); field != "" {
+		input["textfield"] = field
 	}
 	point := plainPoint(op)
 	step := newFlowStep(opname, map[string]any{
@@ -418,41 +419,93 @@ func lookupInput(input map[string]any, name string) (any, bool) {
 	return v, ok
 }
 
-// firstTextField mirrors TS firstTextField — returns the name of the
-// first string field, nullable or not, on the entity that is not the id, not
-// readOnly and not a param of the operation. The flow writes this field and then
-// asserts the mark comes back, so a field the client may not send fails the step.
-func firstTextField(ent, op map[string]any) string {
-	paramNames := map[string]bool{}
+// markWords mirrors ts/src/transform/flowstep.ts: the names of fields that
+// hold a person's words, which a server seldom checks.
+var markWords = []string{"description", "summary", "title", "subtitle", "note", "comment",
+	"message", "text", "body", "content", "label", "name"}
+
+var secretFieldRe = regexp.MustCompile(`(?i)secret|passw|token|credential|api_?key|private_?key`)
+
+// recordPoints mirrors ts/src/transform/flowstep.ts: the points a step on a
+// known record may reach, each without an action that takes the record's id, or
+// the one a call without arguments reaches.
+func recordPoints(mop map[string]any) []map[string]any {
+	keyed := []map[string]any{}
+	points, _ := mop["points"].([]any)
+	for _, pt := range points {
+		point, _ := pt.(map[string]any)
+		q, _ := point["q"].(map[string]any)
+		if q["$action"] != nil {
+			continue
+		}
+		for _, pm := range pointParams(point) {
+			if pm["n"] == "id" {
+				keyed = append(keyed, point)
+				break
+			}
+		}
+	}
+	if len(keyed) > 0 {
+		return keyed
+	}
+	return []map[string]any{plainPoint(mop)}
+}
+
+// markField mirrors ts/src/transform/flowstep.ts: the name of the text field
+// that an update writes a mark into, one each point it may reach takes, without
+// rules for its text, long enough for the mark, a separator and a time in
+// milliseconds, and that the update and a load give back; "" for none.
+func markField(ent, op map[string]any, mark string) string {
+	taken := identityFields(ent)
 	points, _ := op["points"].([]any)
 	for _, pt := range points {
 		point, _ := pt.(map[string]any)
 		for _, pm := range pointParams(point) {
 			if name, ok := pm["n"].(string); ok {
-				paramNames[name] = true
+				taken[name] = true
 			}
 		}
 	}
+	opmap, _ := ent["op"].(map[string]any)
+	load, _ := opmap["load"].(map[string]any)
+	writes := recordPoints(op)
+	reads := append(recordPoints(load), writes...)
+	free := func(name string) bool {
+		for _, point := range writes {
+			if texts, told := point["text$"].(map[string]int); told && texts[name] < len(mark)+14 {
+				return false
+			}
+		}
+		for _, point := range reads {
+			if answered, told := point["answer$"].(map[string]bool); told && !answered[name] {
+				return false
+			}
+		}
+		return true
+	}
 
-	identity := identityFields(ent)
-
+	names := map[string]bool{}
+	first := ""
 	fields, _ := ent["fields"].(map[string]any)
-	for _, name := range sortedKeys(fields) {
-		f := fields[name]
-		fm, _ := f.(map[string]any)
-		if fm == nil {
+	for _, key := range sortedKeys(fields) {
+		field, _ := fields[key].(map[string]any)
+		name, _ := field["n"].(string)
+		ftype, _ := nonNullType(field["t"])
+		if ftype != "`$STRING`" || taken[name] || field["ro"] == true || field["fo"] != nil ||
+			secretFieldRe.MatchString(name) || !free(name) {
 			continue
 		}
-		ftype, _ := nonNullType(fm["t"])
-		fname, _ := fm["n"].(string)
-		if ro, _ := fm["ro"].(bool); ro || fm["fo"] == "binary" {
-			continue
-		}
-		if ftype == "`$STRING`" && !identity[fname] && !paramNames[fname] {
-			return fname
+		names[name] = true
+		if first == "" {
+			first = name
 		}
 	}
-	return ""
+	for _, word := range markWords {
+		if names[word] {
+			return word
+		}
+	}
+	return first
 }
 
 // identityFields mirrors ts/src/transform/flowstep.ts: the fields holding the
