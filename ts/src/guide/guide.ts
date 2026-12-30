@@ -543,6 +543,11 @@ function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut, re
             guideBlocks.push(`      op: ${opname}: transform: page: ${role}: *${qt(read)}|top`)
           }
         }
+        items(op.transform?.page?.param ?? {}).map(([part, name]: [string, string]) =>
+          guideBlocks.push(`      op: ${opname}: transform: page: param: ${part}: *${qt(name)}|top`))
+        if (null != op.transform?.page?.start) {
+          guideBlocks.push(`      op: ${opname}: transform: page: start: *${op.transform.page.start}|top`)
+        }
         items(op.link ?? {}).map(([url, link]: [string, GuideLink]) =>
           guideBlocks.push(...linkLines(`op: ${opname}: link: ${qs(url)}: `, link)))
       })

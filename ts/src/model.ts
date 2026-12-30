@@ -117,7 +117,8 @@ type ModelArg = {
 }
 
 
-// Where a list's page keeps its metadata, as body paths beside `t.res`.
+// Where a list's page keeps its metadata, as body paths beside `t.res`, and
+// the parameters that ask for a page, each by its name on the wire.
 type ModelPage = {
   total?: string
   cursor?: string
@@ -125,6 +126,8 @@ type ModelPage = {
   next?: string
   pages?: string
   size?: string
+  param?: { page?: string, limit?: string, cursor?: string }
+  start?: number
 }
 
 

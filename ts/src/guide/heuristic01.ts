@@ -11,7 +11,7 @@ import {
   isEntityWrapperProp, mayBeScalar, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
   propIsList, statesArray, listItems, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
-  itemEnvelopeTransform, answersPage, pageRecords, answersRecordMap, pageTransform,
+  itemEnvelopeTransform, answersPage, pageRecords, answersRecordMap, pageTransform, pageParams, routeParams,
   listingProps, standsAlone, isStatusWord, lessRequestProps, holdsOwnData, holdsPagePosition,
   responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
@@ -1792,8 +1792,9 @@ function bodyKey(res: any): string | undefined {
 
 const LIST_NAME_RE = /^(results?|items|records|data|entries|values?|objects|list|content)$/i
 
-// Of several lists, the one named for the route, from its last word back, as
-// the `rankings` of `/event/{key}/rankings`, else a page's one by a common name.
+// Of several lists, the one the route's last word names, as the `rankings` of
+// `/event/{key}/rankings`, else a page's one of a common name, else the one an
+// earlier word names, back to the last parameter.
 function routeRecordList(props: any, path: string, rescmp?: string): string | null {
   const lists = recordLists(props ?? {}).filter((k: string) => !isStatusWord(k) &&
     (null == rescmp || listItems(props[k])?.['x-ref'] !== rescmp))
@@ -1801,17 +1802,15 @@ function routeRecordList(props: any, path: string, rescmp?: string): string | nu
     return null
   }
   const only = (found: string[]) => 1 === found.length ? found[0] : null
-  const words = path.split('/').filter((part: string) => '' !== part && !isParam(part))
-    .flatMap((part: string) => part.split(':')).map(canonize).filter((word: string) => '' !== word)
-  for (const word of words.reverse()) {
-    const exact = lists.filter((k: string) => canonize(k) === word)
-    const near = lists.filter((k: string) => canonize(k).endsWith('_' + word) || word.endsWith('_' + canonize(k)))
-    if (0 < exact.length + near.length) {
-      return only(exact) ?? only(near)
-    }
-  }
-  return holdsOwnData(props) && !holdsPagePosition(props) ? null :
+  const named = (word: string) => only(lists.filter((k: string) => canonize(k) === word)) ??
+    only(lists.filter((k: string) => canonize(k).endsWith('_' + word) || word.endsWith('_' + canonize(k))))
+  const parts = path.split(/[/:]/).filter((part: string) => '' !== part)
+  const [last, ...earlier] = parts.slice(1 + parts.map((part) => isParam(part)).lastIndexOf(true)).map(canonize)
+    .filter((word: string) => '' !== word && !READ_VERBS.includes(word)).reverse()
+  const common = holdsOwnData(props) && !holdsPagePosition(props) ? null :
     only(lists.filter((k: string) => LIST_NAME_RE.test(k)))
+  return (null == last ? null : named(last)) ?? common ??
+    earlier.map(named).find((k: string | null) => null != k) ?? null
 }
 
 
@@ -1861,8 +1860,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   // project, and may declare properties of its own beside them.
   const partprops = mergedProperties(resschema)
 
-  const listed = 'list' !== opname ? null : entityRecordList(data, partprops, entdesc.name, rescmp) ??
-    routeRecordList(partprops, pathStr, rescmp)
+  const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null
 
   // A list reads records, so an object named for the entity does not win over
   // a list of them beside it, such as the matches beside the competition a
@@ -1919,6 +1917,12 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
     if (envelope) {
       res = '`body.' + envelope + '`'
     }
+  }
+
+  // One of several lists, chosen by its name alone, gives way to the route's.
+  if ('list' === opname && !listed && recordLists(partprops ?? {}).includes(bodyKey(res) ?? '')) {
+    const routed = routeRecordList(partprops, pathStr, rescmp)
+    res = null == routed ? res : '`body.' + routed + '`'
   }
 
   // An item that is the entity's own component is the record, as above.
@@ -1998,11 +2002,13 @@ function ResolveTransform(spec: TaskSpec) {
   if ('list' === opname) {
     warnListBody(spec.ctx, methodName, pathStr, transform.res, read.props, read.listed)
 
-    // The page a list reads its records from keeps its metadata beside them.
+    // The page a list reads its records from keeps its metadata beside them,
+    // and its operation declares the parameters that ask for another one.
     const reads = bodyKey(transform.res)
-    const page = null != reads && true === propIsList(read.props?.[reads]) ?
+    const held = null != reads && true === propIsList(read.props?.[reads]) ?
       pageTransform(read.props, reads) : undefined
-    if (null != page) {
+    const page = { ...held, ...pageParams(askedNames(spec.data.def, mdesc), held) }
+    if (0 < keysof(page).length) {
       transform.page = page
     }
   }
@@ -3689,6 +3695,16 @@ function entityPathMatch_tpp(
 function getRequestBodySchema(def: any, mdesc: any) {
   return requestSchema(def, mdesc.method, mdesc.path) ?? mdesc.requestBody?.schema
 }
+
+// What a caller can ask an operation with, by its name on the wire: the
+// parameters of the query and the fields of a body.
+function askedNames(def: any, mdesc: any): Record<string, any> {
+  const query = routeParams(def?.paths?.[mdesc.path], mdesc)
+    .filter((param: any) => 'query' === param?.in && 'string' === typeof param.name)
+    .map((param: any) => [param.name, param.schema ?? param])
+  return { ...mergedProperties(getRequestBodySchema(def, mdesc)), ...Object.fromEntries(query) }
+}
+
 
 // The response an operation's result is read from, down to an Accepted
 // response when nothing else answers, whose body may be the job it queued.

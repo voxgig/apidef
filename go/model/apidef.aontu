@@ -161,6 +161,12 @@ main: kit: type: type({ # Reusable model types.
         next?: string # The link to the next page, or the object that holds it.
         pages?: string # How many pages there are.
         size?: string # How many records a page holds.
+        param?: { # The parameters that ask for a page, each by its name on the wire.
+          page?: string # The number of the page.
+          limit?: string # How many records it may hold.
+          cursor?: string # The cursor an answer gave.
+        }
+        start?: integer # The number of the first page, where it is not one.
       }
     }
     g: { # Arguments grouped by request location.

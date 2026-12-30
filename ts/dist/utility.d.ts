@@ -1,4 +1,5 @@
 import type { FsUtil, Log, Warner } from './types';
+import type { ModelPage } from './model';
 declare const sortedKeys: (obj: any) => string[];
 declare const sortedEntries: (obj: any) => [string, any][];
 declare const quoteKey: (k: string) => string;
@@ -143,10 +144,14 @@ declare function listingProps(resprops: any, pathStr: string): string[];
 declare function envelopeItemRef(schema: any, opname: string): string | null;
 declare function strictEnvelopeProp(props: any, opname: string): string | null;
 declare function composedEnvelopeProp(schema: any, opname: string): string | null;
-declare function pageRecords(schema: any): any;
+declare function pageRecords(schema: any, beside?: (name: string) => boolean): any;
 declare function holdsPage(props: any): boolean;
-declare const PAGE_ROLES: [string, string[]][];
+declare const PAGE_ROLES: [Exclude<keyof ModelPage, 'param' | 'start'>, string[]][];
 declare function pageTransform(props: any, records: string): Record<string, string> | undefined;
+declare function pageParams(declared: Record<string, any>, page?: Record<string, any>): {
+    param?: Record<string, string>;
+    start?: number;
+};
 declare function answersPage(schema: any): boolean;
 declare function answersRecordMap(schema: any): boolean;
 declare function mergedProperties(schema: any): Record<string, any> | undefined;
@@ -166,4 +171,4 @@ declare function bodyRequestTransform(schema: any, names: string[]): any;
 declare function firstSentence(text: string): string;
 declare function paramKey(param: any): string | undefined;
 declare function routeParams(pathItem: any, op: any): any[];
-export { paramKey, pathsProblem, cutOffProblem, routeParams, bodyRequestTransform, nom, getdlog, loadFile, formatJsonSrc, depluralize, pluralize, setCustomPlurals, clearCustomPlurals, find, capture, pathMatch, makeWarner, formatJSONIC, validator, isFileType, nonNullType, VALID_CANON, CANON_ONE, canonize, isParam, canonizeField, fieldName, canonizeCmpName, nearMiss, nearMissText, sameName, CMP_REF_RE, cmpRefName, READ_METHODS, stripSchemaNamespace, sanitizeSlug, slugToPascalCase, transliterate, cleanComponentName, wrapperOf, literalName, paramOf, paramNoun, guideActive, GUIDE_OPS, guideOpName, opsNamed, activeActions, authExchangeOp, specSecuredByDefault, ensureMinEntityName, inferFieldType, normalizeFieldName, canonizeParam, paramName, renameTarget, humanTitle, foldName, prefixLeadingDigit, guardPrototypeName, guideParts, guidePath, selectorParts, pathFormats, selectorPath, stripOperationVerb, debugpath, debugpathOn, findPathsWithPrefix, writeFileSyncWarn, removeLegacyAon, ownModelFile, gcModelFiles, warnOnError, relativizePath, getModelPath, sortedKeys, quoteKey, jsonContent, responseSchema, rangeResponse, cmpNamespace, stripNamespace, wordBreaks, PARAM_NOUN_SUFFIX_RE, sortedEntries, collapseScalarAllOf, isEntityWrapperProp, isObjectSchema, mayBeScalar, itemEnvelopeKey, itemEnvelopeTransform, itemEnvelopeOf, envelopeProp, standsAlone, isStatusWord, lessRequestProps, strictEnvelopeProp, recordLists, singleEnvelope, envelopeItemRef, composedEnvelopeProp, pageRecords, holdsPage, holdsPagePosition, holdsOwnData, pageTransform, PAGE_ROLES, answersPage, listingProps, answersRecordMap, propIsList, statesArray, listItems, mergedProperties, mergedRequired, closedBodyTransform, requestWrapperOf, untaggedUnionBranches, scanUntaggedUnion, firstSentence, resplitFromCmp, };
+export { paramKey, pathsProblem, cutOffProblem, routeParams, bodyRequestTransform, nom, getdlog, loadFile, formatJsonSrc, depluralize, pluralize, setCustomPlurals, clearCustomPlurals, find, capture, pathMatch, makeWarner, formatJSONIC, validator, isFileType, nonNullType, VALID_CANON, CANON_ONE, canonize, isParam, canonizeField, fieldName, canonizeCmpName, nearMiss, nearMissText, sameName, CMP_REF_RE, cmpRefName, READ_METHODS, stripSchemaNamespace, sanitizeSlug, slugToPascalCase, transliterate, cleanComponentName, wrapperOf, literalName, paramOf, paramNoun, guideActive, GUIDE_OPS, guideOpName, opsNamed, activeActions, authExchangeOp, specSecuredByDefault, ensureMinEntityName, inferFieldType, normalizeFieldName, canonizeParam, paramName, renameTarget, humanTitle, foldName, prefixLeadingDigit, guardPrototypeName, guideParts, guidePath, selectorParts, pathFormats, selectorPath, stripOperationVerb, debugpath, debugpathOn, findPathsWithPrefix, writeFileSyncWarn, removeLegacyAon, ownModelFile, gcModelFiles, warnOnError, relativizePath, getModelPath, sortedKeys, quoteKey, jsonContent, responseSchema, rangeResponse, cmpNamespace, stripNamespace, wordBreaks, PARAM_NOUN_SUFFIX_RE, sortedEntries, collapseScalarAllOf, isEntityWrapperProp, isObjectSchema, mayBeScalar, itemEnvelopeKey, itemEnvelopeTransform, itemEnvelopeOf, envelopeProp, standsAlone, isStatusWord, lessRequestProps, strictEnvelopeProp, recordLists, singleEnvelope, envelopeItemRef, composedEnvelopeProp, pageRecords, holdsPage, holdsPagePosition, holdsOwnData, pageTransform, pageParams, PAGE_ROLES, answersPage, listingProps, answersRecordMap, propIsList, statesArray, listItems, mergedProperties, mergedRequired, closedBodyTransform, requestWrapperOf, untaggedUnionBranches, scanUntaggedUnion, firstSentence, resplitFromCmp, };

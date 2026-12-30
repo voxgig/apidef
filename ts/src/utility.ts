@@ -21,6 +21,8 @@ import type {
   Warner,
 } from './types'
 
+import type { ModelPage } from './model'
+
 import { nodeKeys } from './decycle'
 
 
@@ -2915,7 +2917,6 @@ const ENVELOPE_PAGING_PROPS = new Set([
   'prevurl', 'hasmore', 'hasnext', 'hasprevious', 'object', 'url',
   'currentpage', 'marker', 'nextmarker', 'prevmarker', 'pagetoken', 'istruncated',
   'maxitems', 'maxresults', 'position', 'totalelements', 'totalentries', 'totalrecords',
-  'startat', 'startindex', 'itemsperpage', 'nextlink', 'prevlink', 'previouslink',
 ])
 
 
@@ -2982,9 +2983,13 @@ const PAGE_POSITION_PROPS = new Set([
 ])
 
 
+function isPagePositionProp(name: string): boolean {
+  return PAGE_POSITION_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''))
+}
+
+
 function holdsPagePosition(resprops: any): boolean {
-  return keysof(resprops).some((k: string) =>
-    PAGE_POSITION_PROPS.has(k.toLowerCase().replace(/[_-]/g, '')) &&
+  return keysof(resprops).some((k: string) => isPagePositionProp(k) &&
     !isObjectSchema(resprops[k]) && true !== propIsList(resprops[k]))
 }
 
@@ -3093,7 +3098,7 @@ function composedEnvelopeProp(schema: any, opname: string): string | null {
 // a list of records, else the one list of them a list unwraps, beside nothing
 // but status, paging and the page's own metadata. An `id` beside the list
 // makes the response a record that holds one, and answers no page.
-function pageRecords(schema: any): any {
+function pageRecords(schema: any, beside: (name: string) => boolean = isEnvelopePageProp): any {
   if (null == schema || 'object' !== typeof schema) {
     return null
   }
@@ -3110,7 +3115,7 @@ function pageRecords(schema: any): any {
   }
 
   return keysof(props).every((k: string) =>
-    k === key || isEnvelopePageProp(k) || isEnvelopeStatusProp(k)) ? props[key] : null
+    k === key || beside(k) || isEnvelopeStatusProp(k)) ? props[key] : null
 }
 
 
@@ -3120,19 +3125,42 @@ function holdsPage(props: any): boolean {
   const keys = keysof(props ?? {})
   const lists = keys.filter((k: string) => true === propIsList(props[k]))
   return 1 === lists.length && keys.every((k: string) =>
-    k === lists[0] || isEnvelopePageProp(k) || isEnvelopeStatusProp(k))
+    k === lists[0] || isPageProp(k) || isEnvelopeStatusProp(k))
+}
+
+
+// What a page states beside its records. Azure's `nextLink` does not name an
+// entity after the records, as the paging names do.
+function isPageProp(name: string): boolean {
+  return isEnvelopePageProp(name) || isPagePositionProp(name) || isPageRoleName(name)
 }
 
 
 // The names that hold each part of a page's metadata, preferred first.
-const PAGE_ROLES: [string, string[]][] = [
-  ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'count']],
-  ['cursor', ['nextcursor', 'cursor', 'nextpagetoken', 'nexttoken', 'endcursor']],
-  ['more', ['hasmore', 'hasnext', 'hasnextpage']],
-  ['next', ['next', 'nexturl', 'nextlink', 'nextpageurl']],
-  ['pages', ['totalpages', 'pagecount', 'lastpage', 'numpages', 'pages']],
-  ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit']],
+const PAGE_ROLES: [Exclude<keyof ModelPage, 'param' | 'start'>, string[]][] = [
+  ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'totalelements', 'totalentries',
+    'totalrecords', 'totalrecordcount', 'totalrowcount', 'totalrows', 'totalsize', 'itemstotal', 'count']],
+  ['cursor', ['nextcursor', 'cursor', 'nextpagetoken', 'nexttoken', 'endcursor', 'nextmarker',
+    'nextcontinuationtoken', 'continuationtoken', 'continue', 'skiptoken', 'pagetoken', 'marker']],
+  ['more', ['hasmore', 'hasnext', 'hasnextpage', 'hasmoreresults', 'istruncated']],
+  ['next', ['next', 'nexturl', 'nextlink', 'nextpageurl', 'nextpageuri', 'nextpagelink', 'nextpageapi',
+    'nexthref', 'nexturi', '@odata.nextlink', 'odata.nextlink']],
+  ['pages', ['totalpages', 'pagecount', 'lastpage', 'numpages', 'pages', 'pagestotal', 'pagetotal']],
+  ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit', 'resultsperpage', 'pagelen']],
 ]
+
+// The objects beside its records that can hold a page's metadata.
+const PAGE_HOLDER_RE = /^(meta|links|page|range)$|(metadata|pagination|paging|page(info|meta|details))$/
+
+// The parameters that take a page back, preferred first. The plain sizes are
+// one only as a number.
+const PAGE_NUMBER_PARAMS = ['page', 'pagenumber', 'pageno', 'pagenum', 'currentpage', 'page[number]']
+const PAGE_SIZE_PARAMS = ['limit', 'perpage', 'pagesize', 'page[size]', 'page[limit]', 'maxresults', 'maxitems',
+  'itemsperpage', 'resultsperpage', 'pagelimit', '$top']
+const PLAIN_SIZE_PARAMS = ['size', 'count', 'take', 'top', 'rows', 'max']
+const PAGE_CURSOR_PARAMS = ['cursor', 'pagetoken', 'nextpagetoken', 'nexttoken', 'nextcursor', 'paginationtoken',
+  'continuationtoken', 'continue', 'marker', 'startcursor', 'startingafter', 'after', '$skiptoken', 'skiptoken',
+  'starttoken', 'startingtoken', 'exclusivestartkey', 'startkey', 'bookmark', 'scrollid', 'token']
 
 
 function isPageRoleName(name: string): boolean {
@@ -3160,7 +3188,8 @@ function pageTransform(props: any, records: string): Record<string, string> | un
   }
   const levels: [string, any][] = [['', props]]
   for (const k of keysof(props)) {
-    const meta = k !== records && isPageMetaProp(k) ? mergedProperties(props[k]) : undefined
+    const meta = k !== records && PAGE_HOLDER_RE.test(k.toLowerCase().replace(/[_-]/g, '')) ?
+      mergedProperties(props[k]) : undefined
     if (null != meta) {
       levels.push([k + '.', meta])
     }
@@ -3193,9 +3222,40 @@ function pageTransform(props: any, records: string): Record<string, string> | un
 }
 
 
+// The declared parameters that ask for a page, where they have another name
+// than `page`, `limit` and `cursor`: its number, its size, and what takes back
+// the cursor an answer gave. A page number whose default is zero starts there.
+function pageParams(declared: Record<string, any>, page?: Record<string, any>):
+  { param?: Record<string, string>, start?: number } {
+  const norm = (name: string) => name.toLowerCase().replace(/[_-]/g, '')
+  const names = keysof(declared)
+  const find = (name: string) => names.find((k: string) => name === norm(k))
+  const kinds = (k: string): string[] => [declared[k]?.type].flat().filter((type) => null != type && 'null' !== type)
+  const whole = (k: string) => 0 < kinds(k).length && kinds(k).every((type) => ['integer', 'number'].includes(type))
+  const single = (k: string) => !kinds(k).some((type) => ['array', 'object', 'boolean'].includes(type))
+
+  const number = PAGE_NUMBER_PARAMS.map(find).find((k) => null != k && single(k))
+  const place = page?.cursor ?? page?.next
+  const given = 'string' === typeof place ? norm(place.replace(/`/g, '').split('.').pop() ?? '') : ''
+  const known = PAGE_CURSOR_PARAMS.filter((name: string) => null != find(name))
+  const cursor = '' === given ? undefined : find(given) ?? find(given.replace(/^next/, '')) ??
+    (1 === known.length ? find(known[0]) : undefined)
+  const paged = null != number || 0 < known.length || null != find('offset') || null != find('skip')
+  const size = PAGE_SIZE_PARAMS.map(find).find((k) => null != k && single(k)) ??
+    (paged ? PLAIN_SIZE_PARAMS.map(find).find((k) => null != k && whole(k)) : undefined)
+
+  const param = Object.fromEntries(Object.entries({ page: number, limit: size, cursor })
+    .filter(([part, k]) => null != k && part !== k)) as Record<string, string>
+  return {
+    ...(0 < keysof(param).length ? { param } : {}),
+    ...(null != number && '0' === String(declared[number]?.default) ? { start: 0 } : {}),
+  }
+}
+
+
 // Records written as a union with null are what one record holds.
 function answersPage(schema: any): boolean {
-  const records = pageRecords(schema)
+  const records = pageRecords(schema, isPageProp)
   return null != records && ![records.oneOf, records.anyOf].some((members: any) =>
     Array.isArray(members) && members.some((member: any) => 'null' === member?.type))
 }
@@ -3622,6 +3682,7 @@ export {
   holdsPagePosition,
   holdsOwnData,
   pageTransform,
+  pageParams,
   PAGE_ROLES,
   answersPage,
   listingProps,

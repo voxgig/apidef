@@ -110,6 +110,12 @@ guide: entity: &: {
            next?: string
            pages?: string
            size?: string
+           param?: {
+             page?: string
+             limit?: string
+             cursor?: string
+           }
+           start?: integer
          }
        }
      }
