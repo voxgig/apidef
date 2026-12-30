@@ -21,6 +21,8 @@ import type {
   Warner,
 } from './types'
 
+import { nodeKeys } from './decycle'
+
 
 const KONSOLE_LOG = console['log']
 
@@ -1939,6 +1941,29 @@ function guideActive(node: any): boolean {
 }
 
 
+// The operations of a guide path's op map. An entry that is none of them, a verb such
+// as `merge` or a typo, is dropped WITH A WARNING: guide.aontu is the only correction
+// surface (ADR-002), so a correction that vanishes silently defeats it.
+const GUIDE_OPS = ['load', 'list', 'create', 'update', 'remove', 'patch']
+
+
+// The operation a guide path's op entry is: its key, else the one it names.
+function guideOpName(key: string, gop: any): string {
+  return GUIDE_OPS.includes(key) || 'string' !== typeof gop?.op ? key : gop.op
+}
+
+
+// The op entries of a guide path that are one of the operations, in their order.
+function opsNamed(gpath: any, ...opnames: string[]): any[] {
+  const gops = gpath?.op ?? {}
+  const keys = Object.keys(gops).sort((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)
+  return opnames.flatMap((opname) => [
+    ...keys.filter((key) => key === opname),
+    ...keys.filter((key) => key !== opname && guideOpName(key, gops[key]) === opname),
+  ]).map((key) => gops[key])
+}
+
+
 // The entries of a guide path's action map that are switched on.
 function activeActions(actions: any): Record<string, any> {
   return Object.fromEntries(Object.entries(actions ?? {})
@@ -2605,6 +2630,14 @@ function isScalarSchema(schema: any): boolean {
 }
 
 
+// A property that may hold a scalar refers to the record it may hold instead.
+function mayBeScalar(propSchema: any): boolean {
+  const prop = collapseScalarAllOf(propSchema)
+  return [prop?.type].flat().some((type: any) => SCALAR_TYPES.has(type)) ||
+    [prop?.oneOf, prop?.anyOf].flat().some((branch: any) => isScalarSchema(collapseScalarAllOf(branch)))
+}
+
+
 // A response property only "wraps" the entity when it is a structured value
 // that could contain it: an object, an array, a $ref, or a composition that
 // could hold one. A scalar that shares the entity's name is a field, however
@@ -2815,15 +2848,15 @@ function isRecordList(prop: any): boolean {
 
 // An object, or a composition with a branch that is one. A nullable string
 // written as a oneOf is not.
-function isObjectSchema(schema: any): boolean {
-  if (null == schema || 'object' !== typeof schema) {
+function isObjectSchema(schema: any, within: any[] = []): boolean {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return false
   }
   if (null != schema.$ref || null != schema.properties || 'object' === schema.type) {
     return true
   }
   return ['allOf', 'oneOf', 'anyOf'].some((k: string) =>
-    Array.isArray(schema[k]) && schema[k].some(isObjectSchema))
+    Array.isArray(schema[k]) && schema[k].some((part: any) => isObjectSchema(part, [...within, schema])))
 }
 
 
@@ -3150,6 +3183,11 @@ function isRecordSchema(schema: any): boolean {
 }
 
 
+function unionList(schema: any): any {
+  return schema?.oneOf ?? schema?.anyOf
+}
+
+
 function untaggedUnionBranches(schema: any): number {
   if (null == schema || 'object' !== typeof schema) {
     return 0
@@ -3157,7 +3195,7 @@ function untaggedUnionBranches(schema: any): number {
   if (null != schema.discriminator) {
     return 0
   }
-  const branches = schema.oneOf ?? schema.anyOf
+  const branches = unionList(schema)
   if (!Array.isArray(branches) || branches.length < 2) {
     return 0
   }
@@ -3166,27 +3204,58 @@ function untaggedUnionBranches(schema: any): number {
 }
 
 
+type ScannedNode = { schema: any, union: any, branches: number, scan: number, held?: ScannedNode[] }
+
+// Kept, because the fields of a large definition reach the same schemas.
+// `scan` numbers the last scan that met one.
+const SCANNED = new WeakMap<object, ScannedNode>()
+let scans = 0
+
+
+function scannedNode(schema: any): ScannedNode {
+  let node = SCANNED.get(schema)
+  if (undefined === node) {
+    node = { schema, union: unionList(schema), branches: untaggedUnionBranches(schema), scan: 0 }
+    SCANNED.set(schema, node)
+  }
+  return node
+}
+
+
+function heldNodes(node: ScannedNode): ScannedNode[] {
+  return node.held ??= nodeKeys(node.schema).map((key) => node.schema[key])
+    .filter((child: any) => null != child && 'object' === typeof child).map(scannedNode)
+}
+
+
 function scanUntaggedUnion(schema: any): null | { count: number, branches: number, depth: number } {
+  if (null == schema || 'object' !== typeof schema) {
+    return null
+  }
+
   const found = { count: 0, branches: 0, depth: 0 }
-  const seen = new Set<any>()
+  const scan = ++scans
+  const field = scannedNode(schema)
 
   // Level by level, so a shared schema counts at its least depth in any key order.
-  let level: any[] = [schema]
+  let level: ScannedNode[] = [field]
   for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
-    const next: any[] = []
+    const next: ScannedNode[] = []
     for (const node of level) {
-      if (null == node || 'object' !== typeof node || seen.has(node)) {
+      if (scan === node.scan) {
         continue
       }
-      seen.add(node)
+      node.scan = scan
 
-      const branches = untaggedUnionBranches(node)
-      if (0 < branches) {
+      // A cycle can reach the field's own union again, held by another object.
+      if (0 < node.branches && (0 === depth || field.union !== node.union)) {
         found.count++
-        found.branches = Math.max(found.branches, branches)
+        found.branches = Math.max(found.branches, node.branches)
         found.depth = depth
       }
-      Object.values(node).forEach((child: any) => next.push(child))
+      for (const child of heldNodes(node)) {
+        next.push(child)
+      }
     }
     level = next
   }
@@ -3197,8 +3266,8 @@ function scanUntaggedUnion(schema: any): null | { count: number, branches: numbe
 const MAX_UNION_SCAN_DEPTH = 64
 
 
-function propIsList(schema: any): boolean | null {
-  if (null == schema || 'object' !== typeof schema) {
+function propIsList(schema: any, within: any[] = []): boolean | null {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return null
   }
 
@@ -3207,12 +3276,12 @@ function propIsList(schema: any): boolean | null {
     if (0 === branches.length) {
       return null
     }
-    const first = propIsList(branches[0])
+    const first = propIsList(branches[0], [...within, schema])
     if (null == first) {
       return null
     }
     for (const branch of branches) {
-      if (propIsList(branch) !== first) {
+      if (propIsList(branch, [...within, schema]) !== first) {
         return null
       }
     }
@@ -3354,6 +3423,9 @@ export {
   paramOf,
   paramNoun,
   guideActive,
+  GUIDE_OPS,
+  guideOpName,
+  opsNamed,
   activeActions,
   authExchangeOp,
   specSecuredByDefault,
@@ -3395,6 +3467,7 @@ export {
   collapseScalarAllOf,
   isEntityWrapperProp,
   isObjectSchema,
+  mayBeScalar,
   itemEnvelopeKey,
   itemEnvelopeTransform,
   itemEnvelopeOf,

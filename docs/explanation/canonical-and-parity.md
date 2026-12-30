@@ -94,6 +94,25 @@ it as a `\ud800` escape inside every quoted string, and a reader built on
 UTF-8, the Go parser among them, reads that escape back as `U+FFFD`. So the
 model meant one name to the TypeScript tools and another to the Go ones.
 
+## A schema that refers back to itself
+
+Schemas may refer to each other in a circle, as a folder does that holds
+folders, or a revision that extends the user whose history lists it. Once
+every reference is resolved, such a definition is a graph that a plain walk
+never leaves. Both builds keep the whole graph, so that a field, a list, or a
+count is read the same in whatever order the definition lists its paths:
+
+- The TypeScript parser hides the reference that closes a circle from a walk
+  over an object's keys. A reader that names the key still reads the schema.
+- The Go parser leaves every reference in plain sight, and its readers stop
+  where they meet a schema inside itself.
+
+A schema composed of itself, such as a `oneOf` that lists itself, says nothing,
+and both builds read it as if that part were not there. The rows of
+`test/cyclic-schema.tsv` hold one definition of each shape. Both suites build
+the model of every row, and the TypeScript suite builds it with the paths in
+both orders.
+
 ## Why not generate one from the other?
 
 Transpiling TypeScript to Go (or vice versa) would couple the two to a tool

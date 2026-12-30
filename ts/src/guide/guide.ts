@@ -523,6 +523,9 @@ function writeBaseGuide(ctx: ApiDefContext, baseguide: Guide, leave: LeftOut, re
         }
         guideBlocks.push(`      op: ${opname}: method: *${op.method}` +
           sw(0 < op.why_op.length ? '  # ' + op.why_op : ''))
+        if (null != op.op) {
+          guideBlocks.push(`      op: ${opname}: op: *${op.op}`)
+        }
         if (null != op.optype) {
           guideBlocks.push(`      op: ${opname}: optype: *${op.optype}`)
         }

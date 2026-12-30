@@ -1364,6 +1364,14 @@ func extractFieldsTopLevel(fieldSets any, fielddefs *[]map[string]any) {
 // object, and those of each object of a union. A property declared more than
 // once is one field taking each fact from the first declaration that states it.
 func composedFields(schema any) []map[string]any {
+	return composedWithin(schema, nil)
+}
+
+func composedWithin(schema any, within []map[string]any) []map[string]any {
+	self, _ := schema.(map[string]any)
+	if holdsMap(within, self) {
+		return nil
+	}
 	var parts []map[string]any
 	var unions [][]any
 	seen := map[string]bool{}
@@ -1418,7 +1426,7 @@ func composedFields(schema any) []map[string]any {
 		}
 	}
 	for _, records := range unions {
-		for _, decl := range unitedFields(records) {
+		for _, decl := range unitedFields(records, append(within, self)) {
 			name := fmt.Sprint(decl["key$"])
 			fd, has := defs[name]
 			if !has {
@@ -1494,12 +1502,12 @@ func requiredNames(schema any, seen map[string]bool) map[string]bool {
 // unitedFields mirrors ts/src/transform/field.ts: a field of any of several
 // records, required only where each requires it, and typed as one of the types
 // they declare.
-func unitedFields(records []any) []map[string]any {
+func unitedFields(records []any, within []map[string]any) []map[string]any {
 	fieldsets := make([][]map[string]any, len(records))
 	var names []string
 	listed := map[string]bool{}
 	for i, record := range records {
-		fieldsets[i] = composedFields(record)
+		fieldsets[i] = composedWithin(record, within)
 		for _, fd := range fieldsets[i] {
 			if name := fmt.Sprint(fd["key$"]); !listed[name] {
 				listed[name] = true

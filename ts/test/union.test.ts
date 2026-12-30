@@ -23,6 +23,7 @@ describe('untagged-union', () => {
       equal(untaggedUnionBranches({ oneOf: [{ type: 'string' }, { type: 'number' }] }), 2)
       equal(untaggedUnionBranches(
         { anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] }), 3)
+      equal(untaggedUnionBranches({ oneOf: [{ type: 'string' }, true, null] }), 2)
     })
 
 
@@ -47,6 +48,7 @@ describe('untagged-union', () => {
       equal(untaggedUnionBranches({ allOf: [{ type: 'object' }, { type: 'object' }] }), 0)
       equal(untaggedUnionBranches({ oneOf: [{ type: 'string' }] }), 0)
       equal(untaggedUnionBranches({ oneOf: [] }), 0)
+      equal(untaggedUnionBranches({ oneOf: {}, anyOf: [{ type: 'string' }, { type: 'number' }] }), 0)
       equal(untaggedUnionBranches(null), 0)
       equal(untaggedUnionBranches('nope'), 0)
     })
@@ -118,6 +120,14 @@ describe('untagged-union', () => {
       const found = scanUntaggedUnion(node)
       equal(found?.count, 1)
       equal(found?.branches, 2)
+    })
+
+
+    test('counts the union of the field once where a cycle comes back to it', () => {
+      const record: any = { type: 'object', properties: {} }
+      const oneOf = [{ type: 'string' }, record]
+      record.properties.parent = { description: 'the declaration', oneOf }
+      deepEqual(scanUntaggedUnion({ key$: 'parent', oneOf }), { count: 1, branches: 2, depth: 0 })
     })
 
   })

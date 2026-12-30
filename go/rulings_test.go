@@ -575,6 +575,39 @@ func TestRulings(t *testing.T) {
 			},
 		},
 		{
+			def: "second-method-def.json",
+			expect: map[string]string{
+				"GET /archive/orders":            "order list",
+				"GET /orders":                    "order list",
+				"GET /recipients/search":         "recipient list search",
+				"GET /recipients/{recipient_id}": "recipient load",
+				"POST /archive/orders":           "order create",
+				"POST /recipients/search":        "recipient post search",
+			},
+		},
+		{
+			def: "cycle-union-def.json",
+			expect: map[string]string{
+				"GET /accounts/{id}": "account load",
+				"GET /people/{id}":   "person load",
+			},
+		},
+		{
+			def: "reference-answer-def.json",
+			expect: map[string]string{
+				"GET /customers":                          "customer list",
+				"GET /customers/{customer}":               "customer load",
+				"GET /customers/{customer}/balance":       "customer load balance",
+				"GET /customers/{customer}/tax_ids/{id}":  "customer load tax_ids",
+				"GET /devices/{id}":                       "device load",
+				"GET /devices/{device_id}/history/{id}":   "device_history_item load",
+				"GET /users/{id}":                         "user load",
+				"GET /users/{user_id}/history/{id}":       "user_history_item load",
+				"PATCH /devices/{device_id}/history/{id}": "device_history_item patch",
+				"PATCH /users/{user_id}/history/{id}":     "user_history_item patch",
+			},
+		},
+		{
 			def: "item-download-def.json",
 			expect: map[string]string{
 				"GET /shelves/{shelfId}":                "shelf load",
@@ -937,10 +970,100 @@ func TestRulingCollisionTransforms(t *testing.T) {
 	}
 }
 
+// Mirrors the TS `cycle-union-def.json unions` case.
+func TestRulingCycleUnion(t *testing.T) {
+	entities := rulingEntities(t, "cycle-union-def.json")
+	for _, row := range []struct {
+		entity, field string
+		want          map[string]any
+	}{
+		{"account", "limit", map[string]any{"count": 1, "branches": 3, "depth": 0}},
+		{"account", "owner", map[string]any{"count": 2, "branches": 3, "depth": 6}},
+		{"person", "account", map[string]any{"count": 2, "branches": 3, "depth": 4}},
+	} {
+		field, _ := rulingFields(entities, row.entity)[row.field].(map[string]any)
+		if got := field["union"]; !reflect.DeepEqual(got, row.want) {
+			t.Errorf("%s.%s union = %v, want %v", row.entity, row.field, got, row.want)
+		}
+	}
+}
+
+// Mirrors the TS `second-method-def.json points` case.
+func TestRulingSecondMethod(t *testing.T) {
+	entry := "@\"@voxgig/apidef/model/guide.aontu\"\n@\"./base-guide.aontu\"\n" +
+		"guide: entity: order: path: \"/archive/orders\": op: create: active: false\n" +
+		"guide: entity: order: path: \"/archive/orders\": op: post: {\n  method: \"POST\"\n" +
+		"  op: \"list\"\n  transform: res: \"`body.result`\"\n  body: media: \"text/plain\"\n}\n"
+	res := rulingModel(t, "second-method-def.json", entry)
+	entities := modelEntities(res)
+	joined := func(list any) string {
+		out := []string{}
+		switch items := list.(type) {
+		case []string:
+			out = items
+		case []any:
+			for _, item := range items {
+				out = append(out, safeStr(item))
+			}
+		}
+		return strings.Join(out, ",")
+	}
+	points := func(ename string) map[string][]string {
+		out := map[string][]string{}
+		ops, _ := entities[ename].(map[string]any)["op"].(map[string]any)
+		list, _ := ops["list"].(map[string]any)
+		pts, _ := list["points"].([]any)
+		for _, pt := range pts {
+			point, _ := pt.(map[string]any)
+			q, _ := point["q"].(map[string]any)
+			tr, _ := point["t"].(map[string]any)
+			rb, _ := point["rb"].(map[string]any)
+			body := safeStr(rb["media"])
+			if body == "" {
+				body = joined(point["bf"])
+			}
+			out[safeStr(point["m"])+" "+safeStr(point["o"])] = []string{safeStr(q["$action"]),
+				joined(q["exist"]), safeStr(tr["res"]), body}
+		}
+		return out
+	}
+	if got, want := points("recipient"), (map[string][]string{
+		"GET /recipients/search":  {"search", "", "`body.result`", ""},
+		"POST /recipients/search": {"post_search", "", "`body.result`", "conditions,list_id"},
+	}); !reflect.DeepEqual(got, want) {
+		t.Errorf("recipient points = %v, want %v", got, want)
+	}
+	if got, want := points("order"), (map[string][]string{
+		"GET /archive/orders":  {"", "q", "`body.result`", ""},
+		"GET /orders":          {"", "", "`body.result`", ""},
+		"POST /archive/orders": {"archive", "", "`body.result`", "text/plain"},
+	}); !reflect.DeepEqual(got, want) {
+		t.Errorf("order points = %v, want %v", got, want)
+	}
+	if ops, _ := entities["order"].(map[string]any)["op"].(map[string]any); ops["create"] != nil {
+		t.Errorf("the switched-off create is an operation: %v", ops["create"])
+	}
+	if notes := warningNotes(res); len(notes) != 0 {
+		t.Errorf("warnings = %v, want none", notes)
+	}
+}
+
 // The entities of a fixture's transformed model.
 func rulingEntities(t *testing.T, def string) map[string]any {
 	t.Helper()
-	folder := stageGuideEntry(t, t.TempDir(), "")
+	return modelEntities(rulingModel(t, def, ""))
+}
+
+func modelEntities(res *ApiDefResult) map[string]any {
+	return res.ApiModel["main"].(map[string]any)["kit"].(map[string]any)["entity"].(map[string]any)
+}
+
+func rulingModel(t *testing.T, def string, entry string) *ApiDefResult {
+	t.Helper()
+	folder := t.TempDir()
+	if err := writeGuideEntry(folder, "", entry); err != nil {
+		t.Fatal(err)
+	}
 	res, err := NewApiDef(ApiDefOptions{Folder: folder, Strategy: "heuristic01"}).Generate(map[string]any{
 		"model": map[string]any{"name": "rulings", "def": def},
 		"build": map[string]any{"spec": map[string]any{"base": "../ts/test/rulings"}},
@@ -952,7 +1075,7 @@ func rulingEntities(t *testing.T, def string) map[string]any {
 	if err != nil || res == nil || !res.OK {
 		t.Fatalf("generate failed: err=%v", err)
 	}
-	return res.ApiModel["main"].(map[string]any)["kit"].(map[string]any)["entity"].(map[string]any)
+	return res
 }
 
 func rulingFields(entities map[string]any, name string) map[string]any {

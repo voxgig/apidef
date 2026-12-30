@@ -14,7 +14,7 @@ declare function requestFieldSchema(def: any, mpoint: ModelPoint, media?: string
 declare function declaresNoBody(def: any, method: string, path: string, media?: string): boolean;
 declare function bodyFields(def: any, mpoint: ModelPoint, media?: string): string[] | false | undefined;
 declare function arrayRequestSchema(def: any, method: string, path: string, media?: string): any;
-declare function nullOnly(schema: any): boolean;
+declare function nullOnly(schema: any, within?: any[]): boolean;
 declare function nullableType(schema: any): any;
 declare function arrayCarrier(def: any, mpoint: ModelPoint, media?: string): {
     name: string;

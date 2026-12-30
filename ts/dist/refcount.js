@@ -6,7 +6,7 @@ exports.byCodePoint = byCodePoint;
 exports.countRefs = countRefs;
 exports.satAdd = satAdd;
 exports.satMul = satMul;
-const parse_1 = require("./parse");
+const decycle_1 = require("./decycle");
 const REFCOUNT_CAP = 1_000_000_000;
 exports.REFCOUNT_CAP = REFCOUNT_CAP;
 const ROOT = '\x01ROOT';
@@ -58,11 +58,11 @@ function hasKid(node, key) {
 function hasKids(node) {
     if (!isNode(node))
         return false;
-    return 0 < (Array.isArray(node) ? node.length : Object.keys(node).length);
+    return 0 < (Array.isArray(node) ? node.length : (0, decycle_1.nodeKeys)(node).length);
 }
 function kidKeys(node) {
     return Array.isArray(node) ?
-        node.map((_, i) => String(i)) : Object.keys(node);
+        node.map((_, i) => String(i)) : (0, decycle_1.nodeKeys)(node);
 }
 // Parts join on '\0'. Escaping '\0' and '\x01' keeps keys injective and in part
 // order, and an escape never puts 'R' after '\x01', so no key equals ROOT.
@@ -87,7 +87,7 @@ function countRefs(def) {
                     t = undefined;
                     break;
                 }
-                t = (0, parse_1.decycledChild)(t, part);
+                t = t[part];
             }
             if (!isNode(t))
                 t = undefined;
@@ -110,7 +110,7 @@ function countRefs(def) {
         const stack = [];
         for (const k of kidKeys(start)) {
             if ('x-ref' !== k && '$ref' !== k && !skip.has(k)) {
-                stack.push((0, parse_1.decycledChild)(start, k));
+                stack.push(start[k]);
             }
         }
         while (0 < stack.length) {
@@ -124,17 +124,17 @@ function countRefs(def) {
                     continue;
                 expanded.add(v);
                 for (const k of kidKeys(v))
-                    stack.push((0, parse_1.decycledChild)(v, k));
+                    stack.push(v[k]);
                 continue;
             }
             const t = target(label);
             const over = [];
-            for (const k of Object.keys(v)) {
+            for (const k of kidKeys(v)) {
                 if ('x-ref' === k || '$ref' === k)
                     continue;
-                const vk = (0, parse_1.decycledChild)(v, k);
+                const vk = v[k];
                 if (hasKid(t, k)) {
-                    const tk = (0, parse_1.decycledChild)(t, k);
+                    const tk = t[k];
                     if (same(vk, tk))
                         continue;
                     if (hasKids(tk))

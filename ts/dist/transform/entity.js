@@ -710,7 +710,7 @@ function joinPath(entity, targetEntity, pathStr) {
         const op = src.op[opname];
         const key = null == held.op[opname] ? opname : String(op?.method ?? '').toLowerCase();
         if (null == held.op[key]) {
-            held.op[key] = op;
+            held.op[key] = key === opname ? op : { ...op, op: (0, utility_1.guideOpName)(opname, op) };
         }
     }
     for (const [param, rename] of Object.entries(src.rename?.param ?? {})) {

@@ -1332,6 +1332,37 @@ func guideActive(node any) bool {
 	return true
 }
 
+var guideOpNames = []string{"load", "list", "create", "update", "remove", "patch"}
+
+// guideOpName mirrors ts/src/utility.ts: the operation a guide path's op entry
+// is, its key, else the one it names.
+func guideOpName(key string, gop any) string {
+	m, _ := gop.(map[string]any)
+	if name, ok := m["op"].(string); ok && !slices.Contains(guideOpNames, key) {
+		return name
+	}
+	return key
+}
+
+// opsNamed mirrors ts/src/utility.ts: the op entries of a guide path that are
+// one of the operations, in their order.
+func opsNamed(gpath map[string]any, opnames ...string) []map[string]any {
+	gops, _ := gpath["op"].(map[string]any)
+	out := []map[string]any{}
+	for _, opname := range opnames {
+		if gop, ok := gops[opname].(map[string]any); ok {
+			out = append(out, gop)
+		}
+		for _, key := range sortedKeys(gops) {
+			gop, ok := gops[key].(map[string]any)
+			if ok && key != opname && guideOpName(key, gop) == opname {
+				out = append(out, gop)
+			}
+		}
+	}
+	return out
+}
+
 // activeActions mirrors ts/src/utility.ts: the entries of a guide path's
 // action map that are switched on.
 func activeActions(actions any) map[string]any {
@@ -3104,11 +3135,26 @@ func isRecordList(prop any) bool {
 	return isObjectSchema(sch["items"])
 }
 
+// holdsMap reports whether a schema is one of those it is read within. A schema
+// composed of itself says nothing where it is met again.
+func holdsMap(within []map[string]any, sch map[string]any) bool {
+	for _, one := range within {
+		if reflect.ValueOf(one).Pointer() == reflect.ValueOf(sch).Pointer() {
+			return true
+		}
+	}
+	return false
+}
+
 // isObjectSchema mirrors ts/src/utility.ts: an object, or a composition with
 // a branch that is one.
 func isObjectSchema(schema any) bool {
+	return isObjectWithin(schema, nil)
+}
+
+func isObjectWithin(schema any, within []map[string]any) bool {
 	sch, _ := schema.(map[string]any)
-	if sch == nil {
+	if sch == nil || holdsMap(within, sch) {
 		return false
 	}
 	if sch["$ref"] != nil || sch["properties"] != nil || sch["type"] == "object" {
@@ -3117,7 +3163,7 @@ func isObjectSchema(schema any) bool {
 	for _, k := range []string{"allOf", "oneOf", "anyOf"} {
 		parts, _ := sch[k].([]any)
 		for _, part := range parts {
-			if isObjectSchema(part) {
+			if isObjectWithin(part, append(within, sch)) {
 				return true
 			}
 		}
@@ -3562,8 +3608,12 @@ func isRecordSchema(schema map[string]any) bool {
 }
 
 func propIsList(schema any) (bool, bool) {
+	return isListWithin(schema, nil)
+}
+
+func isListWithin(schema any, within []map[string]any) (bool, bool) {
 	sch, ok := schema.(map[string]any)
-	if !ok || sch == nil {
+	if !ok || sch == nil || holdsMap(within, sch) {
 		return false, false
 	}
 
@@ -3578,12 +3628,13 @@ func propIsList(schema any) (bool, bool) {
 		if len(branches) == 0 {
 			return false, false
 		}
-		first, known := propIsList(branches[0])
+		within = append(within, sch)
+		first, known := isListWithin(branches[0], within)
 		if !known {
 			return false, false
 		}
 		for _, branch := range branches {
-			islist, known := propIsList(branch)
+			islist, known := isListWithin(branch, within)
 			if !known || islist != first {
 				return false, false
 			}
@@ -3679,6 +3730,31 @@ func isScalarSchema(schema map[string]any) bool {
 		}
 	}
 	return len(named) == 1 && scalarTypes[named[0]]
+}
+
+// mayBeScalar mirrors ts/src/utility.ts: a property that may hold a scalar
+// refers to the record it may hold instead.
+func mayBeScalar(propSchema any) bool {
+	prop, _ := propSchema.(map[string]any)
+	prop = collapseScalarAllOf(prop)
+	types, ok := prop["type"].([]any)
+	if !ok {
+		types = []any{prop["type"]}
+	}
+	for _, t := range types {
+		if scalarTypes[safeStr(t)] {
+			return true
+		}
+	}
+	for _, key := range []string{"oneOf", "anyOf"} {
+		branches, _ := prop[key].([]any)
+		for _, branch := range branches {
+			if b, ok := branch.(map[string]any); ok && isScalarSchema(collapseScalarAllOf(b)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isEntityWrapperProp reports whether a response property "wraps" the entity:
@@ -3781,6 +3857,20 @@ func requestWrapperOf(req any) string {
 	return ""
 }
 
+func unionList(schema any) []any {
+	sch, _ := schema.(map[string]any)
+	list := sch["oneOf"]
+	if list == nil {
+		list = sch["anyOf"]
+	}
+	branches, _ := list.([]any)
+	return branches
+}
+
+func sameList(a []any, b []any) bool {
+	return len(a) > 0 && len(a) == len(b) && &a[0] == &b[0]
+}
+
 func UntaggedUnionBranches(schema any) int {
 	sch, ok := schema.(map[string]any)
 	if !ok || sch == nil {
@@ -3789,23 +3879,16 @@ func UntaggedUnionBranches(schema any) int {
 	if sch["discriminator"] != nil {
 		return 0
 	}
-	branches, ok := sch["oneOf"].([]any)
-	if !ok {
-		branches, ok = sch["anyOf"].([]any)
-	}
-	if !ok || len(branches) < 2 {
+	branches := unionList(sch)
+	if len(branches) < 2 {
 		return 0
 	}
 	real := 0
 	for _, b := range branches {
-		bm, ok := b.(map[string]any)
-		if !ok || bm == nil {
-			continue
+		bm, _ := b.(map[string]any)
+		if b != nil && safeStr(bm["type"]) != "null" {
+			real++
 		}
-		if safeStr(bm["type"]) == "null" {
-			continue
-		}
-		real++
 	}
 	if real < 2 {
 		return 0
@@ -3825,6 +3908,7 @@ const maxUnionScanDepth = 64
 func ScanUntaggedUnion(schema any) *UnionScan {
 	found := &UnionScan{}
 	seen := map[uintptr]bool{}
+	own := unionList(schema)
 
 	// Level by level, so a shared schema counts at its least depth in any key order.
 	level := []any{schema}
@@ -3842,7 +3926,9 @@ func ScanUntaggedUnion(schema any) *UnionScan {
 			}
 			seen[at] = true
 
-			if branches := UntaggedUnionBranches(sch); branches > 0 {
+			// A cycle can reach the field's own union again, held by another map.
+			branches := UntaggedUnionBranches(sch)
+			if branches > 0 && (depth == 0 || !sameList(own, unionList(sch))) {
 				found.Count++
 				found.Branches = max(found.Branches, branches)
 				found.Depth = depth

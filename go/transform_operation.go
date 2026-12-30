@@ -163,8 +163,8 @@ func collectOps(ctx *ApiDefContext, entname string, gent map[string]any, pathsDe
 
 	for _, pathdesc := range pathsDesc {
 		op, _ := pathdesc["op"].(map[string]any)
-		for _, opname := range sortedKeys(op) {
-			gop := op[opname]
+		for _, key := range sortedKeys(op) {
+			gop := op[key]
 			gopMap, _ := gop.(map[string]any)
 			if gopMap == nil {
 				continue
@@ -174,11 +174,12 @@ func collectOps(ctx *ApiDefContext, entname string, gent map[string]any, pathsDe
 				continue
 			}
 
+			opname := guideOpName(key, gopMap)
 			if !resolvedOps[opname] {
 				if !ignoredOps[opname] && ctx != nil && ctx.Warn != nil {
 					ctx.Warn.Warn(map[string]any{
-						"note": fmt.Sprintf("Unknown op %q on entity=%s path=%s is dropped: only load/list/create/update/remove/patch are resolved. Declare a verb as `action: %s: {}` beside a CRUD op on that path.",
-							opname, entname, safeStr(pathdesc["orig"]), opname),
+						"note": fmt.Sprintf("Unknown op %q on entity=%s path=%s is dropped: only load/list/create/update/remove/patch are resolved. Name the operation of another method as `op: %s: op: list`, or declare a verb as `action: %s: {}` beside a CRUD op on that path.",
+							opname, entname, safeStr(pathdesc["orig"]), opname, opname),
 						"entity": entname,
 						"path":   pathdesc["orig"],
 						"op":     opname,
@@ -206,6 +207,15 @@ func collectOps(ctx *ApiDefContext, entname string, gent map[string]any, pathsDe
 
 	for _, opname := range sortedKeysOpmWork(opmWork) {
 		paths := opmWork[opname]
+		// Mirrors ts/src/transform/operation.ts: of points with one selector the
+		// first keeps it, so a path's second method comes last.
+		second := func(pathdesc map[string]any) int {
+			if gop, _ := pathdesc["op"].(map[string]any); gop["op"] != nil {
+				return 1
+			}
+			return 0
+		}
+		sort.SliceStable(paths, func(i, j int) bool { return second(paths[i]) < second(paths[j]) })
 		points := make([]any, 0)
 		for _, p := range paths {
 			segments, _ := p["segments"].([]map[string]any)

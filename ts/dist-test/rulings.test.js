@@ -629,6 +629,39 @@ const RULINGS = [
         },
     },
     {
+        def: 'second-method-def.json',
+        expect: {
+            'GET /archive/orders': 'order list',
+            'GET /orders': 'order list',
+            'GET /recipients/search': 'recipient list search',
+            'GET /recipients/{recipient_id}': 'recipient load',
+            'POST /archive/orders': 'order create',
+            'POST /recipients/search': 'recipient post search',
+        },
+    },
+    {
+        def: 'cycle-union-def.json',
+        expect: {
+            'GET /accounts/{id}': 'account load',
+            'GET /people/{id}': 'person load',
+        },
+    },
+    {
+        def: 'reference-answer-def.json',
+        expect: {
+            'GET /customers': 'customer list',
+            'GET /customers/{customer}': 'customer load',
+            'GET /customers/{customer}/balance': 'customer load balance',
+            'GET /customers/{customer}/tax_ids/{id}': 'customer load tax_ids',
+            'GET /devices/{id}': 'device load',
+            'GET /devices/{device_id}/history/{id}': 'device_history_item load',
+            'GET /users/{id}': 'user load',
+            'GET /users/{user_id}/history/{id}': 'user_history_item load',
+            'PATCH /devices/{device_id}/history/{id}': 'device_history_item patch',
+            'PATCH /users/{user_id}/history/{id}': 'user_history_item patch',
+        },
+    },
+    {
         def: 'item-download-def.json',
         expect: {
             'GET /shelves/{shelfId}': 'shelf load',
@@ -943,6 +976,36 @@ const RULINGS = [
             .entity.widget.path['/widgets/list'].op;
         node_assert_1.default.strictEqual(ops.list.transform.res, '`body.items`');
         node_assert_1.default.strictEqual(ops.post.transform.res, '`body.data`');
+    });
+    // The path named first decides where the parser cuts the cycle, not what a field holds.
+    (0, node_test_1.test)('cycle-union-def.json unions', async () => {
+        const bres = await build('cycle-union-def.json', 'heuristic01', true);
+        const { account, person } = bres.apimodel.main.kit.entity;
+        node_assert_1.default.deepStrictEqual(account.fields.limit.union, { count: 1, branches: 3, depth: 0 });
+        node_assert_1.default.deepStrictEqual(account.fields.owner.union, { count: 2, branches: 3, depth: 6 });
+        node_assert_1.default.deepStrictEqual(person.fields.account.union, { count: 2, branches: 3, depth: 4 });
+    });
+    // A path's second method for an operation is a point of it, corrected by its
+    // own guide entry. It never takes the plain call from another path.
+    (0, node_test_1.test)('second-method-def.json points', async () => {
+        const entry = 'guide: entity: order: path: "/archive/orders": op: create: active: false\n' +
+            'guide: entity: order: path: "/archive/orders": op: post: {\n  method: "POST"\n' +
+            '  op: "list"\n  transform: res: "`body.result`"\n  body: media: "text/plain"\n}\n';
+        const bres = await build('second-method-def.json', 'heuristic01', true, { entry });
+        const entities = bres.apimodel.main.kit.entity;
+        const points = (ent) => Object.fromEntries(entities[ent].op.list.points.map((pt) => [pt.m + ' ' + pt.o, [pt.q?.$action ?? '', (pt.q?.exist ?? []).join(), pt.t.res,
+                pt.rb?.media ?? (pt.bf ?? []).join()]]));
+        node_assert_1.default.deepStrictEqual(points('recipient'), {
+            'GET /recipients/search': ['search', '', '`body.result`', ''],
+            'POST /recipients/search': ['post_search', '', '`body.result`', 'conditions,list_id'],
+        });
+        node_assert_1.default.deepStrictEqual(points('order'), {
+            'GET /archive/orders': ['', 'q', '`body.result`', ''],
+            'GET /orders': ['', '', '`body.result`', ''],
+            'POST /archive/orders': ['archive', '', '`body.result`', 'text/plain'],
+        });
+        node_assert_1.default.strictEqual(entities.order.op.create, undefined);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note), []);
     });
     // A create answering 201 and no 200 is typed from its answer as from a 200.
     (0, node_test_1.test)('created-answer-def.json fields', async () => {

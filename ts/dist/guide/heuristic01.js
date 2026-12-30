@@ -71,6 +71,7 @@ const ordu_1 = require("ordu");
 const jostraca_1 = require("jostraca");
 const struct_1 = require("@voxgig/struct");
 const utility_1 = require("../utility");
+const decycle_1 = require("../decycle");
 const body_1 = require("../transform/body");
 const field_1 = require("../transform/field");
 const utility_2 = require("../utility");
@@ -1337,7 +1338,7 @@ function ResolveOperation(spec) {
     // Add operation using method name
     else {
         ment.opkey = methodName.toLowerCase();
-        op[ment.opkey] = opdef;
+        op[ment.opkey] = { ...opdef, op: opname };
     }
     (0, utility_2.debugpath)(pathStr, methodName, 'ResolveOperation', standard_opname, opname, why_op, op);
 }
@@ -1440,8 +1441,10 @@ function responseRead(data, mdesc, entdesc, opname) {
     const required = named && utility_2.CMP_REF_RE.test(rescmp ?? '') &&
         otherRecord(data.work, cleanCmp(data, (0, utility_2.cmpRefName)(rescmp)), entdesc.name) ?
         (0, utility_2.mergedRequired)(resschema) : null;
-    const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) &&
-        (null == required || required.has(key)) &&
+    // A record that refers to its own kind, as a folder to its folders, wraps none.
+    const ownKind = (prop) => null != rescmp && [prop['x-ref'], prop.items?.['x-ref']].includes(rescmp);
+    const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
+        !ownKind(prop) && (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
     // A property may have an empty name, which is no place to read.
@@ -1494,13 +1497,13 @@ function otherRecord(work, cmp, entname) {
 // Keyed as ResolveOperation keys a load.
 function loadOneRecord(mdesc, op) {
     const ment = mdesc.MethodEntity;
-    const opdef = op[ment.opkey];
+    const { op: _named, ...opdef } = op[ment.opkey];
     delete op[ment.opkey];
     ment.why_op.push('one-record');
     opdef.why_op = ment.why_op.join(';');
     ment.opname = 'load';
     ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase();
-    op[ment.opkey] = opdef;
+    op[ment.opkey] = 'load' === ment.opkey ? opdef : { ...opdef, op: 'load' };
     return 'load';
 }
 function ResolveTransform(spec) {
@@ -3532,7 +3535,7 @@ function resolveSchemaProperties(schema) {
     for (const part of [...(schema.allOf ?? [])].reverse().concat(schema)) {
         for (const [name, prop] of Object.entries(part?.properties ?? {})) {
             const held = properties[name];
-            properties[name] = (0, struct_1.ismap)(held) && (0, struct_1.ismap)(prop) ? { ...held, ...prop } : prop;
+            properties[name] = (0, struct_1.ismap)(held) && (0, struct_1.ismap)(prop) ? { ...(0, decycle_1.copyNode)(held), ...(0, decycle_1.copyNode)(prop) } : prop;
         }
     }
     return properties;

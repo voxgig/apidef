@@ -2,6 +2,7 @@
 import type { Transform } from '../transform'
 import { credential, graphqlCredential, pointSecurity } from '../credential'
 import { guidedDef } from '../resolved'
+import { opsNamed } from '../utility'
 import { declaresScheme, pointServers } from './top'
 
 export const contractTransform: Transform = async (ctx: any) => {
@@ -48,10 +49,8 @@ export const contractTransform: Transform = async (ctx: any) => {
 // update also holds a promoted PATCH and a create made only of actions, whose
 // guide ops keep their own names: the one with the point's method is its own.
 function ownGuideOp(gpath: any, opname: string, method: string): any {
-  const named = gpath?.op?.[opname]
-  if ('update' !== opname || sameMethod(named, method)) return named
-  return ['patch', 'create'].map((name) => gpath?.op?.[name])
-    .find((gop: any) => sameMethod(gop, method)) ?? named
+  return opsNamed(gpath, opname, ...('update' === opname ? ['patch', 'create'] : []))
+    .find((gop: any) => sameMethod(gop, method)) ?? gpath?.op?.[opname]
 }
 
 

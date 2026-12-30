@@ -170,10 +170,10 @@ func guideOps(guide map[string]any, method, path string, graphql bool,
 		entry, _ := paths[path].(map[string]any)
 		ops, _ := entry["op"].(map[string]any)
 		for _, opName := range sortedKeys(ops) {
-			if selector != nil && selector.Op != opName {
+			op, _ := ops[opName].(map[string]any)
+			if selector != nil && selector.Op != opName && selector.Op != guideOpName(opName, op) {
 				continue
 			}
-			op, _ := ops[opName].(map[string]any)
 			verb, _ := op["method"].(string)
 			if verb != "" && !strings.EqualFold(verb, method) {
 				continue

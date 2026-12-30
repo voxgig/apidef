@@ -10,6 +10,7 @@ exports.singleIdentity = singleIdentity;
 exports.transformPlace = transformPlace;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
+const decycle_1 = require("../decycle");
 const body_1 = require("./body");
 const graphql_1 = require("./graphql");
 const types_1 = require("../types");
@@ -747,7 +748,7 @@ function graphqlSent(mpoint, def) {
 // property the request also declares is marked to leave the op's requiredness alone.
 function answeredAndSent(record, sent) {
     const declared = new Set(sent.map((fd) => fd.key$));
-    return [...record.map((fd) => declared.has(fd.key$) ? { ...fd, ans$: true } : fd), ...sent];
+    return [...record.map((fd) => declared.has(fd.key$) ? { ...(0, decycle_1.copyNode)(fd), ans$: true } : fd), ...sent];
 }
 // A point's field declarations, and what its copy of the record requires.
 function pointFields(ment, mop, mpoint, def, media) {
@@ -792,7 +793,7 @@ function pointFields(ment, mop, mpoint, def, media) {
         const reqschema = (0, body_1.requestFieldSchema)(def, mpoint, media);
         if ((requestBody || null != reqschema) && 'query' !== method && 'list' !== mop.name && !isAction) {
             record.push(...composedFields(fieldSets));
-            fielddefs.push(...answeredAndSent(record, composedFields(reqschema).map((fd) => ({ ...fd, sent$: true }))));
+            fielddefs.push(...answeredAndSent(record, composedFields(reqschema).map((fd) => ({ ...(0, decycle_1.copyNode)(fd), sent$: true }))));
         }
         else {
             if (fieldSets && (Array.isArray(fieldSets.allOf) || fieldSets.properties ||
@@ -857,7 +858,7 @@ function nullableBranch(schema) {
 function recordBranches(schema) {
     for (const one of [schema?.oneOf, schema?.anyOf]) {
         const branches = liveBranches(one);
-        if (1 < branches.length && branches.every(utility_1.isObjectSchema)) {
+        if (1 < branches.length && branches.every((branch) => (0, utility_1.isObjectSchema)(branch))) {
             return branches;
         }
     }
@@ -904,7 +905,10 @@ function carrierDef(carrier) {
 // branch of a union requires. A property declared more than once is one field
 // taking each fact from the first declaration that states it. A union of
 // several objects adds the fields of each.
-function composedFields(schema) {
+function composedFields(schema, within = []) {
+    if (within.includes(schema)) {
+        return [];
+    }
     const parts = [];
     const unions = [];
     const seen = new Set();
@@ -933,7 +937,7 @@ function composedFields(schema) {
         });
     }
     for (const records of unions) {
-        for (const decl of unitedFields(records)) {
+        for (const decl of unitedFields(records, [...within, schema])) {
             declare(decl.key$, decl);
             if (true === decl.required) {
                 required.add(decl.key$);
@@ -944,7 +948,7 @@ function composedFields(schema) {
         const property = 1 === decls[name].length ? decls[name][0] : mergeDeclarations(decls[name]);
         // A copy: parsed schemas are shared by every operation referencing them.
         // An object property's own `required` lists ITS fields: only the parent's says it is required.
-        return true !== property.required && required.has(name) ? { ...property, required: true } : property;
+        return true !== property.required && required.has(name) ? { ...(0, decycle_1.copyNode)(property), required: true } : property;
     });
 }
 // A branch need not declare what it requires, for the schema around it may.
@@ -967,8 +971,8 @@ function requiredNames(schema, seen = new Set()) {
 }
 // A field of any of several records, required only where each requires it,
 // and typed as one of the types they declare.
-function unitedFields(records) {
-    const fieldsets = records.map(composedFields);
+function unitedFields(records, within) {
+    const fieldsets = records.map((record) => composedFields(record, within));
     const names = [...new Set(fieldsets.flatMap((fields) => fields.map((fd) => fd.key$)))];
     return names.map((name) => {
         const decls = fieldsets.map((fields) => fields.find((fd) => name === fd.key$));
@@ -1002,7 +1006,8 @@ function fieldSchema(property) {
 function mergeDeclarations(decls) {
     const merged = {};
     for (const decl of decls) {
-        for (const [key, value] of Object.entries(decl)) {
+        for (const key of (0, decycle_1.nodeKeys)(decl)) {
+            const value = decl[key];
             if (!statesFact(key, merged[key]) && statesFact(key, value)) {
                 merged[key] = value;
             }

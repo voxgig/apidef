@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Voxgig, MIT License */
 
-import { decycledChild } from './parse'
+import { nodeKeys } from './decycle'
 
 
 const REFCOUNT_CAP = 1_000_000_000
@@ -66,13 +66,13 @@ function hasKid(node: any, key: string): boolean {
 
 function hasKids(node: any): boolean {
   if (!isNode(node)) return false
-  return 0 < (Array.isArray(node) ? node.length : Object.keys(node).length)
+  return 0 < (Array.isArray(node) ? node.length : nodeKeys(node).length)
 }
 
 
 function kidKeys(node: any): string[] {
   return Array.isArray(node) ?
-    node.map((_: any, i: number) => String(i)) : Object.keys(node)
+    node.map((_: any, i: number) => String(i)) : nodeKeys(node)
 }
 
 
@@ -100,7 +100,7 @@ function countRefs(def: any): Record<string, number> {
           t = undefined
           break
         }
-        t = decycledChild(t, part)
+        t = t[part]
       }
       if (!isNode(t)) t = undefined
     }
@@ -124,7 +124,7 @@ function countRefs(def: any): Record<string, number> {
     const stack: any[] = []
     for (const k of kidKeys(start)) {
       if ('x-ref' !== k && '$ref' !== k && !skip.has(k)) {
-        stack.push(decycledChild(start, k))
+        stack.push(start[k])
       }
     }
 
@@ -137,17 +137,17 @@ function countRefs(def: any): Record<string, number> {
         // Expanding a shared plain node once per scan is what ends a cycle of them.
         if (expanded.has(v)) continue
         expanded.add(v)
-        for (const k of kidKeys(v)) stack.push(decycledChild(v, k))
+        for (const k of kidKeys(v)) stack.push(v[k])
         continue
       }
 
       const t = target(label)
       const over: string[] = []
-      for (const k of Object.keys(v)) {
+      for (const k of kidKeys(v)) {
         if ('x-ref' === k || '$ref' === k) continue
-        const vk = decycledChild(v, k)
+        const vk = v[k]
         if (hasKid(t, k)) {
-          const tk = decycledChild(t, k)
+          const tk = t[k]
           if (same(vk, tk)) continue
           if (hasKids(tk)) over.push(k)
         }

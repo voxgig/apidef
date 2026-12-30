@@ -669,7 +669,9 @@ delete took `secret`. The list's `GET` decides, so all three are
 `event_webhook_secret`. In a tie, the entity of the method considered first
 wins: `POST`, then `PUT`, `PATCH`, and `DELETE`. Where the entity already
 holds a path, the path keeps its own actions and those of the joined methods
-arrive switched off. An action named for the entity is switched off too,
+arrive switched off. A joined method whose operation the path already has is
+[a second method of it](../reference/guide.md#two-methods-for-one-operation),
+and a call still reaches it. An action named for the entity is switched off too,
 since the path is that entity's own collection.
 
 The move is part of the heuristic, so it shapes the base guide and nothing

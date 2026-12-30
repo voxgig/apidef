@@ -112,6 +112,7 @@ type ModelBodyField = {
     binary?: boolean;
     list?: boolean;
     join?: string;
+    style?: 'deepObject';
     media?: string;
 };
 type ModelBody = {

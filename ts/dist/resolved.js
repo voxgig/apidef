@@ -106,7 +106,7 @@ function guideOps(guide, method, path, graphql, holds, selector) {
             continue;
         const ops = entity[graphql ? 'field' : 'path']?.[path]?.op || {};
         for (const [opName, op] of Object.entries(ops)) {
-            if (selector && selector.op !== opName)
+            if (selector && ![opName, (0, utility_1.guideOpName)(opName, op)].includes(selector.op))
                 continue;
             if (op.method && op.method.toUpperCase() !== method.toUpperCase())
                 continue;

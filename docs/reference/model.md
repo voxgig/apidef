@@ -423,6 +423,7 @@ consumer that read the old chains reads:
 | `a` | `boolean` | included in output |
 | `op` | `{ [opname]: { req, type } }` | an operation's own `req` and `type`, where its `req` differs from `r` or its request sends the field as another type than `t` (see [What a request sends as another type](#what-a-request-sends-as-another-type)) |
 | `syn` | `boolean?` | apidef added the field, and no schema property declares it |
+| `union` | `{ count, branches, depth }?` | the unions in the field's schema that name no discriminator (see below) |
 | `sh` | `string?` | the property's `description`, reduced to one sentence |
 | `ro` | `boolean?` | the spec says a client must not send this field |
 | `wo` | `boolean?` | the spec says the field is never returned |
@@ -443,6 +444,17 @@ the example shows the record holding it, and a field any schema property
 declares loses the mark. A consumer reads `syn` to tell a field the record
 returns from one it never does, such as when deciding whether a load can
 check the identity of the record it answers.
+
+`union` is present where the field's schema, or a schema beneath it, is a
+`oneOf` or an `anyOf` of two or more types beside `null` and has no
+`discriminator`, so nothing says which branch a value follows. `count` is the
+number of such unions, and `branches` the most branches that one of them has.
+`depth` is the number of steps from the field's schema to the farthest union,
+where each key and each list item is a step. References count too, circular
+ones included, and the field's own union counts once. A consumer reads it to
+say why a value passes through as it is. The rulings tests pin it for a whole
+definition on
+[`ts/test/def/cycle-union-def.json`](../../ts/test/def/cycle-union-def.json).
 
 Swagger 2's `type: file` states its format in the type. OpenAPI 3 writes a
 file as `type: string` with `format: binary`, and a Swagger 2 file is
@@ -706,8 +718,10 @@ its own words:
 Where another point of the operation has that action, a field takes all of
 its words and a path all of its literals. A method has no longer form, so
 `put_import` serves each such path of the entity, as `import` does, where
-their arguments differ. The build logs each action it gives. An action that the guide entry file gives one of the paths or fields
-sets them apart before this pass, so a name of your own stays. The methods of
+their arguments differ. The build logs each action it gives. A path can have
+[two methods for one operation](./guide.md#two-methods-for-one-operation), and
+the second one comes last. An action that the guide entry file gives one of the
+paths or fields sets them apart before this pass, so a name of your own stays. The methods of
 one path share the path's action, so this pass joins the method to your name
 as well, as in `put_load_file`.
 
@@ -894,10 +908,14 @@ Each `ModelBodyField` names one field of the body:
 | `binary` | `boolean?` | `true` when the field carries a file |
 | `list` | `boolean?` | `true` when the field is an array sent as one field per item |
 | `join` | `string?` | the delimiter joining an array field's items into one value |
+| `style` | `string?` | `deepObject` when the field's `encoding` declares it, so the field goes out in brackets: `metadata[plan]=gold` |
 | `media` | `string?` | the content type the definition declares for the field: its `encoding` entry, else its `contentMediaType` |
 
 As with the field flags, `required`, `binary` and `list` are present only
-when true. An array field carries `list` or `join`, never both.
+when true. An array field carries `list` or `join`, never both. One whose
+`style` is `deepObject` carries `list`. OpenAPI 3.0 counts a field's `style` for
+a `form` body alone; the model records `deepObject` for a `multipart` field too,
+as Stripe's file upload declares it.
 
 **Media types.** An OpenAPI 3 operation's are the keys of
 `requestBody.content`. A Swagger 2 operation with a `body` or `formData`

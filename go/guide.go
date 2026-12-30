@@ -889,6 +889,9 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[st
 							fmt.Sprintf("      op: %s: active: *false", opname))
 					}
 					blocks = append(blocks, fmt.Sprintf("      op: %s: method: *%s", opname, method))
+					if named, ok := opdef["op"].(string); ok {
+						blocks = append(blocks, fmt.Sprintf("      op: %s: op: *%s", opname, named))
+					}
 
 					if transform, ok := opdef["transform"].(map[string]any); ok {
 						// Mirrors ts/src/guide/guide.ts: a list default is written bare.
@@ -2682,6 +2685,7 @@ func resolveOperation(data map[string]any, mdesc map[string]any) {
 	} else {
 		// Conflicting methods for same operation - METHOD_CONSIDER_ORDER wins
 		ment["opkey"] = strings.ToLower(methodName)
+		opdef["op"] = opname
 		op[strings.ToLower(methodName)] = opdef
 	}
 
@@ -2889,8 +2893,14 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 			required = mergedRequired(resschema)
 		}
 	}
+	// A record that refers to its own kind, as a folder to its folders, wraps none.
+	ownKind := func(prop any) bool {
+		mprop, _ := prop.(map[string]any)
+		items, _ := mprop["items"].(map[string]any)
+		return resref != "" && (safeStr(mprop["x-ref"]) == resref || safeStr(items["x-ref"]) == resref)
+	}
 	holdsRecord := func(prop any, key string) bool {
-		if !isEntityWrapperProp(prop) || (required != nil && !required[key]) {
+		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || ownKind(prop) || (required != nil && !required[key]) {
 			return false
 		}
 		islist, known := propIsList(prop)
@@ -2981,6 +2991,12 @@ func loadOneRecord(mdesc map[string]any, op map[string]any) string {
 		key = strings.ToLower(safeStr(mdesc["method"]))
 	}
 	ment["opkey"] = key
+	if opdef != nil {
+		delete(opdef, "op")
+		if key != "load" {
+			opdef["op"] = "load"
+		}
+	}
 	op[key] = opdef
 	return "load"
 }
@@ -3493,11 +3509,8 @@ func verbAfterNoun(parts []string, at int, entname string) bool {
 // The entity of the item route a view hangs off, the entity a read of it
 // returns, else the noun before the key.
 func itemAbove(data map[string]any, parts []string, key int, pathowner map[string]any) string {
-	if itemPath := pathNamed(data, "/"+strings.Join(parts[:key+1], "/")); itemPath != "" {
-		owners, _ := pathowner[itemPath].(map[string]any)
-		if parent := ownerOf(owners); parent != "" {
-			return parent
-		}
+	if parent := keyOwner(data, parts, key, pathowner); parent != "" {
+		return parent
 	}
 	if 0 < key && !isParam(parts[key-1]) {
 		return LiteralName(parts[key-1])

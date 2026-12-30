@@ -3,10 +3,10 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.DUPLICATE_PARAMS_KEY = exports.IGNORED_HEADERS_KEY = void 0;
 exports.parse = parse;
-exports.decycledChild = decycledChild;
 exports.normalizePathKeys = normalizePathKeys;
 exports.colonPathKeys = colonPathKeys;
 const openapi_1 = require("@tabnas/openapi");
+const decycle_1 = require("./decycle");
 const utility_1 = require("./utility");
 const graphql_1 = require("./parse/graphql");
 // Matches any line that is not purely a YAML comment or whitespace.
@@ -105,7 +105,7 @@ async function parseOpenAPI(source, _meta) {
     const renamed = normalizeColonPathParams(parsed, _meta);
     dropIgnoredHeaders(parsed, resolved.ignored, renamed);
     dropDuplicateParams(parsed);
-    const def = decycle(parsed);
+    const def = (0, decycle_1.decycle)(parsed);
     return def;
 }
 // In an OpenAPI 3 definition, a header parameter named Accept, Content-Type or
@@ -215,57 +215,6 @@ function keepDistinct(keys, next) {
             count.set(next[i], (count.get(next[i]) ?? 0) + 1);
     });
     return keys.map((key, i) => next[i] !== key && 1 < (count.get(next[i]) ?? 0) ? key : next[i]);
-}
-// Edges decycle cut, so the guide can still count through them; a clone has none.
-const DECYCLED = new WeakMap();
-function decycledChild(holder, key) {
-    const cut = DECYCLED.get(holder)?.get(String(key));
-    return undefined === cut ? holder[key] : cut;
-}
-function decycle(root) {
-    // Entry path of each node on the current ancestor chain; presence in this
-    // map is what identifies a back-edge. Nodes are removed on the way out, so
-    // a node reachable twice as a *sibling* is not treated as a cycle.
-    const onPath = new Map();
-    // Fully-processed nodes. Revisiting one is legitimate sharing, not a cycle,
-    // and must not be walked (or copied) again.
-    const done = new WeakSet();
-    const path = [];
-    const walk = (node) => {
-        if (null == node || 'object' !== typeof node)
-            return;
-        if (done.has(node))
-            return;
-        if (!Array.isArray(node) && null === Object.getPrototypeOf(node)) {
-            Object.setPrototypeOf(node, Object.prototype);
-        }
-        onPath.set(node, path.slice());
-        const keys = Array.isArray(node) ?
-            node.map((_, i) => i) : Object.keys(node);
-        for (const key of keys) {
-            const val = node[key];
-            if (null == val || 'object' !== typeof val)
-                continue;
-            const cyclePath = onPath.get(val);
-            if (undefined !== cyclePath) {
-                let cuts = DECYCLED.get(node);
-                if (undefined === cuts) {
-                    cuts = new Map();
-                    DECYCLED.set(node, cuts);
-                }
-                cuts.set(String(key), val);
-                node[key] = `[Circular *${cyclePath.join('.')}]`;
-                continue;
-            }
-            path.push(String(key));
-            walk(val);
-            path.pop();
-        }
-        onPath.delete(node);
-        done.add(node);
-    };
-    walk(root);
-    return root;
 }
 function isRecord(node) {
     return null != node && 'object' === typeof node && !Array.isArray(node);

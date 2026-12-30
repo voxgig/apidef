@@ -1,0 +1,13 @@
+name	schema	expected
+id-or-record	{"anyOf":[{"type":"string"},{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"}],"nullable":true}	true
+record-or-id	{"oneOf":[{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"},{"type":"integer"}]}	true
+type-list-with-a-scalar	{"type":["object","string"]}	true
+plain-scalar	{"type":"string"}	true
+scalar-behind-allof	{"description":"An id.","allOf":[{"type":"string","x-ref":"#/components/schemas/Id"}]}	true
+id-behind-allof-or-record	{"anyOf":[{"allOf":[{"type":"string","x-ref":"#/components/schemas/Id"}]},{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"}]}	true
+control-record	{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"}	false
+control-list	{"type":"array","items":{"type":"string"}}	false
+control-record-or-null	{"oneOf":[{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"},{"type":"null"}]}	false
+control-type-list-with-null	{"type":["object","null"]}	false
+control-two-records	{"anyOf":[{"type":"object","properties":{"id":{"type":"string"}},"x-ref":"#/components/schemas/customer"},{"type":"object","properties":{"deleted":{"type":"boolean"}}}]}	false
+control-no-type	{"description":"Anything."}	false

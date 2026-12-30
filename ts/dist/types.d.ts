@@ -755,6 +755,7 @@ type GuidePathOp = {
     live?: boolean | Record<string, any>;
     contract?: Record<string, any>;
     method: string;
+    op?: string;
     optype?: string;
     why_op: string[];
     body?: {

@@ -40,6 +40,8 @@ import {
   nearMissText,
   getModelPath,
   isEntityWrapperProp,
+  mayBeScalar,
+  opsNamed,
   envelopeProp,
   envelopeItemRef,
   composedEnvelopeProp,
@@ -124,7 +126,6 @@ import {
 
 import {
   parse,
-  decycledChild,
   normalizePathKeys,
   colonPathKeys,
 } from '../dist/parse'
@@ -972,6 +973,29 @@ describe('tsv-entity-wrapper-prop', () => {
 
       // A parsed schema is shared between references, so it is left as it was.
       assert.strictEqual(JSON.stringify(schema), row.schema)
+    })
+  }
+})
+
+
+describe('tsv-may-be-scalar', () => {
+  const rows = loadTsv('may-be-scalar')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      assert.strictEqual(mayBeScalar(JSON.parse(row.schema)), 'true' === row.expected)
+    })
+  }
+})
+
+
+describe('tsv-ops-named', () => {
+  const rows = loadTsv('ops-named')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const named = opsNamed(JSON.parse(row.path), ...JSON.parse(row.opnames))
+      assert.deepStrictEqual(named.map((gop: any) => gop.method), JSON.parse(row.expected))
     })
   }
 })
@@ -2054,7 +2078,7 @@ describe('tsv-parse-resolve', () => {
       let node: any = def
       for (const part of JSON.parse(row.select)) {
         node = '#keys' === part ? Object.keys(node).sort() :
-          null == node || 'object' !== typeof node ? undefined : decycledChild(node, part)
+          null == node || 'object' !== typeof node ? undefined : node[part]
       }
       assert.deepStrictEqual(JSON.parse(JSON.stringify(node ?? null)), JSON.parse(row.expected))
     })

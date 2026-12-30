@@ -90,16 +90,13 @@ func guideBodyMedia(guide map[string]any, entname string, opname string, method 
 	gent, _ := gents[entname].(map[string]any)
 	gpaths, _ := gent["path"].(map[string]any)
 	gpath, _ := gpaths[path].(map[string]any)
-	gops, _ := gpath["op"].(map[string]any)
 	names := []string{opname}
 	// update also holds a promoted PATCH and a create made only of actions.
 	if opname == "update" {
 		names = append(names, "patch", "create")
 	}
-	for _, name := range names {
-		gop, _ := gops[name].(map[string]any)
-		gmethod, _ := gop["method"].(string)
-		if gop != nil && guideActive(gop) && strings.ToUpper(gmethod) == strings.ToUpper(method) {
+	for _, gop := range opsNamed(gpath, names...) {
+		if guideActive(gop) && sameMethod(gop, method) {
 			body, _ := gop["body"].(map[string]any)
 			response, _ := gop["response"].(map[string]any)
 			return textOf(body["media"]), textOf(response["media"])
@@ -507,6 +504,9 @@ func bodyField(name string, prop any, required bool, encoding any, arrays string
 			field["list"] = true
 		}
 	}
+	if enc["style"] == "deepObject" {
+		field["style"] = "deepObject"
+	}
 	media := textOf(enc["contentType"])
 	if media == "" {
 		media = textOf(itemMap["contentMediaType"])
@@ -537,7 +537,7 @@ func arrayJoin(prop map[string]any, encoding map[string]any, arrays string) (str
 		if !ok {
 			explode = style == "form"
 		}
-		return delimiter(style), !explode
+		return delimiter(style), !explode && style != "deepObject"
 	}
 	return "", false
 }
@@ -884,9 +884,8 @@ func admitsNull(schema any) bool {
 	return admitsNullOn(schema, map[string]bool{})
 }
 
-// enterPart reports whether a part is already on the path down to it. Go keeps
-// a reference cycle that TypeScript's parse cuts to a string, so a part met
-// inside itself counts as that string: no schema at all.
+// enterPart reports whether a part is not on the path down to it yet. A part
+// met inside itself counts as no schema at all.
 func enterPart(path map[string]bool, m map[string]any) (string, bool) {
 	id := fmt.Sprintf("%p", m)
 	if m == nil || path[id] {

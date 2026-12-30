@@ -5,7 +5,7 @@ import type { TransformResult, Transform } from '../transform'
 import { KIT } from '../types'
 
 import {
-  fieldName, guideActive, isFileType, mergedProperties, mergedRequired, requestWrapperOf,
+  fieldName, guideActive, isFileType, mergedProperties, mergedRequired, opsNamed, requestWrapperOf,
   routeParams, sortedKeys,
 } from '../utility'
 
@@ -104,16 +104,11 @@ function guideMedia(
   opname: string,
   mpoint: ModelPoint,
 ): { body?: string, response?: string } {
-  const gops = guide?.entity?.[entname]?.path?.[mpoint.o]?.op ?? {}
   // update also holds a promoted PATCH and a create made only of actions.
-  for (const name of 'update' === opname ? ['update', 'patch', 'create'] : [opname]) {
-    const gop = gops[name]
-    if (null != gop && guideActive(gop) &&
-      String(gop.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase()) {
-      return { body: textOf(gop.body?.media), response: textOf(gop.response?.media) }
-    }
-  }
-  return {}
+  const gop = opsNamed(guide?.entity?.[entname]?.path?.[mpoint.o],
+    opname, ...('update' === opname ? ['patch', 'create'] : [])).find((op: any) => guideActive(op) &&
+      String(op?.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase())
+  return null == gop ? {} : { body: textOf(gop.body?.media), response: textOf(gop.response?.media) }
 }
 
 
@@ -366,6 +361,9 @@ function bodyField(
       field.join = join
     }
   }
+  if (DEEP_OBJECT === encoding?.style) {
+    field.style = DEEP_OBJECT
+  }
   const media = textOf(encoding?.contentType) ?? textOf(isMap(item) ? item.contentMediaType : undefined)
   if (null != media) {
     field.media = media
@@ -373,6 +371,8 @@ function bodyField(
   return field
 }
 
+
+const DEEP_OBJECT = 'deepObject'
 
 // The delimiter an array's items are joined with, or undefined when each item
 // is sent as a field of its own: Swagger's `collectionFormat` (`csv` unless
@@ -385,7 +385,7 @@ function arrayJoin(prop: any, encoding: any, arrays: string): string | undefined
   if ('form' === arrays) {
     const style = 'string' === typeof encoding?.style ? encoding.style : 'form'
     const explode = 'boolean' === typeof encoding?.explode ? encoding.explode : 'form' === style
-    return explode ? undefined : delimiter(style)
+    return explode || DEEP_OBJECT === style ? undefined : delimiter(style)
   }
   return undefined
 }
@@ -598,25 +598,27 @@ function arrayShape(schema: any): any {
 
 // Null must pass the schema's own type, const and enum, every allOf part,
 // exactly one oneOf member, and some anyOf member.
-function admitsNull(schema: any): boolean {
-  if (!isMap(schema)) return false
+function admitsNull(schema: any, within: any[] = []): boolean {
+  if (!isMap(schema) || within.includes(schema)) return false
+  const partAdmits = (part: any) => admitsNull(part, [...within, schema])
   const own = (null == schema.type || hasType(schema, 'null') || true === schema.nullable) &&
     (!('const' in schema) || null === schema.const) &&
     (!Array.isArray(schema.enum) || schema.enum.includes(null))
-  return own && listOf(schema.allOf).every(admitsNull) &&
-    (!Array.isArray(schema.oneOf) || 1 === schema.oneOf.filter(admitsNull).length) &&
-    (!Array.isArray(schema.anyOf) || schema.anyOf.some(admitsNull))
+  return own && listOf(schema.allOf).every(partAdmits) &&
+    (!Array.isArray(schema.oneOf) || 1 === schema.oneOf.filter(partAdmits).length) &&
+    (!Array.isArray(schema.anyOf) || schema.anyOf.some(partAdmits))
 }
 
 
 // Only null passes: by its type, a const or enum of null alone, an allOf part
 // that passes only null, or a oneOf or anyOf every member of which does.
-function nullOnly(schema: any): boolean {
-  if (!isMap(schema)) return false
+function nullOnly(schema: any, within: any[] = []): boolean {
+  if (!isMap(schema) || within.includes(schema)) return false
+  const partIs = (part: any) => nullOnly(part, [...within, schema])
   if ('const' in schema) return null === schema.const
   if (Array.isArray(schema.enum)) return 0 < schema.enum.length && schema.enum.every((v: any) => null === v)
-  if (listOf(schema.allOf).some(nullOnly)) return true
-  if ([schema.oneOf, schema.anyOf].some((one) => Array.isArray(one) && 0 < one.length && one.every(nullOnly))) {
+  if (listOf(schema.allOf).some(partIs)) return true
+  if ([schema.oneOf, schema.anyOf].some((one) => Array.isArray(one) && 0 < one.length && one.every(partIs))) {
     return true
   }
   return null != schema.type && [schema.type].flat().every((type) => 'null' === type)
