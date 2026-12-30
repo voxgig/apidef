@@ -1857,7 +1857,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) && !mayBeScalar(prop) &&
     !ownKind(prop) && (null == required || required.has(key)) &&
     (!records || true === propIsList(prop) ||
-      ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
+      ('' !== last && !isParam(last) && snakify(last) === snakify(key)))
 
   // In the API's own casing, only beside what describes the request.
   const cased = keysof(partprops).filter((key: string) => snakify(key) === entdesc.name &&
@@ -1954,10 +1954,12 @@ function ResolveTransform(spec: TaskSpec) {
   let opname = ment.opname
   let read = responseRead(spec.data, mdesc, entdesc, opname)
 
-  // A GET that a list would read whole answers one record, so it is a load,
-  // unless the body is a page whose items are not records.
-  if ('list' === opname && null == read.res && 'GET' === methodName &&
-    0 < keysof(read.props ?? {}).length && !holdsPage(read.props)) {
+  // A GET whose list would read one object, or the whole body, answers one
+  // record, so it is a load, unless the body is a page whose items are not records.
+  const place = read.props?.[bodyKey(read.res) ?? '']
+  if ('list' === opname && 'GET' === methodName && (null == read.res ?
+    0 < keysof(read.props ?? {}).length && !holdsPage(read.props) :
+    true !== propIsList(place) && isEntityWrapperProp(place))) {
     opname = loadOneRecord(mdesc, op)
     read = responseRead(spec.data, mdesc, entdesc, opname)
   }

@@ -3348,14 +3348,21 @@ var idFieldRE = regexp.MustCompile(`^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$`)
 // listingProps mirrors ts/src/utility.ts: the array properties that list a
 // response's records, none where the response is a record that holds lists.
 func listingProps(resprops map[string]any, pathStr string) []string {
-	arrays := []string{}
-	ownData := holdsOwnData(resprops)
+	lists := []string{}
+	plain := []string{}
 	for _, k := range sortedKeys(resprops) {
 		sch, _ := resprops[k].(map[string]any)
-		if !isTroubleList(resprops, k) && !isIncluded(resprops, k) &&
-			(safeStr(sch["type"]) == "array" || !ownData && statesArray(sch)) {
-			arrays = append(arrays, k)
+		if !statesArray(sch) || isTroubleList(resprops, k) || isIncluded(resprops, k) {
+			continue
 		}
+		lists = append(lists, k)
+		if safeStr(sch["type"]) == "array" {
+			plain = append(plain, k)
+		}
+	}
+	arrays := plain
+	if len(lists) == 1 && isRecordList(resprops[lists[0]]) && !holdsOwnData(resprops) {
+		arrays = lists
 	}
 	if len(arrays) == 0 {
 		return arrays

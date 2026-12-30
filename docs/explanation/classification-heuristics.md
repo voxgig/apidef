@@ -990,7 +990,7 @@ such as a restaurant directory's `/restaurants/{id}/menu`, is a view of the
 parent instead, and `{id}` stays the parent's `id`. A route that holds a
 record under the name it ends in answers that record, though other data
 sits beside it: `/users/{id}/user-role` answers a `user_role` beside the
-user's assigned courses, so it lists `user_role`, keyed by `user_id`.
+user's assigned courses, so it loads `user_role`, keyed by `user_id`.
 
 A parameter before another segment keys a parent, such as `{project_name}`
 in SaladCloud's `/projects/{project_name}/containers/{container_group_name}`.

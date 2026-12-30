@@ -69,8 +69,8 @@ guide: {
     }
     path: "/users/{id}/user-role": {
       rename: param: "id": *"user_id"
-      op: list: method: *GET
-      op: list: transform: res: *("`body.user_role`")|top
+      op: load: method: *GET
+      op: load: transform: res: *("`body.user_role`")|top
     }
   }
 

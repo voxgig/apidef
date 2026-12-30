@@ -1448,7 +1448,7 @@ function responseRead(data, mdesc, entdesc, opname) {
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
         !ownKind(prop) && (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
-            ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
+            ('' !== last && !isParam(last) && (0, jostraca_2.snakify)(last) === (0, jostraca_2.snakify)(key)));
     // In the API's own casing, only beside what describes the request.
     const cased = (0, struct_1.keysof)(partprops).filter((key) => (0, jostraca_2.snakify)(key) === entdesc.name &&
         ('list' === opname || true !== (0, utility_1.propIsList)(partprops?.[key])) && (0, utility_1.standsAlone)(partprops, key));
@@ -1525,10 +1525,12 @@ function ResolveTransform(spec) {
     const op = pathdesc.op;
     let opname = ment.opname;
     let read = responseRead(spec.data, mdesc, entdesc, opname);
-    // A GET that a list would read whole answers one record, so it is a load,
-    // unless the body is a page whose items are not records.
-    if ('list' === opname && null == read.res && 'GET' === methodName &&
-        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props)) {
+    // A GET whose list would read one object, or the whole body, answers one
+    // record, so it is a load, unless the body is a page whose items are not records.
+    const place = read.props?.[bodyKey(read.res) ?? ''];
+    if ('list' === opname && 'GET' === methodName && (null == read.res ?
+        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props) :
+        true !== (0, utility_1.propIsList)(place) && (0, utility_1.isEntityWrapperProp)(place))) {
         opname = loadOneRecord(mdesc, op);
         read = responseRead(spec.data, mdesc, entdesc, opname);
     }

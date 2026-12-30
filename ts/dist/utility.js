@@ -2561,11 +2561,13 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/;
 // The array properties that list a response's records; none where the response
 // is a record that holds lists, as a signed-in user is: on a route its singular
 // literal names, it declares an identifier beside values of its own. An array
-// written as a composition, or beside null, lists only beside no such value.
+// written as a composition, or beside null, lists as the one list, of records,
+// beside no such value.
 function listingProps(resprops, pathStr) {
-    const ownData = holdsOwnData(resprops);
-    const arrays = (0, struct_1.keysof)(resprops).filter((k) => !isTroubleList(resprops, k) && !isIncluded(resprops, k) &&
-        (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])));
+    const lists = (0, struct_1.keysof)(resprops).filter((k) => statesArray(resprops[k]) &&
+        !isTroubleList(resprops, k) && !isIncluded(resprops, k));
+    const lone = 1 === lists.length && isRecordList(resprops[lists[0]]) && !holdsOwnData(resprops);
+    const arrays = lone ? lists : lists.filter((k) => 'array' === resprops[k].type);
     if (0 === arrays.length) {
         return arrays;
     }

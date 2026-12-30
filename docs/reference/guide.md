@@ -471,11 +471,14 @@ answers one is a `list`, and its records' fields come from the items, of each
 array where there are several. An array of any object, as in FastAPI's
 `List[Structure] | List[dict]`, adds nothing beside another.
 
-Three readings keep to a plain `type: array`. Beside a value of the answer's
-own, such as the state of a job, a described list of its steps doesn't make the
-answer a list. An object that states `items` is no list, since some definitions
-write one user that way. And the steps that name entities take no name from the
-records of a described list. The rows of
+A described list makes the answer a list only where it is the answer's one
+list, holds records, and stands beside no value of the answer's own. So a job
+that answers its state beside its steps, a folder that answers its `folders`
+and its `documents`, and a page of ids stay a `load`, which keeps the whole
+answer. Two readings keep to a plain `type: array`. An object that states
+`items` is no list, since some definitions write one user that way. And the
+steps that name entities take no name from the records of a described list. The
+rows of
 [`test/list-body.tsv`](../../test/list-body.tsv) pin these readings in both
 builds.
 
@@ -604,7 +607,8 @@ competition's matches, `{ count, filters, competition, matches }`, list
 `body.matches`, as do its teams when that page is composed from parts. That is
 the whole boundary: an array named after the entity is still read by name, and
 so is the object when the route ends in its name, as `/users/{id}/user-role`
-does beside the courses assigned to the user, or when the page carries a
+does beside the courses assigned to the user, though a page of `/comments`
+reads its records past an object named `comment`, or when the page carries a
 scalar of its own beside the records, other than a status, paging or a count,
 on a page that does not say where it is in the paging, or more than one array
 of them. The
@@ -637,7 +641,9 @@ drops. `entityRecordList` in
 rule.
 
 A `GET` that a list would read whole answers one record, so the guide calls
-it a `load`, and the `why_op` it records ends in `one-record`. Its body is
+it a `load`, and the `why_op` it records ends in `one-record`. So does a `GET`
+whose list would read one object, such as the `netWorth` that stands beside a
+list of `links`. The body of the first is
 an object that holds no array named for the entity, is no envelope and
 carries no item envelope. A workspace's settings, or one view of its
 activity, load for that reason although their paths end in no key. An array

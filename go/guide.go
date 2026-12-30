@@ -2934,7 +2934,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		}
 		islist, known := propIsList(prop)
 		return records == "" || (known && islist) ||
-			(lastPart != "" && !isParam(lastPart) && Canonize(lastPart) == Canonize(key))
+			(lastPart != "" && !isParam(lastPart) && Snakify(lastPart) == Snakify(key))
 	}
 
 	// In the API's own casing, only beside what describes the request.
@@ -3076,10 +3076,15 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 
 	res, props, listed := responseRead(data, mdesc, entdesc, opname)
 
-	// Mirrors ts/src/guide/heuristic01.ts: a GET that a list would read whole
-	// answers one record, so it is a load, unless the body is a page.
-	if opname == "list" && res == nil && methodName == "GET" && 0 < len(props) &&
-		!holdsPage(props) && op != nil {
+	// Mirrors ts/src/guide/heuristic01.ts: a GET whose list would read one
+	// object, or the whole body, is a load, unless the body is a page.
+	place := props[bodyKey(res)]
+	placeIsList, _ := propIsList(place)
+	oneRecord := !placeIsList && isEntityWrapperProp(place)
+	if res == nil {
+		oneRecord = 0 < len(props) && !holdsPage(props)
+	}
+	if opname == "list" && methodName == "GET" && oneRecord && op != nil {
 		opname = loadOneRecord(mdesc, op)
 		res, props, listed = responseRead(data, mdesc, entdesc, opname)
 	}

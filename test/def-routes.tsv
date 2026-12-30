@@ -463,7 +463,7 @@ list-records-def.json	GET /quote/random	quote	true	list	random		{"res":"`body.ep
 list-records-def.json	GET /quote/{id}	quote	true	load			{"res":"`body.quote`"}	
 list-records-def.json	GET /user-roles	user_role	true	list			{"res":"`body.data`"}	
 list-records-def.json	GET /users	user	true	list			{"res":"`body.users`"}	
-list-records-def.json	GET /users/{id}/user-role	user_role	true	list		id->user_id	{"res":"`body.user_role`"}	
+list-records-def.json	GET /users/{id}/user-role	user_role	true	load		id->user_id	{"res":"`body.user_role`"}	
 load-drops-def.json	GET /alerts	alert	true	list				
 load-drops-def.json	GET /alerts/{alert_id}	alert	true	load		alert_id->id	{"res":"`body.alert`"}	
 load-drops-def.json	GET /monitors/{monitor_id}	monitor	true	load		monitor_id->id	{"res":"`body.monitor`"}	
