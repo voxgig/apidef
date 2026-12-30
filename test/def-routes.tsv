@@ -756,7 +756,7 @@ record-union-def.json	GET /v1/models/{model_id}	model	true	load		model_id->id
 record-union-def.json	GET /v1/voices/{voice_id}	voice	true	load		voice_id->id		
 reference-answer-def.json	GET /customers	customer	true	list			{"res":"`body.result`"}	
 reference-answer-def.json	GET /customers/{customer}	customer	true	load		customer->id		
-reference-answer-def.json	GET /customers/{customer}/balance	customer	true	load	balance	customer->id	{"res":"`body.customer`"}	
+reference-answer-def.json	GET /customers/{customer}/balance	customer	true	load	balance	customer->id		
 reference-answer-def.json	GET /customers/{customer}/tax_ids/{id}	customer	true	load	tax_ids			-1//tax_id<path
 reference-answer-def.json	GET /devices/{device_id}/history/{id}	device_history_item	true	load				
 reference-answer-def.json	GET /devices/{id}	device	true	load				

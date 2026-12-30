@@ -490,7 +490,7 @@ of those names is still records, and a list of strings is not records, so a
 feed that holds a list of links beside its `_links` stays unread. Nor is a
 list whose items are a `oneOf` of strings and nulls: a composition holds
 records only when one of its branches is an object. The one array of a page
-whose items the definition leaves open, as in OpenAQ's
+whose items the definition leaves open, as OpenAQ writes
 `results: { type: array, items: {} }`, is read as records. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds.
@@ -524,10 +524,10 @@ pages, results, license, sampled, cap }` lists `body.results`. A count, a
 total, a page size or a `url` is not a position, so a combined status that
 counts its statuses still reads whole. A page composed with `allOf` follows
 the same rules where it holds no `id`: Neon's branch list, `allOf[branches,
-annotations, pagination]`, holds no data of its own, and Spotify's album
-tracks, `allOf[paging, { items }]`, hold a `next` beside the `href` they were
-asked for with. What OData adds to an answer is neither the answer's data nor
-a second candidate, so Microsoft Graph's `allOf[{ @odata.count,
+annotations, pagination]`, holds no data of its own, and the tracks of an
+album in Spotify, `allOf[paging, { items }]`, hold a `next` beside the `href`
+they were asked for with. What OData adds to an answer is neither the answer's
+data nor a second candidate, so in Microsoft Graph `allOf[{ @odata.count,
 @odata.nextLink }, { value }]` lists `body.value`. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) and
 [`test/composed-envelope-prop.tsv`](../../test/composed-envelope-prop.tsv) and
@@ -553,7 +553,7 @@ A name matches in any case, with or without `_` or `-`, so `hasMore` is the
 `more` flag. A role is a scalar beside the records, else one inside the page's
 own metadata, one level down: `meta`, `links`, `page`, `range`, `pageInfo`,
 `pageMeta`, `pageDetails`, or a name that ends in `metadata`, `pagination` or
-`paging`, such as Slack's `response_metadata`. A role's path keeps a dot that
+`paging`, such as the `response_metadata` of Slack. A path keeps a dot that
 a name holds, as in ``"`body.@odata.nextLink`"``. The `next` link may also be
 an object that holds its URL under `href` or `url`, as `_links.next` does in
 HAL; the role then names the object. A preferred name wins over a closer one,
@@ -568,10 +568,10 @@ in [`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
 `guide-page-meta` tests pin it in both builds, on
 [`ts/test/def/page-meta-def.json`](../../ts/test/def/page-meta-def.json).
 
-`transform.page` also names the parameters that ask the operation for a page,
-read from its query parameters and the fields of its body. `param` holds each
-under the part it takes, and only where the definition gives it another name
-than the part's own:
+`transform.page` also names the parameters that ask the operation for a page.
+They are among its query parameters and the fields of its body. `param` holds
+each under the part it takes, and only where the definition gives it another
+name than the part's own:
 
 | `param` | the parameter that takes | names, preferred first |
 |---|---|---|
@@ -589,21 +589,22 @@ The entry guide corrects each by name, as in
 [`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
 [`test/page-params.tsv`](../../test/page-params.tsv) pin it in both builds.
 
-A property named after the entity unwraps a response only when the response
-is not the component the entity is named from. That component is the record
+A property named after the entity unwraps a response only when the response is
+not the component the entity is named from. That component is the record
 itself: a container group that holds the `container` it runs loads as the
 group, and a commit that holds its git data under `commit` loads as the
-commit. The component is compared after its wrapper suffix is cleaned away,
-so a `UserResponse` that names the entity `user` is still a wrapper, and a
-`user` beside its `warnings` is read by name. A name in the API's own casing
-counts where nothing but status, paging and metadata sits beside it, so
-`{ links, stockOption }` loads `body.stockOption`, while a login that answers
-`{ User, SessionInfo, AccessToken }` is read whole. A response composed with `allOf`
-is read by name through its parts, such as Neon's project create,
-`allOf[project, operations, branch, …]`, which reads `body.project`, while an
-entity's own composed component stays the record whatever its parts are
-called. The `guide-composed-part` tests pin both, on
+commit. The component is compared after its wrapper suffix is cleaned away, so
+a `UserResponse` that names the entity `user` is still a wrapper, and a `user`
+beside its `warnings` is read by name. A name in the API's own casing counts
+where nothing but status, paging and metadata sits beside it, so `{ links,
+stockOption }` loads `body.stockOption`, while a login that answers `{ User,
+SessionInfo, AccessToken }` is read whole. A response composed with `allOf` is
+read by name through its parts, such as Neon's project create, `allOf[project,
+operations, branch, …]`, which reads `body.project`, while an entity's own
+composed component stays the record whatever its parts are called. The
+`guide-composed-part` tests pin both, on
 [`ts/test/def/composed-part-def.json`](../../ts/test/def/composed-part-def.json).
+
 A response that is the record of another entity, one a route named for that
 entity reads, as `GET /tasks/{id}` reads `Task`, unwraps only a property it
 requires. A write that starts a job answers with the job, and the account the
@@ -613,9 +614,22 @@ deployment still reads `body.deployment`, and a component that no route reads
 as its own, such as a restart's result, is read by name as before. The
 `def-routes` tests pin these in both builds, on
 [`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
-One record with an id of its own is the record too, so a place that answers
-`{ locationId, name, location }` is read whole, with its coordinates under
-`location`. The id is `id`, or the entity's name and `id`.
+
+One record with an id of its own is the record too, so a place that answers `{
+locationId, name, location }` is read whole, with its coordinates under
+`location`. The id is `id`, or the entity's name and `id`. So is the answer of
+a view, a `GET` that is an action of the entity, where it holds more than the
+property: `/customers/{id}/balance` answering `{ balance, totalOrder, customer
+}` loads the whole of it, since the plain route already reads the customer.
+What only describes the answer, such as a `status` or a `duration`, does not
+count.
+
+One record is never a list. A property named after the entity that holds
+values, as in `{ kind, metadata: ["1.2.3.4"] }`, is a field of the record, and
+a create that answers `{ ips: [...], remaining_ips }` is read whole. A `GET`
+whose answer lists the entity's records under its name is a `list`, unless its
+route ends in a parameter.
+
 A property that can also hold a scalar refers to a record and unwraps nothing.
 A Stripe tax id holds its `customer` as an id, or as the whole customer where
 the call asks for it, so `GET /v1/customers/{customer}/tax_ids/{id}` gives the
@@ -625,10 +639,11 @@ pin it in both builds. A property that refers to the answer's own component
 unwraps nothing either: a history item that extends its user holds the user's
 `history`, a list of such items, and `PATCH /users/{user_id}/history/{id}`
 answers with the item.
+
 A list reads records, so an object named after the entity yields to the one
 array of records beside it on a page that holds no data of its own, whether
-the page is flat or composed with `allOf`. A random quote that answers with
-`{ episodes, quote, meta }` lists `body.episodes` rather than the quote, and a
+the page is flat or composed with `allOf`. A random quote that answers with `{
+episodes, quote, meta }` lists `body.episodes` rather than the quote, and a
 competition's matches, `{ count, filters, competition, matches }`, list
 `body.matches`, as do its teams when that page is composed from parts. That is
 the whole boundary: an array named after the entity is still read by name, and
@@ -637,16 +652,15 @@ does beside the courses assigned to the user, though a page of `/comments`
 reads its records past an object named `comment`, or when the page carries a
 scalar of its own beside the records, other than a status, paging or a count,
 on a page that does not say where it is in the paging, or more than one array
-of them. The
-`guide-list-records` tests pin these in both builds, on
+of them. The `guide-list-records` tests pin these in both builds, on
 [`ts/test/def/list-records-def.json`](../../ts/test/def/list-records-def.json).
-A request body wraps the record
-under the entity's name only when that property is structured and is all the
-body holds, so a create that sends a `name` beside a `container`, or a
-`title` beside a `key`, sends its properties as they are. The `guide-envelope`
-and `guide-wrapper-name` tests pin these in both builds. A Swagger 2 `body`
-parameter is the request body these rules read, as an OpenAPI 3
-`requestBody` is, and
+
+A request body wraps the record under the entity's name only when that
+property is structured and is all the body holds, so a create that sends a
+`name` beside a `container`, or a `title` beside a `key`, sends its properties
+as they are. The `guide-envelope` and `guide-wrapper-name` tests pin these in
+both builds. A Swagger 2 `body` parameter is the request body these rules
+read, as an OpenAPI 3 `requestBody` is, and
 [`ts/test/swagger-twin.test.ts`](../../ts/test/swagger-twin.test.ts) builds
 one definition written both ways.
 
@@ -1357,11 +1371,23 @@ operation, its method and its route:
 |---|---|
 | `` list <method> <path> reads `body.<key>` and drops … `` | a list reads one array of records and drops the others beside it |
 | `` list <method> <path> reads `body.<key>`, beside data of the object it is in `` | a list reads an array of records, other than the one named for its entity, from an object with data of its own |
-| `` load <method> <path> reads `body.<key>` and drops … `` | a load unwraps one key and drops the arrays of records beside it |
+| `` <operation> <method> <path> reads `body.<key>` and drops … `` | an operation on one record unwraps one key and drops the values beside it |
 
-For a list and a load alike, an array of records is an array whose items
-are objects; `recordLists` in [`ts/src/utility.ts`](../../ts/src/utility.ts)
-is that test. Such a warning is settled when the guide entry file, or a file
+For a list and a load alike, an array of records is an array whose items are
+objects; `recordLists` in [`ts/src/utility.ts`](../../ts/src/utility.ts) is
+that test. Beside one record, the note names every value but those that
+describe the answer: its status, its paging, its metadata, and how long it
+took. A value dropped there can be one the API gives once. Hetzner answers a
+new server beside its `root_password`, and Vercel a new token beside its
+`bearerToken`, and an SDK that reads the server or the token alone never shows
+them. An entry that reads the whole body keeps them, with the record under its
+own name:
+
+```jsonic
+guide: entity: server: path: "/servers": op: create: transform: res: "`body`"
+```
+
+Such a warning is settled when the guide entry file, or a file
 it includes other than the guide model and the base guide, declares the
 operation's `transform.res`, whatever its value. A settled warning is logged
 at `info` as `warning-resolved`, with its note ending

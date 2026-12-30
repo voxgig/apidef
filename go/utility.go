@@ -3596,6 +3596,14 @@ var pageRoles = []struct {
 // can hold a page's metadata.
 var pageHolderRE = regexp.MustCompile(`^(meta|links|page|range)$|(metadata|pagination|paging|page(info|meta|details))$`)
 
+// describesAnswer mirrors ts/src/utility.ts: whether a value beside one record
+// says how the request went, how long it took, or what page it is.
+func describesAnswer(resprops map[string]any, name string) bool {
+	norm := pageNorm(name)
+	return isStatusWord(name) || isPageProp(name) || isItemMetaProp(resprops, name) || pageHolderRE.MatchString(norm) ||
+		REQUEST_PROPS[norm] || norm == "stat" || norm == "duration" || lessRequestProps(resprops)[name] == nil
+}
+
 // pageNumberParams, pageSizeParams, plainSizeParams and pageCursorParams mirror
 // ts/src/utility.ts: the parameters that take a page back, preferred first.
 var pageNumberParams = []string{"page", "pagenumber", "pageno", "pagenum", "currentpage", "page[number]"}

@@ -2795,19 +2795,22 @@ func warnListBody(ctx *ApiDefContext, method string, path string, res any, props
 	}
 }
 
-func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props map[string]any) {
+// warnRecordBody mirrors ts/src/guide/heuristic01.ts: what one record's read
+// leaves out, such as the password of a new server.
+func warnRecordBody(ctx *ApiDefContext, opname string, method string, path string, res any, props map[string]any) {
 	read := bodyKey(res)
 	if read == "" || props == nil {
 		return
 	}
+	lists := recordLists(props)
 	var dropped []string
-	for _, k := range recordLists(props) {
-		if k != read && !isStatusWord(k) {
+	for _, k := range sortedKeys(props) {
+		if k != read && !isStatusWord(k) && (slices.Contains(lists, k) || !describesAnswer(props, k)) {
 			dropped = append(dropped, k)
 		}
 	}
 	if 0 < len(dropped) {
-		readWarning(ctx, method, path, "load "+method+" "+path+" reads `body."+read+"` and drops "+
+		readWarning(ctx, method, path, opname+" "+method+" "+path+" reads `body."+read+"` and drops "+
 			backtickedKeys(dropped), "declare the one it reads in guide.aontu")
 	}
 }
@@ -3001,6 +3004,9 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 			return false
 		}
 		islist, known := propIsList(prop)
+		if "list" != opname && statesArray(prop) {
+			return false
+		}
 		return records == "" || (known && islist) ||
 			(lastPart != "" && !isParam(lastPart) && Snakify(lastPart) == Snakify(key))
 	}
@@ -3021,9 +3027,20 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		ownID = ownID || ("list" != opname && required == nil && ("id" == snake || ename+"_id" == snake) && !isEntityWrapperProp(prop))
 	}
 
+	// Nor does a view, as the balance of an account only names the account.
+	entPaths, _ := entdesc["path"].(map[string]any)
+	pathdesc, _ := entPaths[pathStr].(map[string]any)
+	actions, _ := pathdesc["action"].(map[string]any)
+	isView := false
+	if "load" == opname && 0 < len(actions) && 0 <= at {
+		for key := range partprops {
+			isView = isView || (key != wrappers[at] && !describesAnswer(partprops, key))
+		}
+	}
+
 	if listed != "" {
 		res = "`body." + listed + "`"
-	} else if named && !ownID && 0 <= at {
+	} else if named && !ownID && !isView && 0 <= at {
 		res = "`body." + wrappers[at] + "`"
 	} else if resprops != nil {
 		// One record is read with what it inherits, as each Azure resource its id.
@@ -3094,34 +3111,34 @@ func otherRecord(work map[string]any, cmp string, entname string) bool {
 	return false
 }
 
-// loadOneRecord mirrors ts/src/guide/heuristic01.ts: keyed as resolveOperation
-// keys a load.
-func loadOneRecord(mdesc map[string]any, op map[string]any) string {
+// rekeyRead mirrors ts/src/guide/heuristic01.ts: keyed as resolveOperation keys
+// a load.
+func rekeyRead(mdesc map[string]any, op map[string]any, opname string, why string) string {
 	ment, _ := mdesc["MethodEntity"].(map[string]any)
 	opkey := safeStr(ment["opkey"])
 	opdef, _ := op[opkey].(map[string]any)
 	delete(op, opkey)
 	whyOp, _ := ment["why_op"].([]string)
-	whyOp = append(whyOp, "one-record")
+	whyOp = append(whyOp, why)
 	ment["why_op"] = whyOp
 	ment["why_opname"] = whyOp
 	if opdef != nil {
 		opdef["why_op"] = strings.Join(whyOp, ";")
 	}
-	ment["opname"] = "load"
-	key := "load"
-	if existing, ok := op["load"]; ok && existing != nil {
+	ment["opname"] = opname
+	key := opname
+	if existing, ok := op[opname]; ok && existing != nil {
 		key = strings.ToLower(safeStr(mdesc["method"]))
 	}
 	ment["opkey"] = key
 	if opdef != nil {
 		delete(opdef, "op")
-		if key != "load" {
-			opdef["op"] = "load"
+		if key != opname {
+			opdef["op"] = opname
 		}
 	}
 	op[key] = opdef
-	return "load"
+	return opname
 }
 
 func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]any) {
@@ -3153,15 +3170,22 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 	res, props, listed := responseRead(data, mdesc, entdesc, opname)
 
 	// Mirrors ts/src/guide/heuristic01.ts: a read whose list would find no
-	// records, but one object or the whole body, answers one record.
+	// records, but one object or the whole body, answers one record, and a read
+	// of one record that finds none, but a list named for the entity, is a list.
 	place := props[bodyKey(res)]
 	placeIsList, _ := propIsList(place)
 	oneRecord := !placeIsList && isEntityWrapperProp(place)
 	if res == nil {
 		oneRecord = 0 < len(props)
 	}
+	last := pathStr[strings.LastIndex(pathStr, "/")+1:]
+	lists := slices.DeleteFunc(recordLists(props), func(k string) bool { return !statesArray(props[k]) })
 	if opname == "list" && oneRecord && op != nil {
-		opname = loadOneRecord(mdesc, op)
+		opname = rekeyRead(mdesc, op, "load", "one-record")
+		res, props, listed = responseRead(data, mdesc, entdesc, opname)
+	} else if opname == "load" && res == nil && op != nil && !safeBool(ment["singleton"]) && !isParam(last) &&
+		(slices.Contains(lists, safeStr(entdesc["origname"])) || slices.Contains(lists, safeStr(entdesc["name"]))) {
+		opname = rekeyRead(mdesc, op, "list", "records")
 		res, props, listed = responseRead(data, mdesc, entdesc, opname)
 	}
 
@@ -3188,8 +3212,8 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 		if 0 < len(page) {
 			transform["page"] = page
 		}
-	} else if opname == "load" {
-		warnLoadBody(ctx, methodName, pathStr, res, props)
+	} else {
+		warnRecordBody(ctx, opname, methodName, pathStr, res, props)
 	}
 
 	opkey := opname

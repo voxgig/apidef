@@ -91,6 +91,7 @@ exports.itemEnvelopeOf = itemEnvelopeOf;
 exports.envelopeProp = envelopeProp;
 exports.standsAlone = standsAlone;
 exports.isStatusWord = isStatusWord;
+exports.describesAnswer = describesAnswer;
 exports.lessRequestProps = lessRequestProps;
 exports.strictEnvelopeProp = strictEnvelopeProp;
 exports.recordLists = recordLists;
@@ -2699,6 +2700,13 @@ const PAGE_CURSOR_PARAMS = ['cursor', 'pagetoken', 'nextpagetoken', 'nexttoken',
 function isPageRoleName(name) {
     const norm = name.toLowerCase().replace(/[_-]/g, '');
     return PAGE_ROLES.some(([, names]) => names.includes(norm));
+}
+// Whether a value beside one record says how the request went, how long it
+// took, or what page it is, rather than what was asked for.
+function describesAnswer(resprops, name) {
+    const norm = name.toLowerCase().replace(/[_-]/g, '');
+    return isStatusWord(name) || isPageProp(name) || isItemMetaProp(resprops, name) || PAGE_HOLDER_RE.test(norm) ||
+        REQUEST_PROPS.has(norm) || ['stat', 'duration'].includes(norm) || null == lessRequestProps(resprops)[name];
 }
 // HAL and JSON:API can write a link as an object that holds its URL.
 function holdsLink(schema) {

@@ -12,7 +12,7 @@ import {
   propIsList, statesArray, listItems, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
   itemEnvelopeTransform, answersPage, pageRecords, answersRecordMap, pageTransform, pageParams, routeParams,
-  listingProps, standsAlone, isStatusWord, lessRequestProps, holdsOwnData, holdsPagePosition,
+  listingProps, standsAlone, isStatusWord, describesAnswer, lessRequestProps, holdsOwnData, holdsPagePosition,
   responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
@@ -1766,12 +1766,17 @@ function warnListBody(
 }
 
 
-function warnLoadBody(ctx: any, method: string, path: string, res: any, props: any) {
+// What one record's read leaves out, such as the password of a new server.
+function warnRecordBody(
+  ctx: any, opname: string, method: string, path: string, res: any, props: any
+) {
   const read = bodyKey(res)
   if (null == read || null == props) return
-  const dropped = recordLists(props).filter((k: string) => k !== read && !isStatusWord(k))
+  const lists = recordLists(props)
+  const dropped = keysof(props).filter((k: string) => k !== read && !isStatusWord(k) &&
+    (lists.includes(k) || !describesAnswer(props, k)))
   if (0 < dropped.length) {
-    readWarning(ctx, method, path, 'load ' + method + ' ' + path + ' reads `body.' + read +
+    readWarning(ctx, method, path, opname + ' ' + method + ' ' + path + ' reads `body.' + read +
       '` and drops ' + dropped.map((k: string) => '`' + k + '`').join(', '),
       'declare the one it reads in guide.aontu')
   }
@@ -1871,6 +1876,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   // A record that refers to its own kind, as a folder to its folders, wraps none.
   const ownKind = (prop: any) => null != rescmp && [prop['x-ref'], listItems(prop)?.['x-ref']].includes(rescmp)
   const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) && !mayBeScalar(prop) &&
+    ('list' === opname || !statesArray(prop)) &&
     !ownKind(prop) && (null == required || required.has(key)) &&
     (!records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && snakify(last) === snakify(key)))
@@ -1883,12 +1889,15 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   // One record with an id of its own wraps none, as a place is no wrapper of its `location`.
   const ownId = 'list' !== opname && null == required && keysof(partprops).some((key: string) =>
     ['id', entdesc.name + '_id'].includes(snakify(key)) && !isEntityWrapperProp(partprops?.[key]))
+  // Nor does a view, as the balance of an account only names the account.
+  const isView = 'load' === opname && 0 < keysof(entdesc.path?.[pathStr]?.action).length &&
+    keysof(partprops).some((key: string) => key !== wrapper && !describesAnswer(partprops, key))
 
   // A property may have an empty name, which is no place to read.
   if (listed) {
     res = '`body.' + listed + '`'
   }
-  else if (named && !ownId && null != wrapper) {
+  else if (named && !ownId && !isView && null != wrapper) {
     res = '`body.' + wrapper + '`'
   }
   else if (resprops) {
@@ -1944,16 +1953,16 @@ function otherRecord(work: any, cmp: string, entname: string): boolean {
 
 
 // Keyed as ResolveOperation keys a load.
-function loadOneRecord(mdesc: any, op: any): string {
+function rekeyRead(mdesc: any, op: any, opname: string, why: string): string {
   const ment = mdesc.MethodEntity
   const { op: _named, ...opdef } = op[ment.opkey]
   delete op[ment.opkey]
-  ment.why_op.push('one-record')
+  ment.why_op.push(why)
   opdef.why_op = ment.why_op.join(';')
-  ment.opname = 'load'
-  ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase()
-  op[ment.opkey] = 'load' === ment.opkey ? opdef : { ...opdef, op: 'load' }
-  return 'load'
+  ment.opname = opname
+  ment.opkey = null == op[opname] ? opname : mdesc.method.toLowerCase()
+  op[ment.opkey] = opname === ment.opkey ? opdef : { ...opdef, op: opname }
+  return opname
 }
 
 
@@ -1976,17 +1985,23 @@ function ResolveTransform(spec: TaskSpec) {
   let opname = ment.opname
   let read = responseRead(spec.data, mdesc, entdesc, opname)
 
-  // A read whose list would find no records, but one object or the whole body,
-  // such as a page of names, answers one record, so it is a load.
+  // A list that would find no records, but one object or the whole body, such
+  // as a page of names, is a load; a load that finds a list of them is a list.
   const place = read.props?.[bodyKey(read.res) ?? '']
+  const last = pathStr.split('/').pop() ?? ''
+  const lists = recordLists(read.props ?? {})
   if ('list' === opname && (null == read.res ? 0 < keysof(read.props ?? {}).length :
     true !== propIsList(place) && isEntityWrapperProp(place))) {
-    opname = loadOneRecord(mdesc, op)
+    opname = rekeyRead(mdesc, op, 'load', 'one-record')
+    read = responseRead(spec.data, mdesc, entdesc, opname)
+  }
+  else if ('load' === opname && null == read.res && !ment.singleton && !isParam(last) &&
+    [entdesc.origname, entdesc.name].some((name: string) => lists.includes(name) && statesArray(read.props[name]))) {
+    opname = rekeyRead(mdesc, op, 'list', 'records')
     read = responseRead(spec.data, mdesc, entdesc, opname)
   }
 
-  // Only specify transforms if they are not defaults. The request transform
-  // is the operation step's, read from the body the guide names.
+  // The request transform is the operation step's, read from the body the guide names.
   const transform: Record<string, any> = {
     res: read.res,
   }
@@ -2003,8 +2018,8 @@ function ResolveTransform(spec: TaskSpec) {
       transform.page = page
     }
   }
-  else if ('load' === opname) {
-    warnLoadBody(spec.ctx, methodName, pathStr, transform.res, read.props)
+  else {
+    warnRecordBody(spec.ctx, opname, methodName, pathStr, transform.res, read.props)
   }
 
   const opkey = ment.opkey ?? opname

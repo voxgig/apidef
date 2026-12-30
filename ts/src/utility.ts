@@ -3165,6 +3165,15 @@ function isPageRoleName(name: string): boolean {
 }
 
 
+// Whether a value beside one record says how the request went, how long it
+// took, or what page it is, rather than what was asked for.
+function describesAnswer(resprops: any, name: string): boolean {
+  const norm = name.toLowerCase().replace(/[_-]/g, '')
+  return isStatusWord(name) || isPageProp(name) || isItemMetaProp(resprops, name) || PAGE_HOLDER_RE.test(norm) ||
+    REQUEST_PROPS.has(norm) || ['stat', 'duration'].includes(norm) || null == lessRequestProps(resprops)[name]
+}
+
+
 // HAL and JSON:API can write a link as an object that holds its URL.
 function holdsLink(schema: any): boolean {
   const props = mergedProperties(schema) ?? {}
@@ -3668,6 +3677,7 @@ export {
   envelopeProp,
   standsAlone,
   isStatusWord,
+  describesAnswer,
   lessRequestProps,
   strictEnvelopeProp,
   recordLists,
