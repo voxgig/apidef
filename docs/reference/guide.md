@@ -688,8 +688,8 @@ array with a usual name comes next, such as `results`, `items`, `records`,
 its `facets`. Then comes the array an earlier word names, back to the last
 parameter, so `/search/videos/creative` lists `videos`. A word names an array
 whose name ends in it too, so `transactions` names `investment_transactions`.
-Where the route names none, the list reads the first by name, past errors and
-messages. `routeRecordList` in
+Where the route names none, the list skips errors and messages, and reads the
+first of the rest by name. `routeRecordList` in
 [`ts/src/guide/heuristic01.ts`](../../ts/src/guide/heuristic01.ts) is the
 rule, and each choice among several arrays is reported.
 
