@@ -6,7 +6,7 @@ import { Pino, prettyPino } from '@voxgig/util'
 import { Shape, Open, Any } from 'shape'
 
 import type { ResolvedSpec } from './resolved'
-import type { RelationKind } from './model'
+import type { OpName, RelationKind } from './model'
 
 
 const KIT = 'kit'
@@ -402,6 +402,9 @@ type GuideLink = {
   digest?: string | false
   session?: string | false
   origins?: string[]
+  send?: { method?: string, headers?: Record<string, string>, file?: string }
+  complete?: { op?: OpName, action?: string, fields?: Record<string, string> }
+  media?: string
 }
 
 type GuideRenameParam = {

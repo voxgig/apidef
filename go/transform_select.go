@@ -53,6 +53,7 @@ func SelectTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				warnSharedSelectors(ctx, mentMap, mopMap)
 			}
 		}
+		warnCompletions(ctx, mentMap)
 		msg += entname + " "
 	}
 
@@ -444,6 +445,55 @@ func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string
 			"op":     opname,
 			"points": names,
 		})
+	}
+}
+
+// warnCompletions mirrors ts/src/transform/select.ts: the operation a link's
+// guide entry says completes an upload, where the entity has no such one.
+func warnCompletions(ctx *ApiDefContext, ment map[string]any) {
+	if ctx.Warn == nil {
+		return
+	}
+	entname, _ := ment["name"].(string)
+	ops, _ := ment["op"].(map[string]any)
+	pointsOf := func(opname string) []any {
+		mop, _ := ops[opname].(map[string]any)
+		points, _ := mop["points"].([]any)
+		return points
+	}
+	for _, opname := range sortedKeys(ops) {
+		for _, pt := range pointsOf(opname) {
+			mpoint, _ := pt.(map[string]any)
+			bn, _ := mpoint["bn"].(map[string]any)
+			links, _ := bn["link"].([]any)
+			for _, one := range links {
+				link, _ := one.(map[string]any)
+				complete, _ := link["complete"].(map[string]any)
+				if complete == nil {
+					continue
+				}
+				op := safeStr(complete["op"])
+				if slices.ContainsFunc(pointsOf(op), func(other any) bool {
+					q, _ := other.(map[string]any)["q"].(map[string]any)
+					return complete["action"] == q["$action"]
+				}) {
+					continue
+				}
+				actionText := ""
+				if action, ok := complete["action"].(string); ok {
+					actionText = " $action=" + action
+				}
+				ctx.Warn.Warn(map[string]any{
+					"note": "Link " + safeStr(link["url"]) + " of " + pointLabel(mpoint) +
+						" on entity=" + entname + " op=" + opname + " is completed by op=" + op + actionText +
+						", which the entity does not have, so nothing tells the API that the file has arrived." +
+						" Name another in guide.aontu.",
+					"entity": entname,
+					"op":     opname,
+					"link":   safeStr(link["url"]),
+				})
+			}
+		}
 	}
 }
 

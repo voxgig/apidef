@@ -30,6 +30,11 @@ type fileLinkExpectation struct {
 		Guide string `json:"guide"`
 		Error string `json:"error"`
 	} `json:"refused"`
+	Warned []struct {
+		Name  string   `json:"name"`
+		Guide string   `json:"guide"`
+		Notes []string `json:"notes"`
+	} `json:"warned"`
 }
 
 func fileLinkExpected(t *testing.T) fileLinkExpectation {
@@ -128,6 +133,28 @@ func TestFileLinkRefused(t *testing.T) {
 	}
 }
 
+func TestFileLinkWarned(t *testing.T) {
+	expected := fileLinkExpected(t)
+	if len(expected.Warned) == 0 {
+		t.Fatal("no warned cases loaded")
+	}
+	for _, one := range expected.Warned {
+		t.Run(one.Name, func(t *testing.T) {
+			res, _, err := generateFileLink(t, expected.Def, one.Guide, false)
+			fileLinkEntities(t, res, err)
+			notes := []string{}
+			for _, entry := range res.Ctx.Warn.History() {
+				if note := safeStr(entry["note"]); strings.HasPrefix(note, "Link ") {
+					notes = append(notes, note)
+				}
+			}
+			if !jsonEqual(notes, one.Notes) {
+				t.Errorf("notes\ngot  %q\nwant %q", notes, one.Notes)
+			}
+		})
+	}
+}
+
 func TestFileLinkGuideSaysWhatTheDefinitionShows(t *testing.T) {
 	expected := fileLinkExpected(t)
 	res, folder, err := generateFileLink(t, expected.Def, "", false)
@@ -197,8 +224,9 @@ func TestFileLinkSchemaRefusesOtherShapes(t *testing.T) {
 		t.Errorf("a link refused: %v", err)
 	}
 	for link, path := range map[string]string{
-		`[{"url":"download_url","slot":"","dir":"both"}]`: "points.0.bn.link.0.dir",
-		`{"url":"download_url","slot":"","dir":"read"}`:   "points.0.bn.link",
+		`[{"url":"download_url","slot":"","dir":"both"}]`:              "points.0.bn.link.0.dir",
+		`{"url":"download_url","slot":"","dir":"read"}`:                "points.0.bn.link",
+		`[{"url":"url","slot":"","dir":"write","send":{"file":true}}]`: "points.0.bn.link.0.send.file",
 	} {
 		if err := unify(link); err == nil || !strings.Contains(err.Error(), path) {
 			t.Errorf("%s unified: %v", link, err)

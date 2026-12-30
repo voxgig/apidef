@@ -20,6 +20,9 @@ const DIGEST_RE = /sha(256|512)/;
 const LINK_TITLE_RE = /presign|(signed|upload|download|temporary)(url|uri|link)s?$/;
 const HTTP_METHODS = ['GET', 'PUT', 'POST', 'PATCH'];
 const ORIGIN_RE = /^https?:\/\/[^/?#@\s]+$/i;
+const LINK_FACTS = [
+    'expires', 'method', 'headers', 'fields', 'digest', 'session', 'origins', 'send', 'complete', 'media',
+];
 function wordsOf(name) {
     return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
         .split(/[^A-Za-z0-9]+/).filter((word) => '' !== word).map((word) => word.toLowerCase());
@@ -193,19 +196,12 @@ function linkFacts(url, link) {
         return undefined;
     }
     const out = { url, slot: 'string' === typeof link.slot ? link.slot : '', dir: link.dir };
-    for (const key of ['expires', 'method', 'fields', 'digest', 'session']) {
+    for (const key of LINK_FACTS) {
         const value = link[key];
-        if ('string' === typeof value && '' !== value) {
+        if ('string' === typeof value ? '' !== value :
+            null != value && 'object' === typeof value && 0 < Object.keys(value).length) {
             out[key] = value;
         }
-    }
-    const headers = link.headers;
-    if ('string' === typeof headers ? '' !== headers :
-        null != headers && 'object' === typeof headers && 0 < Object.keys(headers).length) {
-        out.headers = headers;
-    }
-    if (Array.isArray(link.origins) && 0 < link.origins.length) {
-        out.origins = link.origins;
     }
     return out;
 }
@@ -239,6 +235,9 @@ function linkErrors(guide) {
                     const where = `link \`${url}\` of ${ename} ${key} ${pathStr}: `;
                     if ('read' !== links[url]?.dir && 'write' !== links[url]?.dir) {
                         errs.push(where + 'no dir, so nothing says whether it reads a file or writes one');
+                    }
+                    if (null != links[url]?.complete && null == links[url].complete.op) {
+                        errs.push(where + 'complete has no op, so nothing says what tells the API that the file has arrived');
                     }
                     const origins = Array.isArray(links[url]?.origins) ? links[url].origins : [];
                     for (const origin of origins.filter((one) => !ORIGIN_RE.test(one))) {

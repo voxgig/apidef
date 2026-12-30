@@ -201,6 +201,17 @@ main: kit: type: type({ # Reusable model types.
         digest?: string # Path of the bytes' SHA-256 or SHA-512.
         session?: string # Dialect a transfer session speaks at the URL.
         origins?: [ &: string ] # Origins besides the API's where the URL takes the API's credential.
+        send?: { # What each upload to the URL sends, where no answer states it.
+          method?: string
+          headers?: { &: string } # Each header's value by its name.
+          file?: string # Form field that holds the file.
+        }
+        complete?: { # Operation of the entity that tells the API the file has arrived.
+          op: string
+          action?: string
+          fields?: { &: string } # Path in the record of each argument's value, by the argument's name.
+        }
+        media?: string # Media type of the file, where no operation declares it.
       } ]
     }
     sv?: [ &: { # Servers the operation, else its path item, declares for itself, in declared order.

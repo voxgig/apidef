@@ -1381,8 +1381,8 @@ An operation whose answer holds a URL that gives a file, or takes one, has a
 `link` map. Each key is where the URL is: a path in the record the operation
 answers, such as `download_url` or `asset.upload_url`, or `header:` and the
 name of a response header. Each fact is written as an aontu default, so a
-value in `guide.aontu` replaces it, and `false` refuses all but `slot`,
-`dir`, and `origins`:
+value in `guide.aontu` replaces it, and `false` refuses each from `expires`
+to `session`. The heuristic never writes the last four:
 
 | field | type | meaning |
 |-------|------|---------|
@@ -1395,7 +1395,10 @@ value in `guide.aontu` replaces it, and `false` refuses all but `slot`,
 | `fields` | `string` or `false` | the path of the form fields to send before the file |
 | `digest` | `string` or `false` | the path of a SHA-256 or SHA-512 of the bytes the link gives |
 | `session` | `string` or `false` | the dialect of the upload session the URL opens; `graph` is the one the heuristic writes |
-| `origins` | `string[]?` | the origins, besides the API's own, where the URL takes the API's credential; never written by the heuristic |
+| `origins` | `string[]?` | the origins, besides the API's own, where the URL takes the API's credential |
+| `send` | `{ method?, headers?, file? }` | what every upload to the URL sends where no answer says it: the HTTP method, the value of each header by its name, and the name of the form field that holds the file |
+| `complete` | `{ op, action?, fields? }` | the entity's operation to call once the file has arrived, the action it takes, and the path of each argument's value by the argument's name |
+| `media` | `string?` | the media type of the file, for a slot that no operation of the API declares |
 
 Two signs together make a link: a property named for one, and an answer or
 an operation that treats it as one.
@@ -1429,10 +1432,17 @@ guide: entity: note: path: "/notes/{note_id}": op: load: link: "asset": {
 guide: entity: report: path: "/reports/{report_id}": op: load: link: "download_url": {
   origins: [ "https://files.example.com" ]
 }
+
+# Storage that asks for a header of its own, and an API that waits to be told.
+guide: entity: report: path: "/reports/{report_id}/upload_url": op: create: link: "url": {
+  send: headers: "x-ms-blob-type": "BlockBlob"
+  complete: { op: "create", action: "upload_done", fields: { upload_id: "id" } }
+}
 ```
 
-The build fails, naming the link, where an active one has no `dir`, or an
-entry of `origins` is more or less than a scheme and a host. The model's
+The build fails, naming the link, where an active one has no `dir`, an entry
+of `origins` is more or less than a scheme and a host, or `complete` has no
+`op`. It warns where the entity has no such operation or action. The model's
 [`ModelLink`](./model.md#modellink) is what a point carries, and
 [`test/link.tsv`](../../test/link.tsv) pins each case in both builds.
 

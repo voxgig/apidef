@@ -105,6 +105,43 @@
     }
    }
   },
+  "/reports/{report_id}/upload_done": {
+   "post": {
+    "parameters": [
+     {
+      "name": "report_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "required": [
+         "upload_id"
+        ],
+        "properties": {
+         "upload_id": {
+          "type": "string"
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "ok"
+     }
+    }
+   }
+  },
   "/pages/{page_id}": {
    "get": {
     "parameters": [
@@ -262,6 +299,9 @@
      },
      "expires_in": {
       "type": "integer"
+     },
+     "upload_id": {
+      "type": "string"
      }
     }
    },

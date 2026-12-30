@@ -259,6 +259,9 @@ type ModelLink = {
   digest?: string
   session?: string
   origins?: string[]
+  send?: { method?: string, headers?: Record<string, string>, file?: string }
+  complete?: { op: string, action?: string, fields?: Record<string, string> }
+  media?: string
 }
 
 
