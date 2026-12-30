@@ -3503,11 +3503,8 @@ func verbAfterNoun(parts []string, at int, entname string) bool {
 // The entity of the item route a view hangs off, the entity a read of it
 // returns, else the noun before the key.
 func itemAbove(data map[string]any, parts []string, key int, pathowner map[string]any) string {
-	if itemPath := pathNamed(data, "/"+strings.Join(parts[:key+1], "/")); itemPath != "" {
-		owners, _ := pathowner[itemPath].(map[string]any)
-		if parent := ownerOf(owners); parent != "" {
-			return parent
-		}
+	if parent := keyOwner(data, parts, key, pathowner); parent != "" {
+		return parent
 	}
 	if 0 < key && !isParam(parts[key-1]) {
 		return LiteralName(parts[key-1])
