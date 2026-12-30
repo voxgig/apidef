@@ -10,8 +10,10 @@ declare function separateNamespaces(guide: any, log?: any, recordRef?: (pathStr:
     added: string[];
     emptied: string[];
 };
+declare function pathLiterals(pathStr: string): string[];
+declare function literalsAction(lits: string[]): string;
 declare function separateSharedPoints(guide: any, def: any, log?: any): string[];
 declare function resolvePathList(guideEntity: GuideEntity, def: {
     paths: Record<string, any>;
 }): PathDesc[];
-export { resolvePathList, entityTransform, mergeCollectionPaths, mergeFoldedEntities, mergeCommandEntities, joinPathMethods, separateNamespaces, separateSharedPoints, };
+export { resolvePathList, entityTransform, mergeCollectionPaths, mergeFoldedEntities, mergeCommandEntities, joinPathMethods, separateNamespaces, separateSharedPoints, pathLiterals, literalsAction, };

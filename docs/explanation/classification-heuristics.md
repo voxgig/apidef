@@ -913,9 +913,16 @@ Composal keeps a deprecated `/clawder` copy of each agent route beside its
 action `archive`. The current route keeps the plain selector, and the
 deprecated twin joins the literals that set it apart to its action:
 `clawder_archive`, with `archive` switched off on it. Two routes that share
-an action keep it where both are deprecated, or neither is, and the build
-warns that they share a selector. Among paths with no action, a current
+an action keep it in the guide where both are deprecated, or neither is, and
+the model names all but one of them. Among paths with no action, a current
 route is plainer than any deprecated one.
+
+The guide can't set every such pair apart. A `PUT` and a `PATCH` of one path
+are both an `update`, and two GraphQL fields can list one entity with no
+argument required, as `issues` and `issueSearch` do in the Linear API. The
+model names those by the method, `put_import`, and by the field's own words,
+`search`, once each operation has all its points. [The model reference](../reference/model.md#points-with-one-selector)
+has the rule.
 
 ## Parameter renames
 

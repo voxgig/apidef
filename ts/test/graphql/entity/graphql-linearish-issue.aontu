@@ -152,6 +152,77 @@ main: kit: entity: issue: {
             res: "`body.data.issues.nodes`"
           }
         }
+        {
+          co: {
+            id: "POST issueSearch"
+            source: "graphql"
+            version: 2
+          }
+          cr: "unspecified"
+          g: {
+            params: [
+              {
+                k: "param"
+                n: "after"
+                or: "after"
+                r: false
+                t: "`$STRING`"
+              }
+              {
+                k: "param"
+                n: "first"
+                or: "first"
+                r: false
+                t: "`$INTEGER`"
+              }
+              {
+                k: "param"
+                n: "query"
+                or: "query"
+                r: false
+                t: "`$STRING`"
+              }
+            ]
+          }
+          gq: {
+            doc: "query IssueListSearch($query: String, $first: Int, $after: String) { issueSearch(query: $query, first: $first, after: $after) { nodes { ...IssueFields } pageInfo { endCursor hasNextPage } } } fragment IssueFields on Issue { archivedAt createdAt id identifier priority team { id } title }"
+            field: "issueSearch"
+            optype: "query"
+            page: {
+              cursor: "pageInfo.endCursor"
+              more: "pageInfo.hasNextPage"
+              nodes: "nodes"
+              style: "relay"
+            }
+            vars: [
+              {
+                from: "query"
+                gqltype: "String"
+                name: "query"
+              }
+              {
+                from: "first"
+                gqltype: "Int"
+                name: "first"
+              }
+              {
+                from: "after"
+                gqltype: "String"
+                name: "after"
+              }
+            ]
+          }
+          k: "graphql"
+          m: "POST"
+          o: "issueSearch"
+          q: {
+            "$action": "search"
+          }
+          t: {
+            req: "`reqdata`"
+            res: "`body.data.issueSearch.nodes`"
+          }
+        }
       ]
     }
     load: {
@@ -198,6 +269,50 @@ main: kit: entity: issue: {
           t: {
             req: "`reqdata`"
             res: "`body.data.issue`"
+          }
+        }
+        {
+          co: {
+            id: "POST attachmentIssue"
+            source: "graphql"
+            version: 2
+          }
+          cr: "unspecified"
+          g: {
+            params: [
+              {
+                k: "param"
+                n: "id"
+                or: "id"
+                r: true
+                t: "`$STRING`"
+              }
+            ]
+          }
+          gq: {
+            doc: "query IssueLoadAttachment($id: String!) { attachmentIssue(id: $id) { ...IssueFields } } fragment IssueFields on Issue { archivedAt createdAt id identifier priority team { id } title }"
+            field: "attachmentIssue"
+            optype: "query"
+            vars: [
+              {
+                from: "id"
+                gqltype: "String!"
+                name: "id"
+              }
+            ]
+          }
+          k: "graphql"
+          m: "POST"
+          o: "attachmentIssue"
+          q: {
+            "$action": "attachment"
+            exist: [
+              "id"
+            ]
+          }
+          t: {
+            req: "`reqdata`"
+            res: "`body.data.attachmentIssue`"
           }
         }
       ]

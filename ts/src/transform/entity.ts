@@ -538,6 +538,21 @@ function separateNamespaces(
 }
 
 
+// A path's parts that are no parameter.
+function pathLiterals(pathStr: string): string[] {
+  return selectorParts(pathStr).filter((part: string) => !isParam(part))
+}
+
+
+// The action some literals of a path name.
+function literalsAction(lits: string[]): string {
+  return lits
+    .map((lit: string) => snakify(lit.replace(/\.?\{[^}]*\}/g, '').replace(/\./g, '_'))
+      .replace(/[^a-zA-Z0-9_]/g, ''))
+    .filter((word: string) => '' !== word).join('_')
+}
+
+
 // Points of one operation that share a selector reach only the first, so each
 // path beyond the plainest (a current route before a deprecated one, then one
 // whose last literal names the entity, then fewest literals) takes the literals
@@ -545,20 +560,15 @@ function separateNamespaces(
 // fragment stay as they are. Guide stage only.
 function separateSharedPoints(guide: any, def: any, log?: any): string[] {
   const separated: string[] = []
-  const literals = (key: string) => selectorParts(key).filter((part: string) => !isParam(part))
-  const actionOf = (lits: string[]) => lits
-    .map((lit: string) => snakify(lit.replace(/\.?\{[^}]*\}/g, '').replace(/\./g, '_'))
-      .replace(/[^a-zA-Z0-9_]/g, ''))
-    .filter((word: string) => '' !== word).join('_')
 
   for (const ename of Object.keys(guide.entity ?? {}).sort(byCodePoint)) {
     const entity = guide.entity[ename]
     if (false === entity.active) continue
     const deprecated = (pathStr: string, opname: string) => true === def?.paths?.[pathStr]?.[
       String(entity.path[pathStr]?.op?.[opname]?.method ?? '').toLowerCase()]?.deprecated
-    const names = (key: string) => depluralize(snakify(literals(key).pop() ?? '')) === ename ? 0 : 1
+    const names = (key: string) => depluralize(snakify(pathLiterals(key).pop() ?? '')) === ename ? 0 : 1
     const plainest = (a: string, b: string) => names(a) - names(b) ||
-      literals(a).length - literals(b).length || a.length - b.length || byCodePoint(a, b)
+      pathLiterals(a).length - pathLiterals(b).length || a.length - b.length || byCodePoint(a, b)
 
     const points: { pathStr: string, opname: string, key: string }[] = []
     for (const pathStr of Object.keys(entity.path ?? {}).sort(byCodePoint)) {
@@ -573,8 +583,7 @@ function separateSharedPoints(guide: any, def: any, log?: any): string[] {
       }
     }
 
-    separated.push(...separateDeprecatedTwins(entity, ename, points, deprecated, literals, actionOf,
-      plainest, log))
+    separated.push(...separateDeprecatedTwins(entity, ename, points, deprecated, plainest, log))
 
     const groups: Record<string, string[]> = {}
     const reserved: Record<string, Set<string>> = {}
@@ -598,11 +607,11 @@ function separateSharedPoints(guide: any, def: any, log?: any): string[] {
         old(a) - old(b) || plainest(a, b))
       if (keys.length < 2) continue
       const plain = keys[0]
-      const plainLits = new Set(literals(plain))
+      const plainLits = new Set(pathLiterals(plain))
       const taken = new Set<string>(reserved[key] ?? [])
       for (const other of keys.slice(1)) {
-        let action = actionOf(literals(other).filter((lit: string) => !plainLits.has(lit)))
-        if ('' === action || taken.has(action)) action = actionOf(literals(other))
+        let action = literalsAction(pathLiterals(other).filter((lit: string) => !plainLits.has(lit)))
+        if ('' === action || taken.has(action)) action = literalsAction(pathLiterals(other))
         if ('' === action || taken.has(action)) continue
         taken.add(action)
         for (const pathStr of paths.filter((p: string) => selectorPath(p) === other)) {
@@ -627,14 +636,12 @@ function separateSharedPoints(guide: any, def: any, log?: any): string[] {
 // A deprecated route whose points share their operation, arguments and action
 // with a current route's takes the literals that set it apart from the
 // plainest current route, joined to each of its actions, and its own actions
-// are switched off. Neither or both deprecated, the routes stay as they are.
+// are switched off. Neither or both deprecated, the select step names them.
 function separateDeprecatedTwins(
   entity: any,
   ename: string,
   points: { pathStr: string, opname: string, key: string }[],
   deprecated: (pathStr: string, opname: string) => boolean,
-  literals: (key: string) => string[],
-  actionOf: (lits: string[]) => string,
   plainest: (a: string, b: string) => number,
   log?: any,
 ): string[] {
@@ -654,12 +661,12 @@ function separateDeprecatedTwins(
     const twins = members.filter((m) => deprecated(m.pathStr, m.opname) && !separated.includes(m.pathStr))
     if (0 === current.length || 0 === twins.length) continue
     const plain = [...new Set(current.map((m) => selectorPath(m.pathStr)))].sort(plainest)[0]
-    const plainLits = new Set(literals(plain))
+    const plainLits = new Set(pathLiterals(plain))
     const taken = new Set<string>(points.filter((p) => p.key === members[0].key)
       .flatMap((p) => selected(p.pathStr)))
     const moved: string[] = []
     for (const pathStr of [...new Set(twins.map((m) => m.pathStr))]) {
-      const namespace = actionOf(literals(pathStr).filter((lit: string) => !plainLits.has(lit)))
+      const namespace = literalsAction(pathLiterals(pathStr).filter((lit: string) => !plainLits.has(lit)))
       const actions = selected(pathStr)
       const joined = actions.map((action: string) => namespace + '_' + action)
       if ('' === namespace || joined.some((action: string) => taken.has(action))) continue
@@ -937,4 +944,6 @@ export {
   joinPathMethods,
   separateNamespaces,
   separateSharedPoints,
+  pathLiterals,
+  literalsAction,
 }

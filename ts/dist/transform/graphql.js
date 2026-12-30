@@ -2,6 +2,7 @@
 /* Copyright (c) 2024-2026 Voxgig, MIT License */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.graphqlTransform = void 0;
+exports.documentName = documentName;
 exports.selectionFields = selectionFields;
 exports.renderDoc = renderDoc;
 exports.buildVars = buildVars;
@@ -15,6 +16,9 @@ function words(...parts) {
 }
 function pascal(s) {
     return s.replace(/(^|[_-])([a-z])/g, (_m, _p, c) => c.toUpperCase());
+}
+function documentName(entname, opname, action) {
+    return [entname, opname, action ?? ''].map(pascal).join('');
 }
 // The fields a fixed document can select of an entity's type: a field with a
 // required argument is not among them. Sorted for byte-stable output.
@@ -170,9 +174,7 @@ const graphqlTransform = async function (ctx) {
                     selection = words('{', ret.unwrap, fragSpread, hasSuccess ? 'success' : '', '}');
                     respath = 'body.data.' + rootfield + '.' + ret.unwrap;
                 }
-                const actionName = Object.keys((0, utility_1.activeActions)(gfield?.action))[0];
-                const docname = pascal(entname) + pascal(opname) +
-                    (null != actionName ? pascal(actionName) : '');
+                const docname = documentName(entname, opname, Object.keys((0, utility_1.activeActions)(gfield?.action))[0]);
                 mpoint.k = 'graphql';
                 mpoint.m = 'POST';
                 mpoint.s = [];

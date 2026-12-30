@@ -46,6 +46,7 @@ func SelectTransform(ctx *ApiDefContext) (*TransformResult, error) {
 
 			if len(points) > 0 {
 				sortPoints(mopMap)
+				separateSelectors(ctx, mentMap, mopMap)
 				warnSharedSelectors(ctx, mentMap, mopMap)
 			}
 		}
@@ -73,7 +74,7 @@ func resolveSelect(guideEntity map[string]any, entname string, mtarget map[strin
 		}
 	}
 
-	graphql := "graphql" == mtarget["k"]
+	graphql := isGraphqlPoint(mtarget)
 	for _, kind := range argKinds {
 		kindArgs, _ := margs[kind].([]any)
 		for _, arg := range kindArgs {
@@ -162,11 +163,10 @@ func sortPoints(mop map[string]any) {
 	})
 }
 
-// warnSharedSelectors mirrors ts/src/transform/select.ts.
-func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]any) {
-	if ctx.Warn == nil {
-		return
-	}
+// sharedSelectors mirrors ts/src/transform/select.ts: the first point whose
+// selector matches is chosen, so of the points that share a selector only the
+// first is ever reached.
+func sharedSelectors(mop map[string]any) [][]map[string]any {
 	points, _ := mop["points"].([]any)
 	keys := []string{}
 	groups := map[string][]map[string]any{}
@@ -187,19 +187,164 @@ func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string
 		}
 		groups[key] = append(groups[key], mpoint)
 	}
+	shared := [][]map[string]any{}
+	for _, key := range keys {
+		if 1 < len(groups[key]) {
+			shared = append(shared, groups[key])
+		}
+	}
+	return shared
+}
 
+// separateSelectors mirrors ts/src/transform/select.ts: the point a call
+// reaches keeps the shared selector, and each other takes an action that sets
+// it apart from that one.
+func separateSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]any) {
 	entname, _ := ment["name"].(string)
 	opname, _ := mop["name"].(string)
-	for _, key := range keys {
-		group := groups[key]
-		if len(group) < 2 {
+	taken := map[string]bool{}
+	points, _ := mop["points"].([]any)
+	for _, pt := range points {
+		mpoint, _ := pt.(map[string]any)
+		q, _ := mpoint["q"].(map[string]any)
+		if action, ok := q["$action"].(string); ok {
+			taken[action] = true
+		}
+	}
+
+	for _, group := range sharedSelectors(mop) {
+		kept := keptPoint(ctx.Def, entname, opname, group)
+		for i, mpoint := range group {
+			if i == kept {
+				continue
+			}
+			for _, action := range ownActions(entname, group[kept], mpoint) {
+				if taken[action] {
+					continue
+				}
+				taken[action] = true
+				mpoint["q"].(map[string]any)["$action"] = action
+				if ctx.Log != nil {
+					ctx.Log.Info(map[string]any{
+						"point": "shared-selector-action", "entity": entname, "op": opname, "action": action,
+						"note": pointLabel(mpoint) + " on entity=" + entname + " op=" + opname +
+							" takes the action " + action + ": " + pointLabel(group[kept]) +
+							" has the same selector and keeps it.",
+					})
+				}
+				break
+			}
+		}
+	}
+	sortPoints(mop)
+}
+
+// keptPoint mirrors ts/src/transform/select.ts: a field that names the
+// entity, else the first that is not deprecated.
+func keptPoint(def map[string]any, entname string, opname string, group []map[string]any) int {
+	for i, mpoint := range group {
+		field := Snakify(safeStr(mpoint["o"]))
+		if isGraphqlPoint(mpoint) && (("list" == opname && field != entname && Depluralize(field) == entname) ||
+			("list" != opname && field == entname)) {
+			return i
+		}
+	}
+	for i, mpoint := range group {
+		orig := safeStr(mpoint["o"])
+		paths, _ := def["paths"].(map[string]any)
+		item, _ := paths[orig].(map[string]any)
+		decl, _ := item[strings.ToLower(safeStr(mpoint["m"]))].(map[string]any)
+		if isGraphqlPoint(mpoint) {
+			query, _ := def["query"].(map[string]any)
+			mutation, _ := def["mutation"].(map[string]any)
+			var ok bool
+			if decl, ok = query[orig].(map[string]any); !ok {
+				decl, _ = mutation[orig].(map[string]any)
+			}
+		}
+		if decl["deprecated"] != true {
+			return i
+		}
+	}
+	return 0
+}
+
+// ownActions mirrors ts/src/transform/select.ts: the actions that would set a
+// point apart, the shortest first. Its field less the entity's name, else its
+// path's own literals, or the method where the path is the same, before the
+// action it has.
+func ownActions(entname string, kept map[string]any, mpoint map[string]any) []string {
+	orig, keptOrig := safeStr(mpoint["o"]), safeStr(kept["o"])
+	if isGraphqlPoint(mpoint) {
+		field := Snakify(orig)
+		return []string{lessEntity(field, entname), field}
+	}
+	spelled := func(path string) string { return strings.ReplaceAll(selectorPath(path), ":", "/") }
+	own := []string{}
+	if spelled(orig) != spelled(keptOrig) {
+		shared := map[string]bool{}
+		for _, lit := range pathLiterals(keptOrig) {
+			shared[lit] = true
+		}
+		apart := []string{}
+		for _, lit := range pathLiterals(orig) {
+			if !shared[lit] {
+				apart = append(apart, lit)
+			}
+		}
+		own = append(own, literalsAction(apart), literalsAction(pathLiterals(orig)))
+	} else if safeStr(mpoint["m"]) != safeStr(kept["m"]) {
+		own = append(own, strings.ToLower(safeStr(mpoint["m"])))
+	}
+	q, _ := mpoint["q"].(map[string]any)
+	action, has := q["$action"].(string)
+	out := []string{}
+	for _, name := range own {
+		if "" == name {
 			continue
 		}
+		if has {
+			name += "_" + action
+		}
+		out = append(out, name)
+	}
+	return out
+}
+
+// lessEntity mirrors ts/src/transform/select.ts.
+func lessEntity(field string, entity string) string {
+	words := strings.Split(field, "_")
+	size := len(strings.Split(entity, "_"))
+	names := func(run []string) bool { return Depluralize(strings.Join(run, "_")) == entity }
+	if size < len(words) {
+		if names(words[:size]) {
+			words = words[size:]
+		} else if names(words[len(words)-size:]) {
+			words = words[:len(words)-size]
+		}
+	}
+	return strings.Join(words, "_")
+}
+
+func isGraphqlPoint(mpoint map[string]any) bool {
+	return "graphql" == mpoint["k"]
+}
+
+func pointLabel(mpoint map[string]any) string {
+	return safeStr(mpoint["m"]) + " " + safeStr(mpoint["o"])
+}
+
+// warnSharedSelectors mirrors ts/src/transform/select.ts.
+func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]any) {
+	if ctx.Warn == nil {
+		return
+	}
+	entname, _ := ment["name"].(string)
+	opname, _ := mop["name"].(string)
+	for _, group := range sharedSelectors(mop) {
 		names := make([]string, len(group))
 		for i, mpoint := range group {
-			m, _ := mpoint["m"].(string)
-			o, _ := mpoint["o"].(string)
-			names[i] = m + " " + o
+			names[i] = pointLabel(mpoint)
 		}
 		q, _ := group[0]["q"].(map[string]any)
 		exist, _ := q["exist"].([]any)

@@ -1064,8 +1064,9 @@ selector:
 
 A deprecated route whose literals do not set it apart, or whose joined name
 another route of its operation takes, stays as it is. Two routes that share
-an action keep it where both are deprecated, or neither is, and the build
-warns that they have the same selector. `separateSharedPoints` and
+an action keep it in the guide where both are deprecated, or neither is, and
+the model [names all but one of them](./model.md#points-with-one-selector).
+`separateSharedPoints` and
 `separateDeprecatedTwins` in
 [`ts/src/transform/entity.ts`](../../ts/src/transform/entity.ts) make the
 separation, and the rulings tests pin it on

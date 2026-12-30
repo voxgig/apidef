@@ -66,6 +66,23 @@ func TestSelectOptionalArgumentNeverSelects(t *testing.T) {
 	}
 }
 
+func TestSelectSharedSelectorTakesAction(t *testing.T) {
+	res := generateRestSelect(t)
+	kit, _ := res.ApiModel["main"].(map[string]any)[KIT].(map[string]any)
+	order, _ := kit["entity"].(map[string]any)["order"].(map[string]any)
+	update, _ := order["op"].(map[string]any)["update"].(map[string]any)
+	got := []any{}
+	for _, pt := range update["points"].([]any) {
+		point := pt.(map[string]any)
+		got = append(got, []any{pointLabel(point), point["q"].(map[string]any)["$action"]})
+	}
+	if want := `[["PATCH /orders/{orderId}",null],["PATCH /orders/{orderId}/import","import"],` +
+		`["PUT /orders/{orderId}/import","put_import"],["POST /depot/orders/{orderId}/ship","ship"],` +
+		`["POST /store/orders/{orderId}/ship","store_ship"]]`; asJSON(got) != want {
+		t.Errorf("order.update points\ngot  %s\nwant %s", asJSON(got), want)
+	}
+}
+
 func TestSelectSharedSelectorWarns(t *testing.T) {
 	res := generateRestSelect(t)
 	shared := []any{}

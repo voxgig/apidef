@@ -591,6 +591,22 @@
       "name": "Query",
       "kind": "OBJECT",
       "fields": {
+        "attachmentIssue": {
+          "name": "attachmentIssue",
+          "gqltype": "Issue",
+          "type": "Issue",
+          "reqd": false,
+          "list": false,
+          "args": [
+            {
+              "name": "id",
+              "gqltype": "String!",
+              "type": "String",
+              "reqd": true
+            }
+          ],
+          "deprecated": false
+        },
         "issue": {
           "name": "issue",
           "gqltype": "Issue",
@@ -603,6 +619,34 @@
               "gqltype": "String!",
               "type": "String",
               "reqd": true
+            }
+          ],
+          "deprecated": false
+        },
+        "issueSearch": {
+          "name": "issueSearch",
+          "gqltype": "IssueConnection!",
+          "type": "IssueConnection",
+          "reqd": true,
+          "list": false,
+          "args": [
+            {
+              "name": "query",
+              "gqltype": "String",
+              "type": "String",
+              "reqd": false
+            },
+            {
+              "name": "first",
+              "gqltype": "Int",
+              "type": "Int",
+              "reqd": false
+            },
+            {
+              "name": "after",
+              "gqltype": "String",
+              "type": "String",
+              "reqd": false
             }
           ],
           "deprecated": false
@@ -795,6 +839,22 @@
     }
   },
   "query": {
+    "attachmentIssue": {
+      "name": "attachmentIssue",
+      "gqltype": "Issue",
+      "type": "Issue",
+      "reqd": false,
+      "list": false,
+      "args": [
+        {
+          "name": "id",
+          "gqltype": "String!",
+          "type": "String",
+          "reqd": true
+        }
+      ],
+      "deprecated": false
+    },
     "issue": {
       "name": "issue",
       "gqltype": "Issue",
@@ -807,6 +867,34 @@
           "gqltype": "String!",
           "type": "String",
           "reqd": true
+        }
+      ],
+      "deprecated": false
+    },
+    "issueSearch": {
+      "name": "issueSearch",
+      "gqltype": "IssueConnection!",
+      "type": "IssueConnection",
+      "reqd": true,
+      "list": false,
+      "args": [
+        {
+          "name": "query",
+          "gqltype": "String",
+          "type": "String",
+          "reqd": false
+        },
+        {
+          "name": "first",
+          "gqltype": "Int",
+          "type": "Int",
+          "reqd": false
+        },
+        {
+          "name": "after",
+          "gqltype": "String",
+          "type": "String",
+          "reqd": false
         }
       ],
       "deprecated": false

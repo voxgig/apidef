@@ -90,7 +90,8 @@ async function buildGraphql(step) {
         node_assert_1.default.deepStrictEqual(Object.keys(gent).sort(), ['comment', 'issue', 'team']);
         const issue = gent.issue.field;
         node_assert_1.default.deepStrictEqual(Object.keys(issue).sort(), [
-            'issue', 'issueArchive', 'issueCreate', 'issueDelete', 'issueUpdate', 'issues',
+            'attachmentIssue', 'issue', 'issueArchive', 'issueCreate', 'issueDelete', 'issueSearch',
+            'issueUpdate', 'issues',
         ]);
         node_assert_1.default.equal(issue.issue.op.load.optype, 'query');
         node_assert_1.default.equal(issue.issues.op.list.optype, 'query');
@@ -172,6 +173,15 @@ async function buildGraphql(step) {
         node_assert_1.default.equal(archive.gq.field, 'issueArchive');
         node_assert_1.default.equal(archive.t.res, '`body.data.issueArchive.issue`');
     });
+    (0, node_test_1.test)('a field that shares a selector takes an action, and its document that name', async () => {
+        const bres = await buildGraphql({ generate: false });
+        const points = (op) => bres.apimodel.main.kit.entity.issue.op[op].points
+            .map((point) => [point.o, point.q?.$action, point.gq.doc.match(/^\w+ (\w+)/)[1]]);
+        node_assert_1.default.deepStrictEqual(points('list'), [['issues', undefined, 'IssueList'], ['issueSearch', 'search', 'IssueListSearch']]);
+        node_assert_1.default.deepStrictEqual(points('load'), [['issue', undefined, 'IssueLoad'], ['attachmentIssue', 'attachment', 'IssueLoadAttachment']]);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note)
+            .filter((note) => /same selector/.test(note)), []);
+    });
     // A GraphQL schema declares no auth and no server URL; both come from
     // build options, and the no-auth signal must NOT be emitted just because
     // the schema is silent (that would suppress all generated auth code).
@@ -194,7 +204,7 @@ async function buildGraphql(step) {
         const crs = Object.values(kit.entity).flatMap((entity) => Object.values(entity.op).flatMap((op) => op.points.map((point) => point.cr)));
         node_assert_1.default.ok(0 < crs.length);
         node_assert_1.default.deepStrictEqual([...new Set(crs)], ['unspecified']);
-        node_assert_1.default.deepStrictEqual(kit.info.credential, { required: 0, optional: 0, none: 0, unspecified: 11 });
+        node_assert_1.default.deepStrictEqual(kit.info.credential, { required: 0, optional: 0, none: 0, unspecified: 13 });
     });
     // THE SCHEMA GATE: unify the emitted model through the canonical apidef
     // schema. Any point shape the schema rejects fails here.

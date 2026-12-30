@@ -688,6 +688,32 @@ and gives `GET /api/{ip}` the list `[{}, {ApiKeyAuth: []}, {ApiKeyQuery: []}]`,
 which is `optional`, and `GET /api/usage` the list `[{ApiKeyAuth: []}]`,
 which is `required`. Each case is a row in `test/credential.tsv`.
 
+### Points with one selector
+
+A call reaches the first point whose `q` it meets. Where two points of one
+operation come out of the guide with the same `q`, the `select` pass gives
+all but one of them an action, so that a call reaches each. The GraphQL field
+that names the entity keeps the selector, else the first point that the
+definition doesn't mark as deprecated. Each other point takes its action from
+its own words:
+
+| point | action | example |
+|-------|--------|---------|
+| a GraphQL field | the field's words less the entity's name | `issueSearch` beside `issues` takes `search` |
+| another path | the literals that the other path lacks, joined to the action it has | `POST /store/orders/{orderId}/ship` beside `POST /depot/orders/{orderId}/ship` takes `store_ship` |
+| another method of the same path | the method, joined to the action it has | `PUT /orders/{orderId}/import` beside `PATCH /orders/{orderId}/import` takes `put_import` |
+
+Where another point of the operation has that action, a field takes all of
+its words and a path all of its literals. The build logs each action it
+gives. An action that the guide entry file gives one of the paths or fields
+sets them apart before this pass, so a name of your own stays. The methods of
+one path share the path's action, so this pass joins the method to your name
+as well, as in `put_load_file`.
+
+Two paths that differ only in their query string, or only in a `:` where the
+other has a `/`, keep one selector, and the build warns that only the first
+is ever chosen.
+
 ### `ModelArg`
 
 Required attributes use one character; optional metadata uses two, except

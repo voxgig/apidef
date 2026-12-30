@@ -759,10 +759,16 @@ response-media-def.json	GET /terms/{term}/meanings	meaning	true	list		term->term
 response-media-def.json	GET /terms/{term}/usage	term	true	load	usage	term->id		
 rest-select-def.json	DELETE /public/database/{id}/permission/permanent/{msisdn}	permission	true	remove		id->database_id		0/tag/permanent<path
 rest-select-def.json	DELETE /public/database/{id}/permission/{msisdn}	permission	true	remove		id->database_id,msisdn->id		
+rest-select-def.json	GET /orders/{orderId}	order	true	load		orderId->id		
 rest-select-def.json	GET /public/database/{id}/permission	permission	true	list		id->database_id		
+rest-select-def.json	PATCH /orders/{orderId}	order	true	patch		orderId->id		
+rest-select-def.json	PATCH /orders/{orderId}/import	order	true	patch	import	orderId->id		
+rest-select-def.json	POST /depot/orders/{orderId}/ship	order	true	create	ship	orderId->id		
+rest-select-def.json	POST /store/orders/{orderId}/ship	order	true	create	ship	orderId->id		
 rest-select-def.json	PUT /entity-templates/disable	entity_template	true	update	disable			
 rest-select-def.json	PUT /iterations/disable	iteration	true	update	disable			
 rest-select-def.json	PUT /iterations:disable	iteration	true	update	disable			
+rest-select-def.json	PUT /orders/{orderId}/import	order	true	update	import	orderId->id		
 route-syntax-def.json	DELETE /labels/{labelId}#keys	label	true	remove		labelId->id		
 route-syntax-def.json	DELETE /owners/{ownerId}/pets/${petId}	pet	true	remove		ownerId->owner_id,petId->id		
 route-syntax-def.json	GET /echo	echo	true	load				

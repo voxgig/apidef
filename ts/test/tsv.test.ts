@@ -73,7 +73,7 @@ import {
 import { guidedDef, makeResolved, operationIndex } from '../dist/resolved'
 import { credentialHeaders } from '../dist/credential'
 import { contractTransform } from '../dist/transform/contract'
-import { sortPoints } from '../dist/transform/select'
+import { separateSelectors, sortPoints } from '../dist/transform/select'
 import { stringifyInfoScalars } from '../dist/transform/top'
 
 import { selectTransform } from '../dist/transform/select'
@@ -2242,6 +2242,24 @@ describe('tsv-sort-points', () => {
         sortPoints(mop)
         assert.deepStrictEqual(mop.points.map((point: any) => point.q), expected)
       }
+    })
+  }
+})
+
+
+// Expected holds each point's path, or field, and its action; a path named twice has its method.
+describe('tsv-shared-selectors', () => {
+  const rows = loadTsv('shared-selectors')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const points = JSON.parse(row.points)
+      const mop: any = { name: row.op, points }
+      const once = (o: string) => 1 === points.filter((point: any) => o === point.o).length
+      sortPoints(mop)
+      separateSelectors({ def: JSON.parse(row.def) }, { name: row.entity } as any, mop)
+      assert.deepStrictEqual(mop.points.map(({ m, o, q }: any) =>
+        [once(o) ? o : o + ' ' + m, q.$action ?? null]), JSON.parse(row.expected))
     })
   }
 })

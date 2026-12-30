@@ -35,6 +35,11 @@ function pascal(s: string): string {
 }
 
 
+function documentName(entname: string, opname: string, action?: string): string {
+  return [entname, opname, action ?? ''].map(pascal).join('')
+}
+
+
 // The fields a fixed document can select of an entity's type: a field with a
 // required argument is not among them. Sorted for byte-stable output.
 function selectionFields(typeName: string, def: any): string[] {
@@ -248,9 +253,8 @@ const graphqlTransform: Transform = async function(
           respath = 'body.data.' + rootfield + '.' + ret.unwrap
         }
 
-        const actionName = Object.keys(activeActions((gfield as any)?.action))[0]
-        const docname = pascal(entname) + pascal(opname) +
-          (null != actionName ? pascal(actionName) : '')
+        const docname = documentName(entname, opname,
+          Object.keys(activeActions((gfield as any)?.action))[0])
 
         mpoint.k = 'graphql'
         mpoint.m = 'POST'
@@ -291,6 +295,7 @@ const graphqlTransform: Transform = async function(
 
 export {
   graphqlTransform,
+  documentName,
   selectionFields,
   renderDoc,
   buildVars,

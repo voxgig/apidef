@@ -1825,6 +1825,21 @@ function permutations(items) {
         });
     }
 });
+// Expected holds each point's path, or field, and its action; a path named twice has its method.
+(0, node_test_1.describe)('tsv-shared-selectors', () => {
+    const rows = loadTsv('shared-selectors');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const points = JSON.parse(row.points);
+            const mop = { name: row.op, points };
+            const once = (o) => 1 === points.filter((point) => o === point.o).length;
+            (0, select_1.sortPoints)(mop);
+            (0, select_1.separateSelectors)({ def: JSON.parse(row.def) }, { name: row.entity }, mop);
+            node_assert_1.default.deepStrictEqual(mop.points.map(({ m, o, q }) => [once(o) ? o : o + ' ' + m, q.$action ?? null]), JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-response-body', () => {
     const rows = loadTsv('response-body');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

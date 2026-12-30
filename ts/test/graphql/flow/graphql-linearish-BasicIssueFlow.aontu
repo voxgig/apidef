@@ -13,7 +13,8 @@ main: kit: flow: BasicIssueFlow:
 
       m: {
         after: "after01",
-        first: "first01"
+        first: "first01",
+        query: "query01"
       }
 
       o: "create"

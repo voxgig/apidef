@@ -69,6 +69,18 @@ describe('select', () => {
   })
 
 
+  test('each point that shares a selector but the first takes an action of its own', () => {
+    assert.deepStrictEqual(bres.apimodel.main.kit.entity.order.op.update.points
+      .map((point: any) => [point.m + ' ' + point.o, point.q.$action]), [
+      ['PATCH /orders/{orderId}', undefined],
+      ['PATCH /orders/{orderId}/import', 'import'],
+      ['PUT /orders/{orderId}/import', 'put_import'],
+      ['POST /depot/orders/{orderId}/ship', 'ship'],
+      ['POST /store/orders/{orderId}/ship', 'store_ship'],
+    ])
+  })
+
+
   test('points of one operation sharing a selector are a warning', () => {
     const shared = bres.ctx.warn.history
       .filter((warning: any) => /same selector/.test(warning.note))
