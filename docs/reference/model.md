@@ -423,6 +423,7 @@ consumer that read the old chains reads:
 | `a` | `boolean` | included in output |
 | `op` | `{ [opname]: { req, type } }` | an operation's own `req` and `type`, where its `req` differs from `r` or its request sends the field as another type than `t` (see [What a request sends as another type](#what-a-request-sends-as-another-type)) |
 | `syn` | `boolean?` | apidef added the field, and no schema property declares it |
+| `union` | `{ count, branches, depth }?` | the unions in the field's schema that name no discriminator (see below) |
 | `sh` | `string?` | the property's `description`, reduced to one sentence |
 | `ro` | `boolean?` | the spec says a client must not send this field |
 | `wo` | `boolean?` | the spec says the field is never returned |
@@ -443,6 +444,17 @@ the example shows the record holding it, and a field any schema property
 declares loses the mark. A consumer reads `syn` to tell a field the record
 returns from one it never does, such as when deciding whether a load can
 check the identity of the record it answers.
+
+`union` is present where the field's schema, or a schema beneath it, is a
+`oneOf` or an `anyOf` of two or more types beside `null` and has no
+`discriminator`, so nothing says which branch a value follows. `count` is the
+number of such unions, and `branches` the most branches that one of them has.
+`depth` is the number of steps from the field's schema to the farthest union,
+where each key and each list item is a step. References count too, circular
+ones included, and the field's own union counts once. A consumer reads it to
+say why a value passes through as it is. The rulings tests pin it for a whole
+definition on
+[`ts/test/def/cycle-union-def.json`](../../ts/test/def/cycle-union-def.json).
 
 Swagger 2's `type: file` states its format in the type. OpenAPI 3 writes a
 file as `type: string` with `format: binary`, and a Swagger 2 file is
