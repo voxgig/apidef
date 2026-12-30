@@ -101,6 +101,9 @@ var operationBodyRE = regexp.MustCompile(`^body_.+_(get|put|post|patch|delete)$`
 // A bare number is a release or an index, never a noun.
 var numberPartRE = regexp.MustCompile(`^\d+$`)
 
+// bareVersionRE mirrors ts/src/guide/heuristic01.ts BARE_VERSION_RE.
+var bareVersionRE = regexp.MustCompile(`^\d[\d.-]*$`)
+
 // Verbs a remote procedure opens with beside the verb words.
 var procedureVerbs = map[string]bool{"put": true, "set": true, "post": true}
 
@@ -1211,7 +1214,8 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 	added, emptied := separateNamespaces(guide,
 		func(pathStr string, methods []string, collection bool) string {
 			return pathRecordRef(def, pathStr, methods, collection, true)
-		}, isVersionPart,
+		},
+		func(part string) bool { return isVersionPart(part) || bareVersionRE.MatchString(part) },
 		func(ref string) string { return cleanCmp(data, cmpRefName(ref)) })
 	countMap["entity"] = toInt(countMap["entity"]) + len(added) - len(emptied)
 
@@ -2944,10 +2948,15 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 	} else if named && holdsRecord(partprops[ename], ename) && ename != "" {
 		res = "`body." + ename + "`"
 	} else if resprops != nil {
-		envelope := envelopePropWith(resprops, opname, example)
+		// One record is read with what it inherits, as each Azure resource its id.
+		declared := resprops
+		if opname != "list" {
+			declared = partprops
+		}
+		envelope := envelopePropWith(declared, opname, example)
 		if m := xrefRE.FindStringSubmatch(resref); m != nil &&
 			(entcmp != "" && CanonizeCmpName(m[2]) == entcmp || CanonizeCmpName(m[2]) == ename) {
-			envelope = singleEnvelope(resprops, opname)
+			envelope = singleEnvelope(declared, opname)
 		}
 		if envelope != "" {
 			res = "`body." + envelope + "`"

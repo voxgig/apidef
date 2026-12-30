@@ -155,6 +155,113 @@
           }
         }
       }
+    },
+    "/plans": {
+      "get": {
+        "operationId": "plans_list",
+        "responses": {
+          "200": {
+            "description": "plans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/plan"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plans/{plan}": {
+      "get": {
+        "operationId": "plans_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plan"
+                },
+                "example": {
+                  "id": "/plans/gold",
+                  "name": "gold",
+                  "type": "plans",
+                  "location": "local",
+                  "properties": {
+                    "displayName": "Gold",
+                    "subscriptionCount": 2
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "plans_createOrUpdate",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/plan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A plan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/plan"
+                },
+                "example": {
+                  "id": "/plans/gold",
+                  "name": "gold",
+                  "type": "plans",
+                  "location": "local",
+                  "properties": {
+                    "displayName": "Gold",
+                    "subscriptionCount": 2
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -325,6 +432,50 @@
           },
           "body": {
             "type": "string"
+          }
+        }
+      },
+      "resource": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "readOnly": true
+          },
+          "name": {
+            "type": "string",
+            "readOnly": true
+          },
+          "type": {
+            "type": "string",
+            "readOnly": true
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "plan": {
+        "type": "object",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/resource"
+          }
+        ],
+        "properties": {
+          "properties": {
+            "$ref": "#/components/schemas/plan_properties"
+          }
+        }
+      },
+      "plan_properties": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "subscriptionCount": {
+            "type": "integer"
           }
         }
       }

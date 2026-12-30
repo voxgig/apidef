@@ -845,6 +845,11 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
       'GET /teams/{teamId}/members': 'team_member list',
       'GET /orgs/{orgId}/members': 'member load',
       'GET /orgs/{orgId}/members/{memberId}': 'member load',
+      'GET /2/messages': 'message list',
+      'GET /2/messages/{messageId}': 'message load',
+      'GET /2/rooms/{roomId}/messages': 'room_message list',
+      'GET /3ds/sessions/{sessionId}': 'n3ds_session load',
+      'GET /web/sessions/{sessionId}': 'web_session load',
     },
   },
   {

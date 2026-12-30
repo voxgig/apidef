@@ -483,8 +483,9 @@ describe('apidef', () => {
 
   // Lob's shape: a page composed with allOf, whose records are a oneOf of
   // objects, so the fields are those of each, read through the same `data`. A
-  // composed record keeps its one object (owner), and a page may hold a count
-  // beside its records (notes).
+  // composed record keeps its one object (owner), also where that object is
+  // declared beside the parts, as Azure's resources do (plan), and a page may
+  // hold a count beside its records (notes).
   test('guide-allof-envelope', async () => {
     const folder = __dirname + '/../test/allof-envelope'
 
@@ -518,11 +519,15 @@ describe('apidef', () => {
     assert.strictEqual(res('address', 'remove'), '`body`')
     assert.strictEqual(res('owner', 'load'), '`body`')
     assert.strictEqual(res('note', 'list'), '`body.data`')
+    assert.strictEqual(res('plan', 'list'), '`body.value`')
+    assert.strictEqual(res('plan', 'load'), '`body`')
+    assert.strictEqual(res('plan', 'update'), '`body`')
 
     assert.deepStrictEqual(Object.keys(entities.address.fields), [
       'address_country', 'address_line1', 'address_zip', 'id', 'name',
     ])
     assert.deepStrictEqual(Object.keys(entities.owner.fields), ['id', 'name', 'settings'])
+    assert.deepStrictEqual(Object.keys(entities.plan.fields), ['id', 'location', 'name', 'properties', 'type'])
   })
 
 

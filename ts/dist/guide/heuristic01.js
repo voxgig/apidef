@@ -118,8 +118,9 @@ const VERB_WORDS = new Set([
     'finish', 'reorder', 'shuffle', 'show', 'award', 'authorize', 'reload', 'pick',
     'resolve', 'unresolve', 'finalize', 'rotate', 'clear', 'warm', 'snooze', 'compact', 'enroll',
 ]);
-// A bare number is a release or an index, never a noun.
+// A bare number is a release or an index, never a noun; nor is 1.1 or a date.
 const NUMBER_PART_RE = /^\d+$/;
+const BARE_VERSION_RE = /^\d[\d.-]*$/;
 // A literal that names an identifier keys a resource rather than naming one.
 const ID_LITERAL_RE = /(^|_)ids?$/;
 // A component named for one of these, alone or as the bare member of a family
@@ -210,7 +211,7 @@ async function heuristic01(ctx) {
     guide.metrics.count.entity -= (0, entity_1.mergeFoldedEntities)(guide, ctx.log).length;
     guide.metrics.count.entity -= (0, entity_1.mergeCommandEntities)(guide, ctx.log, (pathStr) => childCommand(result.data, pathStr)).length;
     guide.metrics.count.entity -= (0, entity_1.joinPathMethods)(guide, ctx.log, (method) => METHOD_CONSIDER_ORDER[method] ?? Number.MAX_SAFE_INTEGER).length;
-    const separated = (0, entity_1.separateNamespaces)(guide, ctx.log, (pathStr, methods, collection) => pathRecordRef(ctx.def, pathStr, methods, collection), isVersionPart, (ref) => cleanCmp(result.data, (0, utility_2.cmpRefName)(ref)));
+    const separated = (0, entity_1.separateNamespaces)(guide, ctx.log, (pathStr, methods, collection) => pathRecordRef(ctx.def, pathStr, methods, collection), (part) => isVersionPart(part) || BARE_VERSION_RE.test(part), (ref) => cleanCmp(result.data, (0, utility_2.cmpRefName)(ref)));
     guide.metrics.count.entity += separated.added.length - separated.emptied.length;
     // After the merge, which can move a path onto another entity.
     for (const entity of Object.values(guide.entity)) {
@@ -1461,11 +1462,12 @@ function responseRead(data, mdesc, entdesc, opname) {
     }
     else if (resprops) {
         // The wrapper is often named for the CARDINALITY rather than the entity,
-        // `{item: {...}}` from a load or `{items: [...]}` from a list, which the
-        // rules above cannot see. The entity's own record is never a page,
-        // whatever lists it holds, though a list route may declare it.
+        // `{item: {...}}` from a load or `{items: [...]}` from a list. The entity's
+        // own record is never a page, whatever lists it holds. One record is read
+        // with all it inherits, as each Azure resource its `id`.
         const own = null != rescmp && [entdesc.cmp, entdesc.name].includes((0, utility_2.cmpRefName)(rescmp));
-        const envelope = own ? (0, utility_1.singleEnvelope)(resprops, opname) : (0, utility_1.envelopeProp)(resprops, opname, example);
+        const declared = 'list' === opname ? resprops : partprops;
+        const envelope = own ? (0, utility_1.singleEnvelope)(declared, opname) : (0, utility_1.envelopeProp)(declared, opname, example);
         if (envelope) {
             res = '`body.' + envelope + '`';
         }

@@ -151,8 +151,9 @@ const VERB_WORDS = new Set([
   'resolve', 'unresolve', 'finalize', 'rotate', 'clear', 'warm', 'snooze', 'compact', 'enroll',
 ])
 
-// A bare number is a release or an index, never a noun.
+// A bare number is a release or an index, never a noun; nor is 1.1 or a date.
 const NUMBER_PART_RE = /^\d+$/
+const BARE_VERSION_RE = /^\d[\d.-]*$/
 
 // A literal that names an identifier keys a resource rather than naming one.
 const ID_LITERAL_RE = /(^|_)ids?$/
@@ -274,7 +275,7 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
   const separated = separateNamespaces(guide, ctx.log,
     (pathStr: string, methods: string[], collection: boolean) =>
       pathRecordRef(ctx.def, pathStr, methods, collection),
-    isVersionPart,
+    (part: string) => isVersionPart(part) || BARE_VERSION_RE.test(part),
     (ref: string) => cleanCmp(result.data, cmpRefName(ref)))
   guide.metrics.count.entity += separated.added.length - separated.emptied.length
 
@@ -1871,11 +1872,12 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   }
   else if (resprops) {
     // The wrapper is often named for the CARDINALITY rather than the entity,
-    // `{item: {...}}` from a load or `{items: [...]}` from a list, which the
-    // rules above cannot see. The entity's own record is never a page,
-    // whatever lists it holds, though a list route may declare it.
+    // `{item: {...}}` from a load or `{items: [...]}` from a list. The entity's
+    // own record is never a page, whatever lists it holds. One record is read
+    // with all it inherits, as each Azure resource its `id`.
     const own = null != rescmp && [entdesc.cmp, entdesc.name].includes(cmpRefName(rescmp))
-    const envelope = own ? singleEnvelope(resprops, opname) : envelopeProp(resprops, opname, example)
+    const declared = 'list' === opname ? resprops : partprops
+    const envelope = own ? singleEnvelope(declared, opname) : envelopeProp(declared, opname, example)
     if (envelope) {
       res = '`body.' + envelope + '`'
     }
