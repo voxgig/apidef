@@ -621,6 +621,13 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     },
   },
   {
+    def: 'cycle-union-def.json',
+    expect: {
+      'GET /accounts/{id}': 'account load',
+      'GET /people/{id}': 'person load',
+    },
+  },
+  {
     def: 'reference-answer-def.json',
     expect: {
       'GET /customers': 'customer list',
@@ -950,6 +957,16 @@ describe('rulings', () => {
     assert.strictEqual(ops.list.transform.res, '`body.items`')
     assert.strictEqual(ops.post.transform.res, '`body.data`')
   })
+
+  // The path named first decides where the parser cuts the cycle, not what a field holds.
+  test('cycle-union-def.json unions', async () => {
+    const bres = await build('cycle-union-def.json', 'heuristic01', true)
+    const { account, person } = bres.apimodel.main.kit.entity
+    assert.deepStrictEqual(account.fields.limit.union, { count: 1, branches: 3, depth: 0 })
+    assert.deepStrictEqual(account.fields.owner.union, { count: 2, branches: 3, depth: 6 })
+    assert.deepStrictEqual(person.fields.account.union, { count: 2, branches: 3, depth: 4 })
+  })
+
 
   // A path's second method for an operation is a point of it, corrected by its
   // own guide entry. It never takes the plain call from another path.

@@ -13,6 +13,7 @@ const heuristic01_1 = require("../dist/guide/heuristic01");
         (0, node_test_1.test)('counts real branches of oneOf and anyOf', () => {
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ oneOf: [{ type: 'string' }, { type: 'number' }] }), 2);
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }] }), 3);
+            (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ oneOf: [{ type: 'string' }, true, null] }), 2);
         });
         (0, node_test_1.test)('a discriminated union is resolvable, so not counted', () => {
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({
@@ -31,6 +32,7 @@ const heuristic01_1 = require("../dist/guide/heuristic01");
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ allOf: [{ type: 'object' }, { type: 'object' }] }), 0);
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ oneOf: [{ type: 'string' }] }), 0);
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ oneOf: [] }), 0);
+            (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)({ oneOf: {}, anyOf: [{ type: 'string' }, { type: 'number' }] }), 0);
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)(null), 0);
             (0, node_assert_1.equal)((0, utility_1.untaggedUnionBranches)('nope'), 0);
         });
@@ -86,6 +88,12 @@ const heuristic01_1 = require("../dist/guide/heuristic01");
             const found = (0, utility_1.scanUntaggedUnion)(node);
             (0, node_assert_1.equal)(found?.count, 1);
             (0, node_assert_1.equal)(found?.branches, 2);
+        });
+        (0, node_test_1.test)('counts the union of the field once where a cycle comes back to it', () => {
+            const record = { type: 'object', properties: {} };
+            const oneOf = [{ type: 'string' }, record];
+            record.properties.parent = { description: 'the declaration', oneOf };
+            (0, node_assert_1.deepEqual)((0, utility_1.scanUntaggedUnion)({ key$: 'parent', oneOf }), { count: 1, branches: 2, depth: 0 });
         });
     });
 });

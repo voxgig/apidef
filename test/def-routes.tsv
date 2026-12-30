@@ -190,6 +190,8 @@ compound-def.json	GET /repos/{owner}/{repo}	repo	true	load
 compound-def.json	GET /user/repos	repo	true	list				
 created-answer-def.json	POST /badges	badge	true	create				
 created-answer-def.json	POST /transcripts	transcript	true	create				
+cycle-union-def.json	GET /accounts/{id}	account	true	load				
+cycle-union-def.json	GET /people/{id}	person	true	load				
 declared-names-def.json	GET /boxes/{box_id}/items	item	true	list				
 declared-names-def.json	GET /boxes/{box_id}/items/{item_id}	item	true	load		item_id->id		
 declared-names-def.json	PUT /boxes/{box_id}/items	item	true	update				

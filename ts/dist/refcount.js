@@ -6,7 +6,7 @@ exports.byCodePoint = byCodePoint;
 exports.countRefs = countRefs;
 exports.satAdd = satAdd;
 exports.satMul = satMul;
-const parse_1 = require("./parse");
+const decycle_1 = require("./decycle");
 const REFCOUNT_CAP = 1_000_000_000;
 exports.REFCOUNT_CAP = REFCOUNT_CAP;
 const ROOT = '\x01ROOT';
@@ -87,7 +87,7 @@ function countRefs(def) {
                     t = undefined;
                     break;
                 }
-                t = (0, parse_1.decycledChild)(t, part);
+                t = (0, decycle_1.decycledChild)(t, part);
             }
             if (!isNode(t))
                 t = undefined;
@@ -110,7 +110,7 @@ function countRefs(def) {
         const stack = [];
         for (const k of kidKeys(start)) {
             if ('x-ref' !== k && '$ref' !== k && !skip.has(k)) {
-                stack.push((0, parse_1.decycledChild)(start, k));
+                stack.push((0, decycle_1.decycledChild)(start, k));
             }
         }
         while (0 < stack.length) {
@@ -124,7 +124,7 @@ function countRefs(def) {
                     continue;
                 expanded.add(v);
                 for (const k of kidKeys(v))
-                    stack.push((0, parse_1.decycledChild)(v, k));
+                    stack.push((0, decycle_1.decycledChild)(v, k));
                 continue;
             }
             const t = target(label);
@@ -132,9 +132,9 @@ function countRefs(def) {
             for (const k of Object.keys(v)) {
                 if ('x-ref' === k || '$ref' === k)
                     continue;
-                const vk = (0, parse_1.decycledChild)(v, k);
+                const vk = (0, decycle_1.decycledChild)(v, k);
                 if (hasKid(t, k)) {
-                    const tk = (0, parse_1.decycledChild)(t, k);
+                    const tk = (0, decycle_1.decycledChild)(t, k);
                     if (same(vk, tk))
                         continue;
                     if (hasKids(tk))

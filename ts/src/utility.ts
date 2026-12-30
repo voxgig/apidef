@@ -21,6 +21,8 @@ import type {
   Warner,
 } from './types'
 
+import { decycledChildren } from './decycle'
+
 
 const KONSOLE_LOG = console['log']
 
@@ -3181,6 +3183,11 @@ function isRecordSchema(schema: any): boolean {
 }
 
 
+function unionList(schema: any): any {
+  return schema?.oneOf ?? schema?.anyOf
+}
+
+
 function untaggedUnionBranches(schema: any): number {
   if (null == schema || 'object' !== typeof schema) {
     return 0
@@ -3188,7 +3195,7 @@ function untaggedUnionBranches(schema: any): number {
   if (null != schema.discriminator) {
     return 0
   }
-  const branches = schema.oneOf ?? schema.anyOf
+  const branches = unionList(schema)
   if (!Array.isArray(branches) || branches.length < 2) {
     return 0
   }
@@ -3197,27 +3204,58 @@ function untaggedUnionBranches(schema: any): number {
 }
 
 
+type ScannedNode = { schema: any, union: any, branches: number, scan: number, held?: ScannedNode[] }
+
+// Kept, because the fields of a large definition reach the same schemas.
+// `scan` numbers the last scan that met one.
+const SCANNED = new WeakMap<object, ScannedNode>()
+let scans = 0
+
+
+function scannedNode(schema: any): ScannedNode {
+  let node = SCANNED.get(schema)
+  if (undefined === node) {
+    node = { schema, union: unionList(schema), branches: untaggedUnionBranches(schema), scan: 0 }
+    SCANNED.set(schema, node)
+  }
+  return node
+}
+
+
+function heldNodes(node: ScannedNode): ScannedNode[] {
+  return node.held ??= decycledChildren(node.schema)
+    .filter((child: any) => null != child && 'object' === typeof child).map(scannedNode)
+}
+
+
 function scanUntaggedUnion(schema: any): null | { count: number, branches: number, depth: number } {
+  if (null == schema || 'object' !== typeof schema) {
+    return null
+  }
+
   const found = { count: 0, branches: 0, depth: 0 }
-  const seen = new Set<any>()
+  const scan = ++scans
+  const field = scannedNode(schema)
 
   // Level by level, so a shared schema counts at its least depth in any key order.
-  let level: any[] = [schema]
+  let level: ScannedNode[] = [field]
   for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
-    const next: any[] = []
+    const next: ScannedNode[] = []
     for (const node of level) {
-      if (null == node || 'object' !== typeof node || seen.has(node)) {
+      if (scan === node.scan) {
         continue
       }
-      seen.add(node)
+      node.scan = scan
 
-      const branches = untaggedUnionBranches(node)
-      if (0 < branches) {
+      // A cycle can reach the field's own union again, held by another object.
+      if (0 < node.branches && (0 === depth || field.union !== node.union)) {
         found.count++
-        found.branches = Math.max(found.branches, branches)
+        found.branches = Math.max(found.branches, node.branches)
         found.depth = depth
       }
-      Object.values(node).forEach((child: any) => next.push(child))
+      for (const child of heldNodes(node)) {
+        next.push(child)
+      }
     }
     level = next
   }

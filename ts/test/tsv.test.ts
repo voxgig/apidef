@@ -126,10 +126,11 @@ import {
 
 import {
   parse,
-  decycledChild,
   normalizePathKeys,
   colonPathKeys,
 } from '../dist/parse'
+
+import { decycledChild } from '../dist/decycle'
 
 import { aliasedSize as yamlAliasedSize } from '@tabnas/openapi'
 

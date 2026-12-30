@@ -57,6 +57,17 @@ func TestUntaggedUnionBranches(t *testing.T) {
 			schema: map[string]any{"type": "string"},
 			want:   0,
 		},
+		{
+			name:   "a boolean schema is a branch",
+			schema: map[string]any{"oneOf": []any{map[string]any{"type": "string"}, true, nil}},
+			want:   2,
+		},
+		{
+			name: "a oneOf that is no list hides anyOf",
+			schema: map[string]any{"oneOf": map[string]any{}, "anyOf": []any{
+				map[string]any{"type": "string"}, map[string]any{"type": "number"}}},
+			want: 0,
+		},
 	}
 
 	for _, tc := range cases {
@@ -151,6 +162,17 @@ func TestScanUntaggedUnionShared(t *testing.T) {
 	got := ScanUntaggedUnion(schema)
 	if got == nil || *got != (UnionScan{Count: 1, Branches: 2, Depth: 2}) {
 		t.Fatalf("got %+v, want Count:1 Branches:2 Depth:2", got)
+	}
+}
+
+func TestScanUntaggedUnionOwnOnce(t *testing.T) {
+	props := map[string]any{}
+	oneOf := []any{map[string]any{"type": "string"}, map[string]any{"type": "object", "properties": props}}
+	props["parent"] = map[string]any{"description": "the declaration", "oneOf": oneOf}
+
+	got := ScanUntaggedUnion(map[string]any{"key$": "parent", "oneOf": oneOf})
+	if got == nil || *got != (UnionScan{Count: 1, Branches: 2, Depth: 0}) {
+		t.Fatalf("got %+v, want Count:1 Branches:2 Depth:0", got)
 	}
 }
 

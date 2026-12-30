@@ -3837,6 +3837,20 @@ func requestWrapperOf(req any) string {
 	return ""
 }
 
+func unionList(schema any) []any {
+	sch, _ := schema.(map[string]any)
+	list := sch["oneOf"]
+	if list == nil {
+		list = sch["anyOf"]
+	}
+	branches, _ := list.([]any)
+	return branches
+}
+
+func sameList(a []any, b []any) bool {
+	return len(a) > 0 && len(a) == len(b) && &a[0] == &b[0]
+}
+
 func UntaggedUnionBranches(schema any) int {
 	sch, ok := schema.(map[string]any)
 	if !ok || sch == nil {
@@ -3845,23 +3859,16 @@ func UntaggedUnionBranches(schema any) int {
 	if sch["discriminator"] != nil {
 		return 0
 	}
-	branches, ok := sch["oneOf"].([]any)
-	if !ok {
-		branches, ok = sch["anyOf"].([]any)
-	}
-	if !ok || len(branches) < 2 {
+	branches := unionList(sch)
+	if len(branches) < 2 {
 		return 0
 	}
 	real := 0
 	for _, b := range branches {
-		bm, ok := b.(map[string]any)
-		if !ok || bm == nil {
-			continue
+		bm, _ := b.(map[string]any)
+		if b != nil && safeStr(bm["type"]) != "null" {
+			real++
 		}
-		if safeStr(bm["type"]) == "null" {
-			continue
-		}
-		real++
 	}
 	if real < 2 {
 		return 0
@@ -3881,6 +3888,7 @@ const maxUnionScanDepth = 64
 func ScanUntaggedUnion(schema any) *UnionScan {
 	found := &UnionScan{}
 	seen := map[uintptr]bool{}
+	own := unionList(schema)
 
 	// Level by level, so a shared schema counts at its least depth in any key order.
 	level := []any{schema}
@@ -3898,7 +3906,9 @@ func ScanUntaggedUnion(schema any) *UnionScan {
 			}
 			seen[at] = true
 
-			if branches := UntaggedUnionBranches(sch); branches > 0 {
+			// A cycle can reach the field's own union again, held by another map.
+			branches := UntaggedUnionBranches(sch)
+			if branches > 0 && (depth == 0 || !sameList(own, unionList(sch))) {
 				found.Count++
 				found.Branches = max(found.Branches, branches)
 				found.Depth = depth

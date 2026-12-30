@@ -1,6 +1,6 @@
 /* Copyright (c) 2026 Voxgig, MIT License */
 
-import { decycledChild } from './parse'
+import { decycledChild } from './decycle'
 
 
 const REFCOUNT_CAP = 1_000_000_000

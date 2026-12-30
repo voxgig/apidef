@@ -112,6 +112,7 @@ const node_path_1 = __importDefault(require("node:path"));
 const jostraca_1 = require("jostraca");
 const util_1 = require("@voxgig/util");
 const struct_1 = require("@voxgig/struct");
+const decycle_1 = require("./decycle");
 const KONSOLE_LOG = console['log'];
 // Sorted iteration helpers — ensures deterministic key order matching Go.
 const sortedKeys = (obj) => Object.keys(obj ?? {}).sort();
@@ -2708,6 +2709,9 @@ function mergedRequired(schema) {
 function isRecordSchema(schema) {
     return null != schema && 'object' === typeof schema && (null != schema.properties || null != schema.allOf || 'object' === schema.type);
 }
+function unionList(schema) {
+    return schema?.oneOf ?? schema?.anyOf;
+}
 function untaggedUnionBranches(schema) {
     if (null == schema || 'object' !== typeof schema) {
         return 0;
@@ -2715,32 +2719,54 @@ function untaggedUnionBranches(schema) {
     if (null != schema.discriminator) {
         return 0;
     }
-    const branches = schema.oneOf ?? schema.anyOf;
+    const branches = unionList(schema);
     if (!Array.isArray(branches) || branches.length < 2) {
         return 0;
     }
     const real = branches.filter((b) => null != b && 'null' !== b.type);
     return real.length < 2 ? 0 : real.length;
 }
+// Kept, because the fields of a large definition reach the same schemas.
+// `scan` numbers the last scan that met one.
+const SCANNED = new WeakMap();
+let scans = 0;
+function scannedNode(schema) {
+    let node = SCANNED.get(schema);
+    if (undefined === node) {
+        node = { schema, union: unionList(schema), branches: untaggedUnionBranches(schema), scan: 0 };
+        SCANNED.set(schema, node);
+    }
+    return node;
+}
+function heldNodes(node) {
+    return node.held ??= (0, decycle_1.decycledChildren)(node.schema)
+        .filter((child) => null != child && 'object' === typeof child).map(scannedNode);
+}
 function scanUntaggedUnion(schema) {
+    if (null == schema || 'object' !== typeof schema) {
+        return null;
+    }
     const found = { count: 0, branches: 0, depth: 0 };
-    const seen = new Set();
+    const scan = ++scans;
+    const field = scannedNode(schema);
     // Level by level, so a shared schema counts at its least depth in any key order.
-    let level = [schema];
+    let level = [field];
     for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
         const next = [];
         for (const node of level) {
-            if (null == node || 'object' !== typeof node || seen.has(node)) {
+            if (scan === node.scan) {
                 continue;
             }
-            seen.add(node);
-            const branches = untaggedUnionBranches(node);
-            if (0 < branches) {
+            node.scan = scan;
+            // A cycle can reach the field's own union again, held by another object.
+            if (0 < node.branches && (0 === depth || field.union !== node.union)) {
                 found.count++;
-                found.branches = Math.max(found.branches, branches);
+                found.branches = Math.max(found.branches, node.branches);
                 found.depth = depth;
             }
-            Object.values(node).forEach((child) => next.push(child));
+            for (const child of heldNodes(node)) {
+                next.push(child);
+            }
         }
         level = next;
     }

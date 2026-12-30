@@ -586,6 +586,13 @@ func TestRulings(t *testing.T) {
 			},
 		},
 		{
+			def: "cycle-union-def.json",
+			expect: map[string]string{
+				"GET /accounts/{id}": "account load",
+				"GET /people/{id}":   "person load",
+			},
+		},
+		{
 			def: "reference-answer-def.json",
 			expect: map[string]string{
 				"GET /customers":                         "customer list",
@@ -953,6 +960,24 @@ func TestRulingCollisionTransforms(t *testing.T) {
 		transform, _ := op["transform"].(map[string]any)
 		if got := safeStr(transform["res"]); got != want {
 			t.Errorf("%s transform res = %q, want %q", opname, got, want)
+		}
+	}
+}
+
+// Mirrors the TS `cycle-union-def.json unions` case.
+func TestRulingCycleUnion(t *testing.T) {
+	entities := rulingEntities(t, "cycle-union-def.json")
+	for _, row := range []struct {
+		entity, field string
+		want          map[string]any
+	}{
+		{"account", "limit", map[string]any{"count": 1, "branches": 3, "depth": 0}},
+		{"account", "owner", map[string]any{"count": 2, "branches": 3, "depth": 6}},
+		{"person", "account", map[string]any{"count": 2, "branches": 3, "depth": 4}},
+	} {
+		field, _ := rulingFields(entities, row.entity)[row.field].(map[string]any)
+		if got := field["union"]; !reflect.DeepEqual(got, row.want) {
+			t.Errorf("%s.%s union = %v, want %v", row.entity, row.field, got, row.want)
 		}
 	}
 }
