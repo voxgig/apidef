@@ -1226,8 +1226,8 @@ func transformPlace(schema any, res any) (any, string) {
 	for _, key := range keys {
 		record = throughNull(mergedProperties(record)[key])
 	}
-	if islist, known := propIsList(record); islist && known {
-		if items := record.(map[string]any)["items"]; items != nil {
+	if islist, _ := propIsList(record); islist {
+		if items := listItems(record); items != nil {
 			record = throughNull(items)
 		}
 	}

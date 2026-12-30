@@ -24,7 +24,7 @@ import type {
 
 import {
   activeActions, canonize, cmpRefName, depluralize, foldName, guideActive, guideOpName, guideParts, guidePath, isParam,
-  literalName, selectorParts, selectorPath,
+  literalName, prefixLeadingDigit, selectorParts, selectorPath,
   paramName, paramOf, READ_METHODS, routeParams,
 } from '../utility'
 
@@ -489,7 +489,8 @@ function separateNamespaces(
 
     const nameOf = (members: string[], space: Record<string, string | null>) => {
       const spaces = [...new Set(members.map((key: string) => space[key]))]
-      return 1 === spaces.length && null != spaces[0] ? spaces[0] + '_' + ename : ename
+      return 1 === spaces.length && null != spaces[0] ?
+        prefixLeadingDigit(spaces[0] + '_' + ename) : ename
     }
     const ids = Object.keys(groups)
     const plain: Record<string, string> = {}

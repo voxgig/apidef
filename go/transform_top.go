@@ -925,7 +925,13 @@ func specDeclaresAuth(def map[string]any) bool {
 		return true
 	}
 
-	if security, ok := def["security"].([]any); ok && 0 < len(security) {
+	// `[{}]` asks for nothing.
+	names := func(security any) bool {
+		list, _ := security.([]any)
+		return slices.ContainsFunc(list, nonEmpty)
+	}
+
+	if names(def["security"]) {
 		return true
 	}
 
@@ -934,7 +940,7 @@ func specDeclaresAuth(def map[string]any) bool {
 		ops, _ := item.(map[string]any)
 		for _, op := range ops {
 			opMap, _ := op.(map[string]any)
-			if security, ok := opMap["security"].([]any); ok && 0 < len(security) {
+			if names(opMap["security"]) {
 				return true
 			}
 		}

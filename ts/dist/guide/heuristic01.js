@@ -118,8 +118,9 @@ const VERB_WORDS = new Set([
     'finish', 'reorder', 'shuffle', 'show', 'award', 'authorize', 'reload', 'pick',
     'resolve', 'unresolve', 'finalize', 'rotate', 'clear', 'warm', 'snooze', 'compact', 'enroll',
 ]);
-// A bare number is a release or an index, never a noun.
+// A bare number is a release or an index, never a noun; nor is 1.1 or a date.
 const NUMBER_PART_RE = /^\d+$/;
+const BARE_VERSION_RE = /^\d[\d.-]*$/;
 // A literal that names an identifier keys a resource rather than naming one.
 const ID_LITERAL_RE = /(^|_)ids?$/;
 // A component named for one of these, alone or as the bare member of a family
@@ -210,7 +211,7 @@ async function heuristic01(ctx) {
     guide.metrics.count.entity -= (0, entity_1.mergeFoldedEntities)(guide, ctx.log).length;
     guide.metrics.count.entity -= (0, entity_1.mergeCommandEntities)(guide, ctx.log, (pathStr) => childCommand(result.data, pathStr)).length;
     guide.metrics.count.entity -= (0, entity_1.joinPathMethods)(guide, ctx.log, (method) => METHOD_CONSIDER_ORDER[method] ?? Number.MAX_SAFE_INTEGER).length;
-    const separated = (0, entity_1.separateNamespaces)(guide, ctx.log, (pathStr, methods, collection) => pathRecordRef(ctx.def, pathStr, methods, collection), isVersionPart, (ref) => cleanCmp(result.data, (0, utility_2.cmpRefName)(ref)));
+    const separated = (0, entity_1.separateNamespaces)(guide, ctx.log, (pathStr, methods, collection) => pathRecordRef(ctx.def, pathStr, methods, collection), (part) => isVersionPart(part) || BARE_VERSION_RE.test(part), (ref) => cleanCmp(result.data, (0, utility_2.cmpRefName)(ref)));
     guide.metrics.count.entity += separated.added.length - separated.emptied.length;
     // After the merge, which can move a path onto another entity.
     for (const entity of Object.values(guide.entity)) {
@@ -1382,7 +1383,7 @@ function warnLoadBody(ctx, method, path, res, props) {
     const read = bodyKey(res);
     if (null == read || null == props)
         return;
-    const dropped = (0, utility_1.recordLists)(props).filter((k) => k !== read);
+    const dropped = (0, utility_1.recordLists)(props).filter((k) => k !== read && !(0, utility_1.isStatusWord)(k));
     if (0 < dropped.length) {
         readWarning(ctx, method, path, 'load ' + method + ' ' + path + ' reads `body.' + read +
             '` and drops ' + dropped.map((k) => '`' + k + '`').join(', '), 'declare the one it reads in guide.aontu');
@@ -1394,7 +1395,7 @@ function bodyKey(res) {
 // Named for the entity, else for the last words of its name, else the one list
 // of the entity's component; a list of the response's own component is nested.
 function entityRecordList(data, props, name, rescmp) {
-    const lists = (0, utility_1.recordLists)(props ?? {}).filter((k) => null == rescmp || props[k]?.items?.['x-ref'] !== rescmp);
+    const lists = (0, utility_1.recordLists)(props ?? {}).filter((k) => null == rescmp || (0, utility_1.listItems)(props[k])?.['x-ref'] !== rescmp);
     const exact = lists.find((k) => (0, utility_2.canonize)(k) === name);
     if (null != exact) {
         return exact;
@@ -1405,7 +1406,7 @@ function entityRecordList(data, props, name, rescmp) {
         return tail[0];
     }
     const own = lists.filter((k) => {
-        const ref = props[k]?.items?.['x-ref'];
+        const ref = (0, utility_1.listItems)(props[k])?.['x-ref'];
         return 'string' === typeof ref && cleanCmp(data, (0, utility_2.cmpRefName)(ref)) === name;
     });
     return 1 === own.length ? own[0] : null;
@@ -1425,9 +1426,8 @@ function responseRead(data, mdesc, entdesc, opname) {
     const rescmp = resschema?.['x-ref'];
     const named = null == rescmp || null == entdesc.cmp ||
         (0, utility_2.cmpRefName)(rescmp) !== entdesc.cmp;
-    // A composed response carries the record as one of its parts, such as the
-    // project in Neon's project create beside its branch and roles, and may
-    // declare properties of its own beside them.
+    // A composed response carries the record as one of its parts, such as Neon's
+    // project, and may declare properties of its own beside them.
     const partprops = (0, utility_2.mergedProperties)(resschema);
     const listed = 'list' === opname ? entityRecordList(data, partprops, entdesc.name, rescmp) : null;
     // A list reads records, so an object named for the entity does not win over
@@ -1444,28 +1444,33 @@ function responseRead(data, mdesc, entdesc, opname) {
         otherRecord(data.work, cleanCmp(data, (0, utility_2.cmpRefName)(rescmp)), entdesc.name) ?
         (0, utility_2.mergedRequired)(resschema) : null;
     // A record that refers to its own kind, as a folder to its folders, wraps none.
-    const ownKind = (prop) => null != rescmp && [prop['x-ref'], prop.items?.['x-ref']].includes(rescmp);
+    const ownKind = (prop) => null != rescmp && [prop['x-ref'], (0, utility_1.listItems)(prop)?.['x-ref']].includes(rescmp);
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
         !ownKind(prop) && (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
-            ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
+            ('' !== last && !isParam(last) && (0, jostraca_2.snakify)(last) === (0, jostraca_2.snakify)(key)));
+    // In the API's own casing, only beside what describes the request.
+    const cased = (0, struct_1.keysof)(partprops).filter((key) => (0, jostraca_2.snakify)(key) === entdesc.name &&
+        ('list' === opname || true !== (0, utility_1.propIsList)(partprops?.[key])) && (0, utility_1.standsAlone)(partprops, key));
+    const wrapper = [entdesc.origname, entdesc.name, ...cased]
+        .find((key) => holdsRecord(partprops?.[key], key));
+    // One record with an id of its own wraps none, as a place is no wrapper of its `location`.
+    const ownId = 'list' !== opname && null == required && (0, struct_1.keysof)(partprops).some((key) => ['id', entdesc.name + '_id'].includes((0, jostraca_2.snakify)(key)) && !(0, utility_1.isEntityWrapperProp)(partprops?.[key]));
     // A property may have an empty name, which is no place to read.
     if (listed) {
         res = '`body.' + listed + '`';
     }
-    else if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
-        res = '`body.' + entdesc.origname + '`';
-    }
-    else if (named && holdsRecord(partprops?.[entdesc.name], entdesc.name)) {
-        res = '`body.' + entdesc.name + '`';
+    else if (named && !ownId && null != wrapper) {
+        res = '`body.' + wrapper + '`';
     }
     else if (resprops) {
         // The wrapper is often named for the CARDINALITY rather than the entity,
-        // `{item: {...}}` from a load or `{items: [...]}` from a list, which the
-        // rules above cannot see. The entity's own record is never a page,
-        // whatever lists it holds, though a list route may declare it.
+        // `{item: {...}}` from a load or `{items: [...]}` from a list. The entity's
+        // own record is never a page, whatever lists it holds. One record is read
+        // with all it inherits, as each Azure resource its `id`.
         const own = null != rescmp && [entdesc.cmp, entdesc.name].includes((0, utility_2.cmpRefName)(rescmp));
-        const envelope = own ? (0, utility_1.singleEnvelope)(resprops, opname) : (0, utility_1.envelopeProp)(resprops, opname, example);
+        const declared = 'list' === opname ? resprops : (0, utility_1.lessRequestProps)(partprops);
+        const envelope = own ? (0, utility_1.singleEnvelope)(declared, opname) : (0, utility_1.envelopeProp)(declared, opname, example);
         if (envelope) {
             res = '`body.' + envelope + '`';
         }
@@ -1477,7 +1482,7 @@ function responseRead(data, mdesc, entdesc, opname) {
         }
     }
     // An item that is the entity's own component is the record, as above.
-    const itemref = resschema?.items?.['x-ref'];
+    const itemref = (0, utility_1.listItems)(resschema)?.['x-ref'];
     if (null == res && 'list' === opname &&
         (null == itemref || null == entdesc.cmp || (0, utility_2.cmpRefName)(itemref) !== entdesc.cmp)) {
         const key = (0, utility_1.itemEnvelopeKey)(resschema, [entdesc.origname, entdesc.name]);
@@ -1520,10 +1525,12 @@ function ResolveTransform(spec) {
     const op = pathdesc.op;
     let opname = ment.opname;
     let read = responseRead(spec.data, mdesc, entdesc, opname);
-    // A GET that a list would read whole answers one record, so it is a load,
-    // unless the body is a page whose items are not records.
-    if ('list' === opname && null == read.res && 'GET' === methodName &&
-        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props)) {
+    // A GET whose list would read one object, or the whole body, answers one
+    // record, so it is a load, unless the body is a page whose items are not records.
+    const place = read.props?.[bodyKey(read.res) ?? ''];
+    if ('list' === opname && 'GET' === methodName && (null == read.res ?
+        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props) :
+        true !== (0, utility_1.propIsList)(place) && (0, utility_1.isEntityWrapperProp)(place))) {
         opname = loadOneRecord(mdesc, op);
         read = responseRead(spec.data, mdesc, entdesc, opname);
     }
@@ -2908,7 +2915,7 @@ function listedRefs(def) {
                 continue;
             }
             for (const schema of successSchemas(mdef.responses)) {
-                const ref = (0, utility_1.pageRecords)(schema)?.items?.['x-ref'];
+                const ref = (0, utility_1.listItems)((0, utility_1.pageRecords)(schema))?.['x-ref'];
                 if ('string' === typeof ref) {
                     listed[ref] = true;
                 }
@@ -3510,7 +3517,7 @@ function isListResponse(mdesc, pm, pathStr, why, listed) {
             why.push('no-schema');
         }
         else {
-            if (schema.type === 'array') {
+            if ((0, utility_1.statesArray)(schema)) {
                 why.push('array');
                 islist = true;
             }

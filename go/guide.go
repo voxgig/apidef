@@ -101,6 +101,9 @@ var operationBodyRE = regexp.MustCompile(`^body_.+_(get|put|post|patch|delete)$`
 // A bare number is a release or an index, never a noun.
 var numberPartRE = regexp.MustCompile(`^\d+$`)
 
+// bareVersionRE mirrors ts/src/guide/heuristic01.ts BARE_VERSION_RE.
+var bareVersionRE = regexp.MustCompile(`^\d[\d.-]*$`)
+
 // Verbs a remote procedure opens with beside the verb words.
 var procedureVerbs = map[string]bool{"put": true, "set": true, "post": true}
 
@@ -1211,7 +1214,8 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 	added, emptied := separateNamespaces(guide,
 		func(pathStr string, methods []string, collection bool) string {
 			return pathRecordRef(def, pathStr, methods, collection, true)
-		}, isVersionPart,
+		},
+		func(part string) bool { return isVersionPart(part) || bareVersionRE.MatchString(part) },
 		func(ref string) string { return cleanCmp(data, cmpRefName(ref)) })
 	countMap["entity"] = toInt(countMap["entity"]) + len(added) - len(emptied)
 
@@ -2798,7 +2802,7 @@ func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props
 	}
 	var dropped []string
 	for _, k := range recordLists(props) {
-		if k != read {
+		if k != read && !isStatusWord(k) {
 			dropped = append(dropped, k)
 		}
 	}
@@ -2809,10 +2813,7 @@ func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props
 }
 
 func itemXref(prop any) string {
-	p, _ := prop.(map[string]any)
-	items, _ := p["items"].(map[string]any)
-	ref, _ := items["x-ref"].(string)
-	return ref
+	return safeStr(listItems(prop)["x-ref"])
 }
 
 func jsLength(s string) int {
@@ -2925,8 +2926,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 	// A record that refers to its own kind, as a folder to its folders, wraps none.
 	ownKind := func(prop any) bool {
 		mprop, _ := prop.(map[string]any)
-		items, _ := mprop["items"].(map[string]any)
-		return resref != "" && (safeStr(mprop["x-ref"]) == resref || safeStr(items["x-ref"]) == resref)
+		return resref != "" && (safeStr(mprop["x-ref"]) == resref || itemXref(prop) == resref)
 	}
 	holdsRecord := func(prop any, key string) bool {
 		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || ownKind(prop) || (required != nil && !required[key]) {
@@ -2934,20 +2934,39 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		}
 		islist, known := propIsList(prop)
 		return records == "" || (known && islist) ||
-			(lastPart != "" && !isParam(lastPart) && Canonize(lastPart) == Canonize(key))
+			(lastPart != "" && !isParam(lastPart) && Snakify(lastPart) == Snakify(key))
+	}
+
+	// In the API's own casing, only beside what describes the request.
+	wrappers := []string{origname, ename}
+	for _, key := range sortedKeys(partprops) {
+		islist, _ := propIsList(partprops[key])
+		if Snakify(key) == ename && ("list" == opname || !islist) && standsAlone(partprops, key) {
+			wrappers = append(wrappers, key)
+		}
+	}
+	at := slices.IndexFunc(wrappers, func(key string) bool { return key != "" && holdsRecord(partprops[key], key) })
+	// One record with an id of its own wraps none, as a place is no wrapper of its `location`.
+	ownID := false
+	for key, prop := range partprops {
+		snake := Snakify(key)
+		ownID = ownID || ("list" != opname && required == nil && ("id" == snake || ename+"_id" == snake) && !isEntityWrapperProp(prop))
 	}
 
 	if listed != "" {
 		res = "`body." + listed + "`"
-	} else if named && holdsRecord(partprops[origname], origname) && origname != "" {
-		res = "`body." + origname + "`"
-	} else if named && holdsRecord(partprops[ename], ename) && ename != "" {
-		res = "`body." + ename + "`"
+	} else if named && !ownID && 0 <= at {
+		res = "`body." + wrappers[at] + "`"
 	} else if resprops != nil {
-		envelope := envelopePropWith(resprops, opname, example)
+		// One record is read with what it inherits, as each Azure resource its id.
+		declared := resprops
+		if opname != "list" {
+			declared = lessRequestProps(partprops)
+		}
+		envelope := envelopePropWith(declared, opname, example)
 		if m := xrefRE.FindStringSubmatch(resref); m != nil &&
 			(entcmp != "" && CanonizeCmpName(m[2]) == entcmp || CanonizeCmpName(m[2]) == ename) {
-			envelope = singleEnvelope(resprops, opname)
+			envelope = singleEnvelope(declared, opname)
 		}
 		if envelope != "" {
 			res = "`body." + envelope + "`"
@@ -2962,8 +2981,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 
 	// Mirrors ts/src/guide/heuristic01.ts: an item that is the entity's own
 	// component is the record, as above.
-	items, _ := resschema["items"].(map[string]any)
-	itemref, _ := items["x-ref"].(string)
+	itemref := itemXref(resschema)
 	itemNamed := true
 	if m := xrefRE.FindStringSubmatch(itemref); m != nil && entcmp != "" {
 		itemNamed = CanonizeCmpName(m[2]) != entcmp
@@ -3058,10 +3076,15 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 
 	res, props, listed := responseRead(data, mdesc, entdesc, opname)
 
-	// Mirrors ts/src/guide/heuristic01.ts: a GET that a list would read whole
-	// answers one record, so it is a load, unless the body is a page.
-	if opname == "list" && res == nil && methodName == "GET" && 0 < len(props) &&
-		!holdsPage(props) && op != nil {
+	// Mirrors ts/src/guide/heuristic01.ts: a GET whose list would read one
+	// object, or the whole body, is a load, unless the body is a page.
+	place := props[bodyKey(res)]
+	placeIsList, _ := propIsList(place)
+	oneRecord := !placeIsList && isEntityWrapperProp(place)
+	if res == nil {
+		oneRecord = 0 < len(props) && !holdsPage(props)
+	}
+	if opname == "list" && methodName == "GET" && oneRecord && op != nil {
 		opname = loadOneRecord(mdesc, op)
 		res, props, listed = responseRead(data, mdesc, entdesc, opname)
 	}
@@ -5746,8 +5769,7 @@ func isListResponse(mdesc map[string]any, pm *PathMatchResult, pathStr string, w
 	if schema == nil {
 		*why = append(*why, "no-schema")
 	} else {
-		schemaType, _ := schema["type"].(string)
-		if schemaType == "array" {
+		if statesArray(schema) {
 			*why = append(*why, "array")
 			islist = true
 		}
@@ -5893,8 +5915,7 @@ func listedRefs(def map[string]any) map[string]bool {
 			}
 			responses, _ := mdef["responses"].(map[string]any)
 			for _, schema := range successSchemas(responses) {
-				items, _ := pageRecords(schema)["items"].(map[string]any)
-				if ref, ok := items["x-ref"].(string); ok {
+				if ref := itemXref(pageRecords(schema)); ref != "" {
 					listed[ref] = true
 				}
 			}

@@ -346,8 +346,8 @@ returns that component when all of these hold:
 - Beside a single record the schema holds nothing else. Beside an array it
   holds only paging properties, counts and the page's own metadata: the
   names in `ENVELOPE_PAGING_PROPS`, names that end in `count`, such as Lob's
-  `scanned_count`, and the names in `PAGE_META_PROPS`, compared without case,
-  `_`, or `-`.
+  `scanned_count`, but not in `account` or `discount`, and the names in
+  `PAGE_META_PROPS`, compared without case, `_`, or `-`.
 - The record is an object schema (it has `properties` or `allOf`, or its
   type is `object`) with a component reference.
 
@@ -401,20 +401,49 @@ for the whole spec on
 A single-item operation unwraps its response's one nested object only when
 nothing but status or paging properties sits beside it, such as `success`,
 `status` or `request_id`, or the item's own metadata: an object named in
-`ITEM_META_PROPS` (`meta`, `metadata`, `links` or `info`) is not a second
-candidate beside a single item, as it is not beside a page's records, so
+`ITEM_META_PROPS` (`meta`, `metadata`, `links`, `info` or `jsonapi`) is not a
+second candidate beside a single item, as it is not beside a page's records, so
 `{ data, meta }` loads `body.data`, and so does a Disney character's
 `{ info: { count }, data }`. Paging metadata, such as `pagination` or
 `page_info`, makes the response a page, so a create that answers GitHub's
 attestations by digest beside their `page_info` reads it whole. An `id`, or
 any other data, beside the object makes the schema the record itself: Lob's
 link carries an `id`, a `title` and one `metadata` object, and a load of it
-returns the link, not the metadata. A list under a metadata name is records,
+returns the link, not the metadata. What the schema inherits through `allOf`
+sits beside the object too: an Azure resource declares its own `properties`
+and takes its `id`, `name` and `type` from the component it extends, so it is
+read whole. A list under a metadata name is records,
 and beside a single item it is a second candidate. A list is not held to
 this rule, since its records are what a caller asks for.
 The added rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds.
+
+A list of errors, messages or warnings describes the request, so it is no
+candidate beside the record. A read of one Square bank account answers
+`{ bank_account, errors }` and loads `body.bank_account`, and one of a city
+that answers `{ data, errors }` loads `body.data`. Nor is a list of errors or
+warnings the records of a page that holds another object or list, and an
+object named `error` or `errors` is never the item, so a heartbeat of
+`{ error, status, timestamp }` is read whole. An answer whose one list is
+`errors`, such as the errors of a file of code owners, lists them.
+
+More words describe the request beside a record under a wrapper's own name:
+`data`, `result`, `results`, `response`, `body` or `payload`. They are the
+names in `REQUEST_PROPS`, such as `status_code`, `return_message` or
+`error_description`, compared as the paging names are, so an order that
+answers `{ return_code, return_message, result }` loads `body.result`. Beside
+`data` alone, the values of the request that some APIs repeat describe it too:
+`action`, `operation`, `resource`, `result` and `service`. Any other value
+keeps the answer whole, so a session that answers `{ status_code, token, data }`
+keeps its `token`.
+
+JSON:API sends the resources that a record refers to in a list named
+`included`, and the Twitter API sends them in an object named `includes`.
+Beside `data` neither is the record or a page of records, so
+`{ data, included, links }`, the answer that App Store Connect gives for one
+record, loads `body.data`, as its list reads `body.data`. A caller who asks
+for related resources reads them with a `body` transform in the entry guide.
 
 A structured property is one that can hold a record: an object, an array, a
 reference, or a composition that could be one. A scalar is data however the
@@ -432,6 +461,26 @@ rule. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds, and the `guide-composed-scalar` tests pin it for the whole spec on
 [`ts/test/def/composed-scalar-def.json`](../../ts/test/def/composed-scalar-def.json).
+
+An array is a list however the definition writes it. An `allOf` of one array
+and members that state no type of their own is that array: AWS writes each
+list it answers as `allOf[$ref ThingAttributeList, { description }]`. So is a
+`oneOf` or `anyOf` of arrays, beside any `null`, as FastAPI writes an optional
+list, and so is an array whose type list names `null`. An operation that
+answers one is a `list`, and its records' fields come from the items, of each
+array where there are several. An array of any object, as in FastAPI's
+`List[Structure] | List[dict]`, adds nothing beside another.
+
+A described list makes the answer a list only where it is the answer's one
+list, holds records, and stands beside no value of the answer's own. So a job
+that answers its state beside its steps, a folder that answers its `folders`
+and its `documents`, and a page of ids stay a `load`, which keeps the whole
+answer. Two readings keep to a plain `type: array`. An object that states
+`items` is no list, since some definitions write one user that way. And the
+steps that name entities take no name from the records of a described list. The
+rows of
+[`test/list-body.tsv`](../../test/list-body.tsv) pin these readings in both
+builds.
 
 A list reads past the page's own metadata. Beside an array of records, an
 object named in `PAGE_META_PROPS` (`meta`, `metadata`, `pagination`,
@@ -520,7 +569,10 @@ itself: a container group that holds the `container` it runs loads as the
 group, and a commit that holds its git data under `commit` loads as the
 commit. The component is compared after its wrapper suffix is cleaned away,
 so a `UserResponse` that names the entity `user` is still a wrapper, and a
-`user` beside its `warnings` is read by name. A response composed with `allOf`
+`user` beside its `warnings` is read by name. A name in the API's own casing
+counts where nothing but status, paging and metadata sits beside it, so
+`{ links, stockOption }` loads `body.stockOption`, while a login that answers
+`{ User, SessionInfo, AccessToken }` is read whole. A response composed with `allOf`
 is read by name through its parts, such as Neon's project create,
 `allOf[project, operations, branch, …]`, which reads `body.project`, while an
 entity's own composed component stays the record whatever its parts are
@@ -535,6 +587,9 @@ deployment still reads `body.deployment`, and a component that no route reads
 as its own, such as a restart's result, is read by name as before. The
 `def-routes` tests pin these in both builds, on
 [`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
+One record with an id of its own is the record too, so a place that answers
+`{ locationId, name, location }` is read whole, with its coordinates under
+`location`. The id is `id`, or the entity's name and `id`.
 A property that can also hold a scalar refers to a record and unwraps nothing.
 A Stripe tax id holds its `customer` as an id, or as the whole customer where
 the call asks for it, so `GET /v1/customers/{customer}/tax_ids/{id}` gives the
@@ -552,7 +607,8 @@ competition's matches, `{ count, filters, competition, matches }`, list
 `body.matches`, as do its teams when that page is composed from parts. That is
 the whole boundary: an array named after the entity is still read by name, and
 so is the object when the route ends in its name, as `/users/{id}/user-role`
-does beside the courses assigned to the user, or when the page carries a
+does beside the courses assigned to the user, though a page of `/comments`
+reads its records past an object named `comment`, or when the page carries a
 scalar of its own beside the records, other than a status, paging or a count,
 on a page that does not say where it is in the paging, or more than one array
 of them. The
@@ -585,7 +641,9 @@ drops. `entityRecordList` in
 rule.
 
 A `GET` that a list would read whole answers one record, so the guide calls
-it a `load`, and the `why_op` it records ends in `one-record`. Its body is
+it a `load`, and the `why_op` it records ends in `one-record`. So does a `GET`
+whose list would read one object, such as the `netWorth` that stands beside a
+list of `links`. The body of the first is
 an object that holds no array named for the entity, is no envelope and
 carries no item envelope. A workspace's settings, or one view of its
 activity, load for that reason although their paths end in no key. An array
@@ -1051,9 +1109,9 @@ a record stay together, as [Collection paths](#collection-paths) describes.
 
 Collections that share a record, or a collection that shares none, take the
 literal before them joined to the entity's name when they all follow the
-same one, and otherwise keep the entity's name. A version, a parameter, or
-the entity's own name before the collection names nothing, and paths that
-differ only in a version are one collection.
+same one, and otherwise keep the entity's name. A version, such as `v1`, `2`
+or `2015-01-01`, a parameter, or the entity's own name before the collection
+names nothing, and paths that differ only in a version are one collection.
 
 A parameter names nothing only while the name it leaves belongs to no other
 collection. Collections that share a named record, and would take a name

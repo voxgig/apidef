@@ -851,7 +851,7 @@ func separateNamespaces(guide map[string]any, recordRef func(pathStr string, met
 			if 1 == len(spaces) {
 				for ns := range spaces {
 					if ns != "" {
-						return ns + "_" + ename
+						return PrefixLeadingDigit(ns + "_" + ename)
 					}
 				}
 			}

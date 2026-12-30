@@ -1019,6 +1019,21 @@ func selectorSegment(seg string) (string, bool) {
 	return seg, true
 }
 
+var routeTailRE = regexp.MustCompile(`[?#].*$`)
+
+// pathFormats mirrors ts/src/utility.ts: the formats a route names, which its
+// selector leaves out.
+func pathFormats(path string) []string {
+	formats := []string{}
+	for _, seg := range strings.Split(strings.ReplaceAll(routeTailRE.ReplaceAllString(path, ""), "${", "{"), "/") {
+		kept, _ := selectorSegment(seg)
+		if format := strings.TrimPrefix(seg[len(kept):], "."); format != "" && !isParam(format) {
+			formats = append(formats, strings.ToLower(format))
+		}
+	}
+	return formats
+}
+
 // guideParts mirrors ts/src/utility.ts: the query string and a fragment are
 // cut away, and a route that is all fragment, or of formats alone, keeps them.
 func guideParts(path string) []string {
@@ -2902,10 +2917,10 @@ var itemMergeRE = regexp.MustCompile("^`\\.([^.`$]+)`$")
 // itemEnvelopeKey mirrors ts/src/utility.ts: the key each item of a list
 // response wraps the record under, where the item holds nothing else.
 func itemEnvelopeKey(schema map[string]any, names []string) string {
-	if safeStr(schema["type"]) != "array" {
+	if islist, _ := propIsList(schema); !islist {
 		return ""
 	}
-	props := mergedProperties(schema["items"])
+	props := mergedProperties(listItems(schema))
 	if len(props) != 1 {
 		return ""
 	}
@@ -2921,7 +2936,7 @@ func itemEnvelopeKey(schema map[string]any, names []string) string {
 		return ""
 	}
 	prop = collapseScalarAllOf(prop)
-	if isEntityWrapperProp(prop) && safeStr(prop["type"]) != "array" && prop["items"] == nil {
+	if islist, _ := propIsList(prop); isEntityWrapperProp(prop) && !islist {
 		return key
 	}
 	return ""
@@ -2964,17 +2979,47 @@ func envelopePropWith(resprops map[string]any, opname string, example any) strin
 func recordLists(resprops map[string]any) []string {
 	var out []string
 	for _, k := range sortedKeys(resprops) {
-		if isRecordList(resprops[k]) {
+		if isRecordList(resprops[k]) && !isIncluded(resprops, k) {
 			out = append(out, k)
 		}
 	}
 	return out
 }
 
+// isIncluded mirrors ts/src/utility.ts: what `data` refers to goes beside it, in
+// JSON:API a list, in the Twitter API an object.
+func isIncluded(resprops map[string]any, name string) bool {
+	if resprops["data"] == nil {
+		return false
+	}
+	if name == "included" {
+		islist, _ := propIsList(resprops[name])
+		return islist
+	}
+	return name == "includes" && isObjectSchema(resprops[name])
+}
+
+var errorsNameRE = regexp.MustCompile(`(?i)^errors?$`)
+var troubleNameRE = regexp.MustCompile(`(?i)^(errors?|warnings?)$`)
+
+// isTroubleList mirrors ts/src/utility.ts: the errors or warnings of a request,
+// beside what answers it.
+func isTroubleList(resprops map[string]any, name string) bool {
+	if islist, _ := propIsList(resprops[name]); !islist || !troubleNameRE.MatchString(name) {
+		return false
+	}
+	for k, prop := range resprops {
+		if k != name && !isPageMetaProp(k) && !troubleNameRE.MatchString(k) && isEntityWrapperProp(prop) {
+			return true
+		}
+	}
+	return false
+}
+
 // listedRecords mirrors ts/src/utility.ts: lists of one item schema read the
 // one the example fills, else the first by name past errors or messages.
 func listedRecords(resprops map[string]any, example any) string {
-	lists := recordLists(resprops)
+	lists := slices.DeleteFunc(recordLists(resprops), func(k string) bool { return isTroubleList(resprops, k) })
 	if len(lists) == 0 {
 		return ""
 	}
@@ -2984,9 +3029,7 @@ func listedRecords(resprops map[string]any, example any) string {
 
 	ref, same := "", true
 	for i, k := range lists {
-		prop, _ := resprops[k].(map[string]any)
-		items, _ := prop["items"].(map[string]any)
-		r, _ := items["x-ref"].(string)
+		r := safeStr(listItems(resprops[k])["x-ref"])
 		if i == 0 {
 			ref = r
 		} else if r != ref {
@@ -3025,7 +3068,8 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 
 	structured := make([]string, 0, len(resprops))
 	for _, k := range sortedKeys(resprops) {
-		if !isEntityWrapperProp(resprops[k]) {
+		if !isEntityWrapperProp(resprops[k]) ||
+			(opname == "list" && (isTroubleList(resprops, k) || isIncluded(resprops, k))) {
 			continue
 		}
 		structured = append(structured, k)
@@ -3077,7 +3121,7 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 	prop := resprops[key]
 
 	islist, known := propIsList(prop)
-	if !known || islist != (opname == "list") {
+	if !known || islist != (opname == "list") || (!islist && errorsNameRE.MatchString(key)) {
 		return ""
 	}
 
@@ -3107,6 +3151,7 @@ var ENVELOPE_STATUS_PROPS = map[string]bool{
 	"success": true, "status": true, "ok": true, "message": true, "code": true,
 	"error": true, "errorcode": true, "errormessage": true, "requestid": true,
 	"timestamp": true, "took": true, "version": true, "apiversion": true,
+	"warning": true,
 }
 
 func isEnvelopeStatusProp(name string) bool {
@@ -3122,17 +3167,14 @@ var ENVELOPE_PAGING_PROPS = map[string]bool{
 	"nexttoken": true, "nexturl": true, "previous": true, "prev": true, "previouscursor": true,
 	"prevcursor": true, "previouspage": true, "prevpage": true, "previousurl": true,
 	"prevurl": true, "hasmore": true, "hasnext": true, "hasprevious": true, "object": true,
-	"url": true, "currentpage": true,
+	"url": true, "currentpage": true, "marker": true, "nextmarker": true, "istruncated": true,
+	"maxitems": true, "maxresults": true, "position": true,
 }
 
 // isRecordList mirrors ts/src/utility.ts: a list whose items are objects.
 func isRecordList(prop any) bool {
 	islist, _ := propIsList(prop)
-	sch, _ := prop.(map[string]any)
-	if !islist || sch == nil {
-		return false
-	}
-	return isObjectSchema(sch["items"])
+	return islist && isObjectSchema(listItems(prop))
 }
 
 // holdsMap reports whether a schema is one of those it is read within. A schema
@@ -3183,13 +3225,85 @@ func isPageMetaProp(name string) bool {
 
 // ITEM_META_PROPS mirrors ts/src/utility.ts: the metadata a single item may
 // carry.
-var ITEM_META_PROPS = map[string]bool{"meta": true, "metadata": true, "links": true, "info": true}
+var ITEM_META_PROPS = map[string]bool{"meta": true, "metadata": true, "links": true, "info": true, "jsonapi": true}
 
 // isItemMetaProp mirrors ts/src/utility.ts: a list under a metadata name is
 // records, as it is on a page.
 func isItemMetaProp(resprops map[string]any, name string) bool {
 	islist, _ := propIsList(resprops[name])
 	return ITEM_META_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), "")] && !islist
+}
+
+// standsAlone mirrors ts/src/utility.ts: whether only status, paging and
+// metadata stand beside a member, whatever shape they have.
+func standsAlone(resprops map[string]any, name string) bool {
+	for k := range resprops {
+		if k != name && !isStatusWord(k) && !isEnvelopePageProp(k) &&
+			!ITEM_META_PROPS[envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")] {
+			return false
+		}
+	}
+	return true
+}
+
+var pluralTailRE = regexp.MustCompile(`(?i)s$`)
+
+func isStatusWord(name string) bool {
+	return isEnvelopeStatusProp(name) || isEnvelopeStatusProp(pluralTailRE.ReplaceAllString(name, ""))
+}
+
+var wrapperNameRE = regexp.MustCompile(`(?i)^(data|results?|response|body|payload)$`)
+
+// REQUEST_PROPS and REPEATED_PROPS mirror ts/src/utility.ts: what describes the
+// request beside a record under a wrapper's name, and what repeats it beside
+// `data`.
+var REQUEST_PROPS = map[string]bool{
+	"currenttime": true, "errordescription": true, "msg": true, "responsecode": true,
+	"responsemessage": true, "responsestatus": true, "resultcode": true, "resultmessage": true,
+	"returncode": true, "returnmessage": true, "servertime": true, "statuscode": true,
+	"statusmessage": true, "statusreason": true, "statustext": true, "timeexec": true,
+	"timeserver": true,
+}
+var REPEATED_PROPS = map[string]bool{
+	"action": true, "operation": true, "resource": true, "result": true, "service": true,
+}
+
+// lessRequestProps mirrors ts/src/utility.ts: what answers one record, less
+// what describes the request, where a member could be the record.
+func lessRequestProps(resprops map[string]any) map[string]any {
+	wrapper := ""
+	for _, k := range sortedKeys(resprops) {
+		if wrapperNameRE.MatchString(k) && isObjectSchema(resprops[k]) {
+			wrapper = k
+			break
+		}
+	}
+	describes := func(k string) bool {
+		if isIncluded(resprops, k) {
+			return true
+		}
+		if islist, _ := propIsList(resprops[k]); islist {
+			return isStatusWord(k)
+		}
+		if wrapper == "" || isObjectSchema(resprops[k]) {
+			return false
+		}
+		name := envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")
+		return REQUEST_PROPS[name] || (strings.EqualFold(wrapper, "data") && REPEATED_PROPS[name])
+	}
+
+	kept, record := map[string]any{}, false
+	for k, prop := range resprops {
+		if describes(k) {
+			continue
+		}
+		kept[k] = prop
+		record = record || (isEntityWrapperProp(prop) && !errorsNameRE.MatchString(k) && !isItemMetaProp(resprops, k))
+	}
+	if !record {
+		return resprops
+	}
+	return kept
 }
 
 // PAGE_POSITION_PROPS mirrors ts/src/utility.ts: the paging names that say
@@ -3223,20 +3337,32 @@ func isEnvelopePagingProp(name string) bool {
 // metadata, or a count that describes the page.
 func isEnvelopePageProp(name string) bool {
 	return isEnvelopePagingProp(name) || isPageMetaProp(name) ||
-		strings.HasSuffix(envelopePagingSepRE.ReplaceAllString(strings.ToLower(name), ""), "count")
+		(countNameRE.MatchString(name) && !accountNameRE.MatchString(name))
 }
+
+var countNameRE = regexp.MustCompile(`(?i)count$`)
+var accountNameRE = regexp.MustCompile(`(?i)(ac|dis)count$`)
 
 var idFieldRE = regexp.MustCompile(`^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$`)
 
 // listingProps mirrors ts/src/utility.ts: the array properties that list a
 // response's records, none where the response is a record that holds lists.
 func listingProps(resprops map[string]any, pathStr string) []string {
-	arrays := []string{}
+	lists := []string{}
+	plain := []string{}
 	for _, k := range sortedKeys(resprops) {
 		sch, _ := resprops[k].(map[string]any)
-		if sch != nil && safeStr(sch["type"]) == "array" {
-			arrays = append(arrays, k)
+		if !statesArray(sch) || isTroubleList(resprops, k) || isIncluded(resprops, k) {
+			continue
 		}
+		lists = append(lists, k)
+		if safeStr(sch["type"]) == "array" {
+			plain = append(plain, k)
+		}
+	}
+	arrays := plain
+	if len(lists) == 1 && isRecordList(resprops[lists[0]]) && !holdsOwnData(resprops) {
+		arrays = lists
 	}
 	if len(arrays) == 0 {
 		return arrays
@@ -3328,7 +3454,10 @@ func composedEnvelopeProp(schema any, opname string) string {
 		return ""
 	}
 	props := mergedProperties(sch)
-	if opname == "list" && props != nil && !holdsOwnData(props) {
+	if opname != "list" {
+		return strictEnvelopeProp(lessRequestProps(props), opname)
+	}
+	if props != nil && !holdsOwnData(props) {
 		return envelopeProp(props, opname)
 	}
 	return strictEnvelopeProp(props, opname)
@@ -3370,8 +3499,19 @@ func pageRecords(schema any) map[string]any {
 	return records
 }
 
+// answersPage mirrors ts/src/utility.ts: records written as a union with null
+// are what one record holds.
 func answersPage(schema any) bool {
-	return pageRecords(schema) != nil
+	records := pageRecords(schema)
+	for _, key := range []string{"oneOf", "anyOf"} {
+		members, _ := records[key].([]any)
+		for _, member := range members {
+			if m, _ := member.(map[string]any); m["type"] == "null" {
+				return false
+			}
+		}
+	}
+	return records != nil
 }
 
 // holdsPage mirrors ts/src/utility.ts: one list beside nothing but status,
@@ -3611,38 +3751,151 @@ func propIsList(schema any) (bool, bool) {
 	return isListWithin(schema, nil)
 }
 
+var shapeKeys = []string{
+	"$ref", "properties", "additionalProperties", "items", "allOf", "oneOf", "anyOf", "enum", "const",
+}
+
+// shapedMembers mirrors ts/src/utility.ts: the members of a composition that
+// state a shape, not a description beside a list nor the null of an optional one.
+func shapedMembers(sch map[string]any) ([]any, bool) {
+	members, ok := sch["allOf"].([]any)
+	if !ok {
+		members, ok = sch["oneOf"].([]any)
+	}
+	if !ok {
+		members, ok = sch["anyOf"].([]any)
+	}
+	if !ok {
+		return nil, false
+	}
+	shaped := []any{}
+	for _, member := range members {
+		m, _ := member.(map[string]any)
+		if m["type"] != nil && m["type"] != "null" || m["type"] == nil &&
+			slices.ContainsFunc(shapeKeys, func(key string) bool { return m[key] != nil }) {
+			shaped = append(shaped, member)
+		}
+	}
+	if len(shaped) == 0 {
+		return members, true
+	}
+	return shaped, true
+}
+
 func isListWithin(schema any, within []map[string]any) (bool, bool) {
 	sch, ok := schema.(map[string]any)
 	if !ok || sch == nil || holdsMap(within, sch) {
 		return false, false
 	}
 
-	branches, ok := sch["allOf"].([]any)
-	if !ok {
-		branches, ok = sch["oneOf"].([]any)
-	}
-	if !ok {
-		branches, ok = sch["anyOf"].([]any)
-	}
-	if ok {
-		if len(branches) == 0 {
-			return false, false
-		}
-		within = append(within, sch)
-		first, known := isListWithin(branches[0], within)
-		if !known {
-			return false, false
-		}
-		for _, branch := range branches {
-			islist, known := isListWithin(branch, within)
-			if !known || islist != first {
+	if members, ok := shapedMembers(sch); ok {
+		first, known := false, false
+		for i, member := range members {
+			islist, sure := isListWithin(member, append(within, sch))
+			if i == 0 {
+				first, known = islist, sure
+			}
+			if !known || !sure || islist != first {
 				return false, false
 			}
 		}
-		return first, true
+		return first, known
 	}
 
-	return safeStr(sch["type"]) == "array" || sch["items"] != nil, true
+	return sch["items"] != nil || onlyType(sch["type"]) == "array", true
+}
+
+// statesArray mirrors ts/src/utility.ts: some definitions write `items` on an
+// object, so only the type says array.
+func statesArray(schema any) bool {
+	return statesArrayWithin(schema, nil)
+}
+
+func statesArrayWithin(schema any, within []map[string]any) bool {
+	sch, _ := schema.(map[string]any)
+	if sch == nil || holdsMap(within, sch) {
+		return false
+	}
+	if onlyType(sch["type"]) == "array" {
+		return true
+	}
+	members, _ := shapedMembers(sch)
+	for _, member := range members {
+		if !statesArrayWithin(member, append(within, sch)) {
+			return false
+		}
+	}
+	return len(members) > 0
+}
+
+// onlyType is the one type a schema's `type` names beside any null, else "".
+func onlyType(t any) string {
+	list, ok := t.([]any)
+	if !ok {
+		return safeStr(t)
+	}
+	only := ""
+	for _, one := range list {
+		if one == "null" {
+			continue
+		}
+		if only != "" {
+			return ""
+		}
+		only = safeStr(one)
+	}
+	return only
+}
+
+func isAnyObject(schema map[string]any) bool {
+	for k := range schema {
+		if !annotationKeys[k] && (k != "type" || safeStr(schema[k]) != "object") {
+			return false
+		}
+	}
+	return true
+}
+
+// listItems mirrors ts/src/utility.ts: the items of the list a schema stands
+// for, or a choice between those of several lists of different components. A
+// list of any object says nothing beside another.
+func listItems(schema any) map[string]any {
+	return listItemsWithin(schema, nil)
+}
+
+func listItemsWithin(schema any, within []map[string]any) map[string]any {
+	sch, ok := schema.(map[string]any)
+	if !ok || sch == nil || holdsMap(within, sch) {
+		return nil
+	}
+	if sch["items"] != nil {
+		items, _ := sch["items"].(map[string]any)
+		return items
+	}
+	members, _ := shapedMembers(sch)
+	lists, found := []any{}, []any{}
+	for _, member := range members {
+		if items := listItemsWithin(member, append(within, sch)); items != nil {
+			lists = append(lists, items)
+			if !isAnyObject(items) {
+				found = append(found, items)
+			}
+		}
+	}
+	if len(lists) == 0 {
+		return nil
+	}
+	if len(found) == 0 {
+		found = lists
+	}
+	first, _ := found[0].(map[string]any)
+	ref := first["x-ref"]
+	for _, items := range found[1:] {
+		if ref == nil || items.(map[string]any)["x-ref"] != ref {
+			return map[string]any{"oneOf": found}
+		}
+	}
+	return first
 }
 
 // What an allOf member holds when it only describes. The siblings of a $ref

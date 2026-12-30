@@ -397,7 +397,8 @@ function separateNamespaces(guide, log, recordRef, isVersion, recordName) {
             continue;
         const nameOf = (members, space) => {
             const spaces = [...new Set(members.map((key) => space[key]))];
-            return 1 === spaces.length && null != spaces[0] ? spaces[0] + '_' + ename : ename;
+            return 1 === spaces.length && null != spaces[0] ?
+                (0, utility_1.prefixLeadingDigit)(spaces[0] + '_' + ename) : ename;
         };
         const ids = Object.keys(groups);
         const plain = {};

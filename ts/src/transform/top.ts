@@ -1300,15 +1300,17 @@ function specDeclaresAuth(def: any): boolean {
 
   if (nonEmptyObj(def.securityDefinitions)) return true
 
-  if (Array.isArray(def.security) && def.security.length > 0) return true
+  // `[{}]` asks for nothing.
+  const names = (security: any) => Array.isArray(security) && security.some(nonEmptyObj)
+
+  if (names(def.security)) return true
 
   const paths = def.paths
   if (paths && 'object' === typeof paths) {
     for (const pathItem of Object.values(paths)) {
       if (null == pathItem || 'object' !== typeof pathItem) continue
       for (const op of Object.values(pathItem as Record<string, any>)) {
-        if (op && 'object' === typeof op &&
-          Array.isArray((op as any).security) && (op as any).security.length > 0) {
+        if (op && 'object' === typeof op && names((op as any).security)) {
           return true
         }
       }

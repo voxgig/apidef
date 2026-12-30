@@ -7,7 +7,7 @@ import type { TransformResult, Transform } from '../transform'
 
 import { KIT } from '../types'
 
-import { activeActions, depluralize, selectorPath } from '../utility'
+import { activeActions, depluralize, pathFormats, selectorPath } from '../utility'
 
 import { arrayCarrier, guideMedia } from './body'
 
@@ -186,6 +186,8 @@ function separateSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
 
   for (const group of sharedSelectors(mop)) {
     const kept = keptPoint(ctx.def, ment, mop, group)
+    // The first of equal selectors is the one a call reaches.
+    mop.points = [kept, ...mop.points.filter((mpoint) => mpoint !== kept)]
     const { $action, exist } = kept.q
     const key = (...parts: any[]) => JSON.stringify([$action, ...parts])
     for (const mpoint of group.filter((other) => other !== kept)) {
@@ -212,7 +214,8 @@ function separateSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
 }
 
 
-// A field that names the entity, else the first that is not deprecated.
+// A field that names the entity, else the first that is not deprecated, where
+// a route that answers JSON goes before one that answers a file.
 function keptPoint(def: any, ment: ModelEntity, mop: ModelOp, group: ModelPoint[]): ModelPoint {
   const names = (mpoint: ModelPoint) => {
     const field = snakify(mpoint.o)
@@ -222,7 +225,10 @@ function keptPoint(def: any, ment: ModelEntity, mop: ModelOp, group: ModelPoint[
   const deprecated = (mpoint: ModelPoint) => true === (isGraphql(mpoint) ?
     def?.query?.[mpoint.o] ?? def?.mutation?.[mpoint.o] :
     def?.paths?.[mpoint.o]?.[String(mpoint.m).toLowerCase()])?.deprecated
-  return group.find(names) ?? group.find((mpoint) => !deprecated(mpoint)) ?? group[0]
+  const current = group.filter((mpoint) => !deprecated(mpoint))
+  const first = current[0] ?? group[0]
+  return group.find(names) ?? ('raw' !== first.rs?.kind ? first :
+    current.find((mpoint) => 'json' === mpoint.rs?.kind) ?? first)
 }
 
 
@@ -240,9 +246,19 @@ function ownActions(ment: ModelEntity, kept: ModelPoint, mpoint: ModelPoint): st
   }
   const own = spelled(mpoint.o) !== spelled(kept.o) ?
     [literalsAction(literals.filter((lit) => !shared.has(lit))), literalsAction(literals)] :
-    mpoint.m !== kept.m ? [String(mpoint.m).toLowerCase()] : []
+    mpoint.m !== kept.m ? [String(mpoint.m).toLowerCase()] : [formatAction(mpoint, kept)]
   return own.filter((name) => '' !== name)
     .map((name) => null == mpoint.q.$action ? name : name + '_' + mpoint.q.$action)
+}
+
+
+// The format a route's path names beside the other's, else that of the file it
+// answers.
+function formatAction(mpoint: ModelPoint, kept: ModelPoint): string {
+  const shared = pathFormats(kept.o)
+  const own = literalsAction(pathFormats(mpoint.o).filter((format) => !shared.includes(format)))
+  return '' !== own || 'raw' !== mpoint.rs?.kind || 'raw' === kept.rs?.kind ? own :
+    literalsAction([String(mpoint.rs.media ?? '').replace(/^[^/]*\//, '').replace(/[;+].*$/, '')])
 }
 
 

@@ -11,7 +11,10 @@ allof-envelope-def.json	GET /addresses	address	true	list			{"page":{"next":"`bod
 allof-envelope-def.json	GET /addresses/{adr_id}	address	true	load		adr_id->id		
 allof-envelope-def.json	GET /notes	note	true	list			{"page":{"total":"`body.count`"},"res":"`body.data`"}	
 allof-envelope-def.json	GET /owners/{id}	owner	true	load				
+allof-envelope-def.json	GET /plans	plan	true	list			{"res":"`body.value`"}	
+allof-envelope-def.json	GET /plans/{plan}	plan	true	load		plan->id		
 allof-envelope-def.json	POST /addresses	address	true	create				
+allof-envelope-def.json	PUT /plans/{plan}	plan	true	update		plan->id		
 apikey-header-def.json	GET /summaries/{id}	summary	true	load				
 apikey-header-def.json	POST /summaries	summary	true	create				
 apikey-header-def.json	POST /summaries/batch	summary	true	create	batch			
@@ -460,7 +463,7 @@ list-records-def.json	GET /quote/random	quote	true	list	random		{"res":"`body.ep
 list-records-def.json	GET /quote/{id}	quote	true	load			{"res":"`body.quote`"}	
 list-records-def.json	GET /user-roles	user_role	true	list			{"res":"`body.data`"}	
 list-records-def.json	GET /users	user	true	list			{"res":"`body.users`"}	
-list-records-def.json	GET /users/{id}/user-role	user_role	true	list		id->user_id	{"res":"`body.user_role`"}	
+list-records-def.json	GET /users/{id}/user-role	user_role	true	load		id->user_id	{"res":"`body.user_role`"}	
 load-drops-def.json	GET /alerts	alert	true	list				
 load-drops-def.json	GET /alerts/{alert_id}	alert	true	load		alert_id->id	{"res":"`body.alert`"}	
 load-drops-def.json	GET /monitors/{monitor_id}	monitor	true	load		monitor_id->id	{"res":"`body.monitor`"}	
@@ -479,6 +482,11 @@ module-affix-def.json	POST /v1/GadgetsApi	gadget	true	create
 module-affix-def.json	POST /v1/GadgetsApi/Find	gadget	true	list	find			
 namespace-collection-def.json	DELETE /networking/spaces/{spaceId}	networking_space	true	remove		spaceId->id		
 namespace-collection-def.json	DELETE /observability/spaces/{spaceId}	observability_space	true	remove		spaceId->id		
+namespace-collection-def.json	GET /2/messages	message	true	list				
+namespace-collection-def.json	GET /2/messages/{messageId}	message	true	load		messageId->id		
+namespace-collection-def.json	GET /2/rooms/{roomId}/messages	room_message	true	list		roomId->room_id		0/path/message_note<response
+namespace-collection-def.json	GET /3ds/sessions	n3ds_session	true	list				0/path/session_record<response
+namespace-collection-def.json	GET /3ds/sessions/{sessionId}	n3ds_session	true	load		sessionId->id		0/path/session_record<response
 namespace-collection-def.json	GET /apps/{appId}/deployments	app_deployment	true	list		appId->app_id		0/path/deployment_summary<response
 namespace-collection-def.json	GET /apps/{appId}/deployments/{deploymentId}	app_deployment	true	load		appId->app_id,deploymentId->id		0/path/deployment_summary<response
 namespace-collection-def.json	GET /catalog/books	book	true	list	catalog			
@@ -512,6 +520,8 @@ namespace-collection-def.json	GET /v1/gadgets	gadget	true	load	v1
 namespace-collection-def.json	GET /v2/gadgets	gadget	true	load				
 namespace-collection-def.json	GET /verify/environments	verify_environment	true	load				
 namespace-collection-def.json	GET /verify/environments/{environmentId}	verify_environment	true	load		environmentId->id		
+namespace-collection-def.json	GET /web/sessions	web_session	true	list				0/path/session_entry<response
+namespace-collection-def.json	GET /web/sessions/{sessionId}	web_session	true	load		sessionId->id		0/path/session_entry<response
 namespace-collection-def.json	PATCH /verify/environments/{environmentId}	verify_environment	true	patch		environmentId->id		
 namespace-collection-def.json	POST /networking/spaces	networking_space	true	create				
 namespace-collection-def.json	POST /networking/spaces/{spaceId}/archive	networking_space	true	create	archive	spaceId->id		

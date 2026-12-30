@@ -614,6 +614,9 @@ func TestGuideAllofEnvelope(t *testing.T) {
 		{"address", "remove", "`body`"},
 		{"owner", "load", "`body`"},
 		{"note", "list", "`body.data`"},
+		{"plan", "list", "`body.value`"},
+		{"plan", "load", "`body`"},
+		{"plan", "update", "`body`"},
 	} {
 		if got := resOf(c.ent, c.op); got != c.want {
 			t.Errorf("%s %s res = %v, want %s", c.ent, c.op, got, c.want)
@@ -625,6 +628,9 @@ func TestGuideAllofEnvelope(t *testing.T) {
 	}
 	if got, want := fieldsOf("owner"), []string{"id", "name", "settings"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("owner fields = %v, want %v", got, want)
+	}
+	if got, want := fieldsOf("plan"), []string{"id", "location", "name", "properties", "type"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("plan fields = %v, want %v", got, want)
 	}
 }
 
@@ -669,7 +675,7 @@ func TestGuideListRecords(t *testing.T) {
 		{"quote", "load", "/quote/{id}", "`body.quote`"},
 		{"competition", "load", "/competitions/{id}", "`body`"},
 		{"user", "list", "/users", "`body.users`"},
-		{"user_role", "list", "/users/{id}/user-role", "`body.user_role`"},
+		{"user_role", "load", "/users/{id}/user-role", "`body.user_role`"},
 		{"user_role", "list", "/user-roles", "`body.data`"},
 	} {
 		if got := resOf(c.ent, c.op, c.path); got != c.want {

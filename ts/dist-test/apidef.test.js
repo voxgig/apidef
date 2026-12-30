@@ -392,8 +392,9 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
     });
     // Lob's shape: a page composed with allOf, whose records are a oneOf of
     // objects, so the fields are those of each, read through the same `data`. A
-    // composed record keeps its one object (owner), and a page may hold a count
-    // beside its records (notes).
+    // composed record keeps its one object (owner), also where that object is
+    // declared beside the parts, as Azure's resources do (plan), and a page may
+    // hold a count beside its records (notes).
     (0, node_test_1.test)('guide-allof-envelope', async () => {
         const folder = __dirname + '/../test/allof-envelope';
         const build = await apidef_1.ApiDef.makeBuild({ folder });
@@ -418,10 +419,14 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         node_assert_1.default.strictEqual(res('address', 'remove'), '`body`');
         node_assert_1.default.strictEqual(res('owner', 'load'), '`body`');
         node_assert_1.default.strictEqual(res('note', 'list'), '`body.data`');
+        node_assert_1.default.strictEqual(res('plan', 'list'), '`body.value`');
+        node_assert_1.default.strictEqual(res('plan', 'load'), '`body`');
+        node_assert_1.default.strictEqual(res('plan', 'update'), '`body`');
         node_assert_1.default.deepStrictEqual(Object.keys(entities.address.fields), [
             'address_country', 'address_line1', 'address_zip', 'id', 'name',
         ]);
         node_assert_1.default.deepStrictEqual(Object.keys(entities.owner.fields), ['id', 'name', 'settings']);
+        node_assert_1.default.deepStrictEqual(Object.keys(entities.plan.fields), ['id', 'location', 'name', 'properties', 'type']);
     });
     // Maxio wraps every record under the name of its type, in lists too, so
     // each item of a list holds one record. The list reads each item's record
@@ -651,7 +656,7 @@ const aontu = new aontu_1.Aontu({ fs: Fs });
         node_assert_1.default.strictEqual(res('competition', 'load', '/competitions/{id}'), '`body`');
         // A route that ends in the object's name answers that object, beside any
         // lists of other records.
-        node_assert_1.default.strictEqual(res('user_role', 'list', '/users/{id}/user-role'), '`body.user_role`');
+        node_assert_1.default.strictEqual(res('user_role', 'load', '/users/{id}/user-role'), '`body.user_role`');
         node_assert_1.default.strictEqual(res('user_role', 'list', '/user-roles'), '`body.data`');
         // Its fields are the records it reads, not the lists beside them.
         node_assert_1.default.strictEqual(res('user', 'list', '/users'), '`body.users`');
