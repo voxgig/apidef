@@ -232,6 +232,7 @@ main: kit: type: type({ # Reusable model types.
       binary?: boolean # Whether the field carries a file.
       list?: boolean # Whether an array field repeats, once per item.
       join?: string # Delimiter joining an array field's items into one value.
+      style?: string # 'deepObject' where the field is sent in brackets, one pair per value.
       media?: string # Content type the definition declares for the field.
     } ]
   }

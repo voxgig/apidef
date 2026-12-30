@@ -504,6 +504,9 @@ func bodyField(name string, prop any, required bool, encoding any, arrays string
 			field["list"] = true
 		}
 	}
+	if enc["style"] == "deepObject" {
+		field["style"] = "deepObject"
+	}
 	media := textOf(enc["contentType"])
 	if media == "" {
 		media = textOf(itemMap["contentMediaType"])
@@ -534,7 +537,7 @@ func arrayJoin(prop map[string]any, encoding map[string]any, arrays string) (str
 		if !ok {
 			explode = style == "form"
 		}
-		return delimiter(style), !explode
+		return delimiter(style), !explode && style != "deepObject"
 	}
 	return "", false
 }

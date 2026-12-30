@@ -361,6 +361,9 @@ function bodyField(
       field.join = join
     }
   }
+  if (DEEP_OBJECT === encoding?.style) {
+    field.style = DEEP_OBJECT
+  }
   const media = textOf(encoding?.contentType) ?? textOf(isMap(item) ? item.contentMediaType : undefined)
   if (null != media) {
     field.media = media
@@ -368,6 +371,8 @@ function bodyField(
   return field
 }
 
+
+const DEEP_OBJECT = 'deepObject'
 
 // The delimiter an array's items are joined with, or undefined when each item
 // is sent as a field of its own: Swagger's `collectionFormat` (`csv` unless
@@ -380,7 +385,7 @@ function arrayJoin(prop: any, encoding: any, arrays: string): string | undefined
   if ('form' === arrays) {
     const style = 'string' === typeof encoding?.style ? encoding.style : 'form'
     const explode = 'boolean' === typeof encoding?.explode ? encoding.explode : 'form' === style
-    return explode ? undefined : delimiter(style)
+    return explode || DEEP_OBJECT === style ? undefined : delimiter(style)
   }
   return undefined
 }

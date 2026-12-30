@@ -896,10 +896,14 @@ Each `ModelBodyField` names one field of the body:
 | `binary` | `boolean?` | `true` when the field carries a file |
 | `list` | `boolean?` | `true` when the field is an array sent as one field per item |
 | `join` | `string?` | the delimiter joining an array field's items into one value |
+| `style` | `string?` | `deepObject` when the field's `encoding` declares it, so the field goes out in brackets: `metadata[plan]=gold` |
 | `media` | `string?` | the content type the definition declares for the field: its `encoding` entry, else its `contentMediaType` |
 
 As with the field flags, `required`, `binary` and `list` are present only
-when true. An array field carries `list` or `join`, never both.
+when true. An array field carries `list` or `join`, never both. One whose
+`style` is `deepObject` carries `list`. OpenAPI 3.0 counts a field's `style` for
+a `form` body alone; the model records `deepObject` for a `multipart` field too,
+as Stripe's file upload declares it.
 
 **Media types.** An OpenAPI 3 operation's are the keys of
 `requestBody.content`. A Swagger 2 operation with a `body` or `formData`
