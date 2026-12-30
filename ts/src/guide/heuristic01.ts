@@ -9,10 +9,10 @@ import { size, getelem, isempty, ismap, items, keysof } from '@voxgig/struct'
 
 import {
   isEntityWrapperProp, mayBeScalar, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
-  propIsList, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
+  propIsList, statesArray, listItems, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
   itemEnvelopeTransform, answersPage, pageRecords, holdsPage, answersRecordMap, pageTransform,
-  listingProps,
+  listingProps, standsAlone, isStatusWord, lessStatusLists,
   responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
@@ -1776,7 +1776,7 @@ function warnListBody(
 function warnLoadBody(ctx: any, method: string, path: string, res: any, props: any) {
   const read = bodyKey(res)
   if (null == read || null == props) return
-  const dropped = recordLists(props).filter((k: string) => k !== read)
+  const dropped = recordLists(props).filter((k: string) => k !== read && !isStatusWord(k))
   if (0 < dropped.length) {
     readWarning(ctx, method, path, 'load ' + method + ' ' + path + ' reads `body.' + read +
       '` and drops ' + dropped.map((k: string) => '`' + k + '`').join(', '),
@@ -1794,7 +1794,7 @@ function bodyKey(res: any): string | undefined {
 // of the entity's component; a list of the response's own component is nested.
 function entityRecordList(data: any, props: any, name: string, rescmp?: string): string | null {
   const lists = recordLists(props ?? {}).filter((k: string) =>
-    null == rescmp || props[k]?.items?.['x-ref'] !== rescmp)
+    null == rescmp || listItems(props[k])?.['x-ref'] !== rescmp)
   const exact = lists.find((k: string) => canonize(k) === name)
   if (null != exact) {
     return exact
@@ -1805,7 +1805,7 @@ function entityRecordList(data: any, props: any, name: string, rescmp?: string):
     return tail[0]
   }
   const own = lists.filter((k: string) => {
-    const ref = props[k]?.items?.['x-ref']
+    const ref = listItems(props[k])?.['x-ref']
     return 'string' === typeof ref && cleanCmp(data, cmpRefName(ref)) === name
   })
   return 1 === own.length ? own[0] : null
@@ -1854,21 +1854,24 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
     otherRecord(data.work, cleanCmp(data, cmpRefName(rescmp)), entdesc.name) ?
     mergedRequired(resschema) : null
   // A record that refers to its own kind, as a folder to its folders, wraps none.
-  const ownKind = (prop: any) => null != rescmp && [prop['x-ref'], prop.items?.['x-ref']].includes(rescmp)
+  const ownKind = (prop: any) => null != rescmp && [prop['x-ref'], listItems(prop)?.['x-ref']].includes(rescmp)
   const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) && !mayBeScalar(prop) &&
     !ownKind(prop) && (null == required || required.has(key)) &&
     (!records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
 
+  // In the API's own casing, only beside what describes the request.
+  const cased = keysof(partprops).filter((key: string) => snakify(key) === entdesc.name &&
+    ('list' === opname || true !== propIsList(partprops?.[key])) && standsAlone(partprops, key))
+  const wrapper = [entdesc.origname, entdesc.name, ...cased]
+    .find((key: string) => holdsRecord(partprops?.[key], key))
+
   // A property may have an empty name, which is no place to read.
   if (listed) {
     res = '`body.' + listed + '`'
   }
-  else if (named && holdsRecord(partprops?.[entdesc.origname], entdesc.origname)) {
-    res = '`body.' + entdesc.origname + '`'
-  }
-  else if (named && holdsRecord(partprops?.[entdesc.name], entdesc.name)) {
-    res = '`body.' + entdesc.name + '`'
+  else if (named && null != wrapper) {
+    res = '`body.' + wrapper + '`'
   }
   else if (resprops) {
     // The wrapper is often named for the CARDINALITY rather than the entity,
@@ -1876,7 +1879,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
     // own record is never a page, whatever lists it holds. One record is read
     // with all it inherits, as each Azure resource its `id`.
     const own = null != rescmp && [entdesc.cmp, entdesc.name].includes(cmpRefName(rescmp))
-    const declared = 'list' === opname ? resprops : partprops
+    const declared = 'list' === opname ? resprops : lessStatusLists(partprops)
     const envelope = own ? singleEnvelope(declared, opname) : envelopeProp(declared, opname, example)
     if (envelope) {
       res = '`body.' + envelope + '`'
@@ -1891,7 +1894,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   }
 
   // An item that is the entity's own component is the record, as above.
-  const itemref = resschema?.items?.['x-ref']
+  const itemref = listItems(resschema)?.['x-ref']
   if (null == res && 'list' === opname &&
     (null == itemref || null == entdesc.cmp || cmpRefName(itemref) !== entdesc.cmp)) {
     const key = itemEnvelopeKey(resschema, [entdesc.origname, entdesc.name])
@@ -3727,7 +3730,7 @@ function listedRefs(def: any): Record<string, boolean> {
         continue
       }
       for (const schema of successSchemas(mdef.responses)) {
-        const ref = pageRecords(schema)?.items?.['x-ref']
+        const ref = listItems(pageRecords(schema))?.['x-ref']
         if ('string' === typeof ref) {
           listed[ref] = true
         }
@@ -4526,7 +4529,7 @@ function isListResponse(
       why.push('no-schema')
     }
     else {
-      if (schema.type === 'array') {
+      if (statesArray(schema)) {
         why.push('array')
         islist = true
       }

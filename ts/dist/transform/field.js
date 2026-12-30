@@ -838,8 +838,8 @@ function transformPlace(schema, res) {
     for (const key of keys) {
         record = throughNull((0, utility_1.mergedProperties)(record)?.[key]);
     }
-    if (true === (0, utility_1.propIsList)(record) && null != record.items) {
-        record = throughNull(record.items);
+    if (true === (0, utility_1.propIsList)(record)) {
+        record = throughNull((0, utility_1.listItems)(record)) ?? record;
     }
     const itemkey = (0, utility_1.itemEnvelopeOf)(res);
     if (null != itemkey) {

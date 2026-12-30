@@ -706,14 +706,17 @@ A call reaches the first point whose `q` it meets. Where two points of one
 operation come out of the guide with the same `q`, the `select` pass gives
 all but one of them an action, so that a call reaches each. The GraphQL field
 that names the entity keeps the selector, else the first point that the
-definition doesn't mark as deprecated. Each other point takes its action from
-its own words:
+definition doesn't mark as deprecated. Where that one answers a file, such as
+CSV, the first that answers JSON keeps it instead, so that a plain call
+answers a record. Each other point takes its action from its own words:
 
 | point | action | example |
 |-------|--------|---------|
 | a GraphQL field | the field's words less the entity's name | `issueSearch` beside `issues` takes `search` |
 | another path | the literals that the other path lacks, joined to the action it has | `POST /store/orders/{orderId}/ship` beside `POST /depot/orders/{orderId}/ship` takes `store_ship` |
 | another method of the same path | the method, joined to the action it has | `PUT /orders/{orderId}/import` beside `PATCH /orders/{orderId}/import` takes `put_import` |
+| the same path in another format | the format, joined to the action it has | `GET /bills/{billId}.pdf` beside `GET /bills/{billId}` takes `pdf` |
+| a file whose path names no format, beside the same path for JSON | the format of its answer | `GET /incidents`, which answers `application/xml`, beside `GET /json/incidents` takes `xml` |
 
 Where another point of the operation has that action, a field takes all of
 its words and a path all of its literals. A method has no longer form, so

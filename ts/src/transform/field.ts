@@ -6,7 +6,7 @@ import type { TransformResult, Transform } from '../transform'
 
 import {
   validator, fieldName, inferFieldType, envelopeProp,
-  mergedProperties, propIsList, canonizeCmpName,
+  mergedProperties, propIsList, listItems, canonizeCmpName,
   scanUntaggedUnion, firstSentence, humanTitle, collapseScalarAllOf,
   itemEnvelopeOf, isFileType, nonNullType, jsonContent, responseSchema, rangeResponse,
   cmpNamespace, stripNamespace, isObjectSchema,
@@ -1112,8 +1112,8 @@ function transformPlace(schema: any, res: any): { record: any, envelope: string 
   for (const key of keys) {
     record = throughNull(mergedProperties(record)?.[key])
   }
-  if (true === propIsList(record) && null != record.items) {
-    record = throughNull(record.items)
+  if (true === propIsList(record)) {
+    record = throughNull(listItems(record)) ?? record
   }
   const itemkey = itemEnvelopeOf(res)
   if (null != itemkey) {

@@ -346,8 +346,8 @@ returns that component when all of these hold:
 - Beside a single record the schema holds nothing else. Beside an array it
   holds only paging properties, counts and the page's own metadata: the
   names in `ENVELOPE_PAGING_PROPS`, names that end in `count`, such as Lob's
-  `scanned_count`, and the names in `PAGE_META_PROPS`, compared without case,
-  `_`, or `-`.
+  `scanned_count`, but not in `account` or `discount`, and the names in
+  `PAGE_META_PROPS`, compared without case, `_`, or `-`.
 - The record is an object schema (it has `properties` or `allOf`, or its
   type is `object`) with a component reference.
 
@@ -409,12 +409,24 @@ candidate beside a single item, as it is not beside a page's records, so
 attestations by digest beside their `page_info` reads it whole. An `id`, or
 any other data, beside the object makes the schema the record itself: Lob's
 link carries an `id`, a `title` and one `metadata` object, and a load of it
-returns the link, not the metadata. A list under a metadata name is records,
+returns the link, not the metadata. What the schema inherits through `allOf`
+sits beside the object too: an Azure resource declares its own `properties`
+and takes its `id`, `name` and `type` from the component it extends, so it is
+read whole. A list under a metadata name is records,
 and beside a single item it is a second candidate. A list is not held to
 this rule, since its records are what a caller asks for.
 The added rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds.
+
+A list of errors, messages or warnings describes the request, so it is no
+candidate beside the record. A read of one Square bank account answers
+`{ bank_account, errors }` and loads `body.bank_account`, and one of a city
+that answers `{ data, errors }` loads `body.data`. Nor is a list of errors or
+warnings the records of a page that holds another object or list, and an
+object named `error` or `errors` is never the item, so a heartbeat of
+`{ error, status, timestamp }` is read whole. An answer whose one list is
+`errors`, such as the errors of a file of code owners, lists them.
 
 A structured property is one that can hold a record: an object, an array, a
 reference, or a composition that could be one. A scalar is data however the
@@ -432,6 +444,22 @@ rule. The rows of
 [`test/envelope-prop.tsv`](../../test/envelope-prop.tsv) pin it in both
 builds, and the `guide-composed-scalar` tests pin it for the whole spec on
 [`ts/test/def/composed-scalar-def.json`](../../ts/test/def/composed-scalar-def.json).
+
+An array is a list however the definition writes it. An `allOf` of one array
+and members that state no type of their own is that array: AWS writes each
+list it answers as `allOf[$ref ThingAttributeList, { description }]`. So is a
+`oneOf` or `anyOf` of arrays, beside any `null`, as FastAPI writes an optional
+list, and so is an array whose type list names `null`. An operation that
+answers one is a `list`, and its records' fields come from the items, of each
+array where there are several.
+
+Three readings keep to a plain `type: array`. Beside a value of the answer's
+own, such as the state of a job, a described list of its steps doesn't make the
+answer a list. An object that states `items` is no list, since some definitions
+write one user that way. And the steps that name entities take no name from the
+records of a described list. The rows of
+[`test/list-body.tsv`](../../test/list-body.tsv) pin these readings in both
+builds.
 
 A list reads past the page's own metadata. Beside an array of records, an
 object named in `PAGE_META_PROPS` (`meta`, `metadata`, `pagination`,
@@ -520,7 +548,10 @@ itself: a container group that holds the `container` it runs loads as the
 group, and a commit that holds its git data under `commit` loads as the
 commit. The component is compared after its wrapper suffix is cleaned away,
 so a `UserResponse` that names the entity `user` is still a wrapper, and a
-`user` beside its `warnings` is read by name. A response composed with `allOf`
+`user` beside its `warnings` is read by name. A name in the API's own casing
+counts where nothing but status, paging and metadata sits beside it, so
+`{ links, stockOption }` loads `body.stockOption`, while a login that answers
+`{ User, SessionInfo, AccessToken }` is read whole. A response composed with `allOf`
 is read by name through its parts, such as Neon's project create,
 `allOf[project, operations, branch, …]`, which reads `body.project`, while an
 entity's own composed component stays the record whatever its parts are
@@ -1051,9 +1082,9 @@ a record stay together, as [Collection paths](#collection-paths) describes.
 
 Collections that share a record, or a collection that shares none, take the
 literal before them joined to the entity's name when they all follow the
-same one, and otherwise keep the entity's name. A version, a parameter, or
-the entity's own name before the collection names nothing, and paths that
-differ only in a version are one collection.
+same one, and otherwise keep the entity's name. A version, such as `v1`, `2`
+or `2015-01-01`, a parameter, or the entity's own name before the collection
+names nothing, and paths that differ only in a version are one collection.
 
 A parameter names nothing only while the name it leaves belongs to no other
 collection. Collections that share a named record, and would take a name

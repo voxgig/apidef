@@ -4,6 +4,8 @@ package apidef
 
 import (
 	"encoding/json"
+	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -225,6 +227,8 @@ func separateSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]a
 
 	for _, group := range sharedSelectors(mop) {
 		kept := keptPoint(ctx.Def, entname, opname, group)
+		// The first of equal selectors is the one a call reaches.
+		mop["points"] = keptFirst(mop["points"], group[kept])
 		q, _ := group[kept]["q"].(map[string]any)
 		shared, exist := q["$action"], q["exist"]
 		key := func(parts ...any) string {
@@ -263,7 +267,8 @@ func separateSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string]a
 }
 
 // keptPoint mirrors ts/src/transform/select.ts: a field that names the
-// entity, else the first that is not deprecated.
+// entity, else the first that is not deprecated, where a route that answers
+// JSON goes before one that answers a file.
 func keptPoint(def map[string]any, entname string, opname string, group []map[string]any) int {
 	for i, mpoint := range group {
 		field := Snakify(safeStr(mpoint["o"]))
@@ -272,6 +277,7 @@ func keptPoint(def map[string]any, entname string, opname string, group []map[st
 			return i
 		}
 	}
+	first := -1
 	for i, mpoint := range group {
 		orig := safeStr(mpoint["o"])
 		paths, _ := def["paths"].(map[string]any)
@@ -285,11 +291,32 @@ func keptPoint(def map[string]any, entname string, opname string, group []map[st
 				decl, _ = mutation[orig].(map[string]any)
 			}
 		}
-		if decl["deprecated"] != true {
+		if decl["deprecated"] == true {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		if "raw" != answerKind(group[first]) || "json" == answerKind(mpoint) {
 			return i
 		}
 	}
-	return 0
+	return max(first, 0)
+}
+
+func keptFirst(points any, kept map[string]any) []any {
+	out := []any{kept}
+	for _, pt := range points.([]any) {
+		if mpoint, _ := pt.(map[string]any); reflect.ValueOf(mpoint).Pointer() != reflect.ValueOf(kept).Pointer() {
+			out = append(out, pt)
+		}
+	}
+	return out
+}
+
+func answerKind(mpoint map[string]any) string {
+	rs, _ := mpoint["rs"].(map[string]any)
+	return safeStr(rs["kind"])
 }
 
 // ownActions mirrors ts/src/transform/select.ts: the actions that would set a
@@ -318,6 +345,8 @@ func ownActions(entname string, kept map[string]any, mpoint map[string]any) []st
 		own = append(own, literalsAction(apart), literalsAction(pathLiterals(orig)))
 	} else if safeStr(mpoint["m"]) != safeStr(kept["m"]) {
 		own = append(own, strings.ToLower(safeStr(mpoint["m"])))
+	} else {
+		own = append(own, formatAction(mpoint, kept))
 	}
 	q, _ := mpoint["q"].(map[string]any)
 	action, has := q["$action"].(string)
@@ -332,6 +361,27 @@ func ownActions(entname string, kept map[string]any, mpoint map[string]any) []st
 		out = append(out, name)
 	}
 	return out
+}
+
+var mediaTypeRE = regexp.MustCompile(`^[^/]*/`)
+var mediaTailRE = regexp.MustCompile(`[;+].*$`)
+
+// formatAction mirrors ts/src/transform/select.ts: the format a route's path
+// names beside the other's, else that of the file it answers.
+func formatAction(mpoint map[string]any, kept map[string]any) string {
+	shared := pathFormats(safeStr(kept["o"]))
+	apart := []string{}
+	for _, format := range pathFormats(safeStr(mpoint["o"])) {
+		if !slices.Contains(shared, format) {
+			apart = append(apart, format)
+		}
+	}
+	own := literalsAction(apart)
+	if own != "" || "raw" != answerKind(mpoint) || "raw" == answerKind(kept) {
+		return own
+	}
+	rs, _ := mpoint["rs"].(map[string]any)
+	return literalsAction([]string{mediaTailRE.ReplaceAllString(mediaTypeRE.ReplaceAllString(safeStr(rs["media"]), ""), "")})
 }
 
 // lessEntity mirrors ts/src/transform/select.ts.

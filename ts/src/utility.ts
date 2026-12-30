@@ -1573,6 +1573,14 @@ function selectorSegment(seg0: string): string | null {
   return FORMAT_EXTENSIONS.has(seg.toLowerCase()) ? null : seg
 }
 
+// The formats a route names, which its selector leaves out.
+function pathFormats(path: string): string[] {
+  return path.replace(/[?#].*$/, '').replace(/\$\{/g, '{').split('/').flatMap((seg: string) => {
+    const format = '' === seg ? '' : seg.slice((selectorSegment(seg) ?? '').length).replace(/^\./, '')
+    return '' === format || isParam(format) ? [] : [format.toLowerCase()]
+  })
+}
+
 // What precedes this dot names a segment; what follows does not.
 function dotOutsidePlaceholder(seg: string): number {
   let depth = 0
@@ -2673,17 +2681,17 @@ function holdsStructuredBranch(branches: any): boolean {
 // holds nothing else, as each item of a Maxio list holds one record under the
 // name of its type.
 function itemEnvelopeKey(schema: any, names: string[]): string | null {
-  if ('array' !== schema?.type) {
+  if (true !== propIsList(schema)) {
     return null
   }
-  const keys = keysof(mergedProperties(schema.items))
+  const item = mergedProperties(listItems(schema))
+  const keys = keysof(item)
   const key = keys[0]
   if (1 !== keys.length || !names.includes(key) || !/^[^.`$]+$/.test(key)) {
     return null
   }
-  const prop = collapseScalarAllOf(mergedProperties(schema.items)?.[key])
-  return isEntityWrapperProp(prop) && 'array' !== prop?.type && null == prop?.items ?
-    key : null
+  const prop = collapseScalarAllOf(item?.[key])
+  return isEntityWrapperProp(prop) && true !== propIsList(prop) ? key : null
 }
 
 
@@ -2715,16 +2723,27 @@ function recordLists(resprops: any): string[] {
 }
 
 
+const ERRORS_RE = /^errors?$/i
+
+// The errors or warnings of a request, beside what answers it: the account in
+// Square's `{ bank_account, errors }` is no page of errors.
+function isTroubleList(resprops: any, name: string): boolean {
+  return /^(errors?|warnings?)$/i.test(name) && true === propIsList(resprops[name]) &&
+    keysof(resprops).some((k: string) => k !== name && !isPageMetaProp(k) && isEntityWrapperProp(resprops[k]) &&
+      !/^(errors?|warnings?)$/i.test(k))
+}
+
+
 // Lists of one item schema are categories of one record: the one the example
 // fills is read, as the example is counted. Otherwise the first by name is,
 // past one holding errors or messages.
 function listedRecords(resprops: any, example?: any): string | null {
-  const lists = recordLists(resprops)
+  const lists = recordLists(resprops).filter((k: string) => !isTroubleList(resprops, k))
   if (lists.length < 2) {
     return lists[0] ?? null
   }
 
-  const refs = new Set(lists.map((k: string) => resprops[k]?.items?.['x-ref']))
+  const refs = new Set(lists.map((k: string) => listItems(resprops[k])?.['x-ref']))
   if (1 === refs.size && null != [...refs][0]) {
     const filled = lists.filter((k: string) =>
       Array.isArray(example?.[k]) && 0 < example[k].length)
@@ -2744,7 +2763,8 @@ function singleEnvelope(resprops: any, opname: string): string | null {
     return null
   }
 
-  let structured = keys.filter((k: string) => isEntityWrapperProp(resprops[k]))
+  let structured = keys.filter((k: string) => isEntityWrapperProp(resprops[k]) &&
+    ('list' !== opname || !isTroubleList(resprops, k)))
 
   // A page's own metadata object, such as Vapi's `metadata` or Neon's
   // `pagination`, sits beside its records and is not a second candidate. A
@@ -2786,7 +2806,7 @@ function singleEnvelope(resprops: any, opname: string): string | null {
   const prop = resprops[key]
 
   const islist = propIsList(prop)
-  if (null == islist || islist !== ('list' === opname)) {
+  if (null == islist || islist !== ('list' === opname) || (!islist && ERRORS_RE.test(key))) {
     return null
   }
 
@@ -2813,11 +2833,34 @@ function singleEnvelope(resprops: any, opname: string): string | null {
 const ENVELOPE_STATUS_PROPS = new Set([
   'success', 'status', 'ok', 'message', 'code', 'error', 'errorcode',
   'errormessage', 'requestid', 'timestamp', 'took', 'version', 'apiversion',
+  'warning',
 ])
 
 
 function isEnvelopeStatusProp(name: string): boolean {
   return ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''))
+}
+
+
+// Whether only status, paging and metadata stand beside a member, whatever
+// shape they have.
+function standsAlone(resprops: any, name: string): boolean {
+  return keysof(resprops).every((k: string) => k === name || isStatusWord(k) || isEnvelopePageProp(k) ||
+    ITEM_META_PROPS.has(k.toLowerCase().replace(/[_-]/g, '')))
+}
+
+
+function isStatusWord(name: string): boolean {
+  return isEnvelopeStatusProp(name) || isEnvelopeStatusProp(name.replace(/s$/i, ''))
+}
+
+
+// What answers one record, less its lists of errors, messages or warnings.
+// They stay where no member could be the record.
+function lessStatusLists(resprops: any): any {
+  const kept = keysof(resprops).filter((k: string) => true !== propIsList(resprops[k]) || !isStatusWord(k))
+  return kept.some((k: string) => isEntityWrapperProp(resprops[k]) && !ERRORS_RE.test(k) &&
+    !isItemMetaProp(resprops, k)) ? Object.fromEntries(kept.map((k: string) => [k, resprops[k]])) : resprops
 }
 
 
@@ -2830,7 +2873,7 @@ const ENVELOPE_PAGING_PROPS = new Set([
   'nextpagetoken', 'nexttoken', 'nexturl', 'previous', 'prev',
   'previouscursor', 'prevcursor', 'previouspage', 'prevpage', 'previousurl',
   'prevurl', 'hasmore', 'hasnext', 'hasprevious', 'object', 'url',
-  'currentpage',
+  'currentpage', 'marker', 'nextmarker', 'istruncated', 'maxitems', 'maxresults', 'position',
 ])
 
 
@@ -2842,7 +2885,7 @@ function isEnvelopePagingProp(name: string): boolean {
 // A list whose items are objects. GitHub's feed holds a list of URL strings
 // beside its links, and a page of strings is not a page of records.
 function isRecordList(prop: any): boolean {
-  return isObjectSchema(true === propIsList(prop) ? prop?.items : null)
+  return isObjectSchema(true === propIsList(prop) ? listItems(prop) : null)
 }
 
 
@@ -2907,7 +2950,7 @@ function holdsPagePosition(resprops: any): boolean {
 // as the number of Lob's QR codes on the page that were scanned at least once.
 function isEnvelopePageProp(name: string): boolean {
   return isEnvelopePagingProp(name) || isPageMetaProp(name) ||
-    name.toLowerCase().replace(/[_-]/g, '').endsWith('count')
+    (/count$/i.test(name) && !/(ac|dis)count$/i.test(name))
 }
 
 
@@ -2925,9 +2968,12 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/
 
 // The array properties that list a response's records; none where the response
 // is a record that holds lists, as a signed-in user is: on a route its singular
-// literal names, it declares an identifier beside values of its own.
+// literal names, it declares an identifier beside values of its own. An array
+// written as a composition, or beside null, lists only beside no such value.
 function listingProps(resprops: any, pathStr: string): string[] {
-  const arrays = keysof(resprops).filter((k: string) => 'array' === resprops[k]?.type)
+  const ownData = holdsOwnData(resprops)
+  const arrays = keysof(resprops).filter((k: string) => !isTroubleList(resprops, k) &&
+    (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])))
   if (0 === arrays.length) {
     return arrays
   }
@@ -2990,10 +3036,11 @@ function composedEnvelopeProp(schema: any, opname: string): string | null {
     return null
   }
   const props = mergedProperties(schema)
-  if ('list' === opname && null != props && !holdsOwnData(props)) {
-    return envelopeProp(props, opname)
+  if ('list' !== opname) {
+    return strictEnvelopeProp(lessStatusLists(props), opname)
   }
-  return strictEnvelopeProp(props, opname)
+  return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
+    strictEnvelopeProp(props, opname)
 }
 
 
@@ -3101,8 +3148,11 @@ function pageTransform(props: any, records: string): Record<string, string> | un
 }
 
 
+// Records written as a union with null are what one record holds.
 function answersPage(schema: any): boolean {
-  return null != pageRecords(schema)
+  const records = pageRecords(schema)
+  return null != records && ![records.oneOf, records.anyOf].some((members: any) =>
+    Array.isArray(members) && members.some((member: any) => 'null' === member?.type))
 }
 
 
@@ -3266,29 +3316,63 @@ function scanUntaggedUnion(schema: any): null | { count: number, branches: numbe
 const MAX_UNION_SCAN_DEPTH = 64
 
 
+const SHAPE_KEYS = [
+  '$ref', 'properties', 'additionalProperties', 'items', 'allOf', 'oneOf', 'anyOf', 'enum', 'const',
+]
+
+// The members of a composition that state a shape: not the description AWS sets
+// beside each list it answers, nor the null that makes one optional.
+function shapedMembers(schema: any): any[] | undefined {
+  const members = schema?.allOf ?? schema?.oneOf ?? schema?.anyOf
+  if (!Array.isArray(members)) {
+    return undefined
+  }
+  const shaped = members.filter((member: any) => null != member?.type ? 'null' !== member.type :
+    SHAPE_KEYS.some((key: string) => null != member?.[key]))
+  return 0 < shaped.length ? shaped : members
+}
+
+
+// Some definitions write `items` on an object, so only the type says array.
+function statesArray(schema: any, within: any[] = []): boolean {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
+    return false
+  }
+  const members = shapedMembers(schema) ?? []
+  return 'array' === [schema.type].flat().filter((type) => 'null' !== type).join() ||
+    (0 < members.length && members.every((member: any) => statesArray(member, [...within, schema])))
+}
+
+
 function propIsList(schema: any, within: any[] = []): boolean | null {
   if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return null
   }
 
-  const branches = schema.allOf ?? schema.oneOf ?? schema.anyOf
-  if (Array.isArray(branches)) {
-    if (0 === branches.length) {
-      return null
-    }
-    const first = propIsList(branches[0], [...within, schema])
-    if (null == first) {
-      return null
-    }
-    for (const branch of branches) {
-      if (propIsList(branch, [...within, schema]) !== first) {
-        return null
-      }
-    }
-    return first
+  const members = shapedMembers(schema)
+  if (null != members) {
+    const kinds = members.map((member: any) => propIsList(member, [...within, schema]))
+    return kinds.every((kind) => kind === kinds[0]) ? kinds[0] ?? null : null
   }
 
-  return 'array' === schema.type || null != schema.items
+  return null != schema.items || statesArray(schema)
+}
+
+
+// The items of the list a schema stands for: of several lists, the items of one
+// component they share, else a choice between those of each.
+function listItems(schema: any, within: any[] = []): any {
+  if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
+    return undefined
+  }
+  if (null != schema.items) {
+    return schema.items
+  }
+  const found = (shapedMembers(schema) ?? [])
+    .map((member: any) => listItems(member, [...within, schema])).filter((items: any) => null != items)
+  const ref = found[0]?.['x-ref']
+  return 2 > found.length || (null != ref && found.every((items: any) => ref === items['x-ref'])) ?
+    found[0] : { oneOf: found }
 }
 
 
@@ -3442,6 +3526,7 @@ export {
   guideParts,
   guidePath,
   selectorParts,
+  pathFormats,
   selectorPath,
   stripOperationVerb,
   debugpath,
@@ -3472,6 +3557,9 @@ export {
   itemEnvelopeTransform,
   itemEnvelopeOf,
   envelopeProp,
+  standsAlone,
+  isStatusWord,
+  lessStatusLists,
   strictEnvelopeProp,
   recordLists,
   singleEnvelope,
@@ -3485,6 +3573,8 @@ export {
   listingProps,
   answersRecordMap,
   propIsList,
+  statesArray,
+  listItems,
   mergedProperties,
   mergedRequired,
   closedBodyTransform,

@@ -2802,7 +2802,7 @@ func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props
 	}
 	var dropped []string
 	for _, k := range recordLists(props) {
-		if k != read {
+		if k != read && !isStatusWord(k) {
 			dropped = append(dropped, k)
 		}
 	}
@@ -2813,10 +2813,7 @@ func warnLoadBody(ctx *ApiDefContext, method string, path string, res any, props
 }
 
 func itemXref(prop any) string {
-	p, _ := prop.(map[string]any)
-	items, _ := p["items"].(map[string]any)
-	ref, _ := items["x-ref"].(string)
-	return ref
+	return safeStr(listItems(prop)["x-ref"])
 }
 
 func jsLength(s string) int {
@@ -2929,8 +2926,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 	// A record that refers to its own kind, as a folder to its folders, wraps none.
 	ownKind := func(prop any) bool {
 		mprop, _ := prop.(map[string]any)
-		items, _ := mprop["items"].(map[string]any)
-		return resref != "" && (safeStr(mprop["x-ref"]) == resref || safeStr(items["x-ref"]) == resref)
+		return resref != "" && (safeStr(mprop["x-ref"]) == resref || itemXref(prop) == resref)
 	}
 	holdsRecord := func(prop any, key string) bool {
 		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || ownKind(prop) || (required != nil && !required[key]) {
@@ -2941,17 +2937,25 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 			(lastPart != "" && !isParam(lastPart) && Canonize(lastPart) == Canonize(key))
 	}
 
+	// In the API's own casing, only beside what describes the request.
+	wrappers := []string{origname, ename}
+	for _, key := range sortedKeys(partprops) {
+		islist, _ := propIsList(partprops[key])
+		if Snakify(key) == ename && ("list" == opname || !islist) && standsAlone(partprops, key) {
+			wrappers = append(wrappers, key)
+		}
+	}
+	at := slices.IndexFunc(wrappers, func(key string) bool { return key != "" && holdsRecord(partprops[key], key) })
+
 	if listed != "" {
 		res = "`body." + listed + "`"
-	} else if named && holdsRecord(partprops[origname], origname) && origname != "" {
-		res = "`body." + origname + "`"
-	} else if named && holdsRecord(partprops[ename], ename) && ename != "" {
-		res = "`body." + ename + "`"
+	} else if named && 0 <= at {
+		res = "`body." + wrappers[at] + "`"
 	} else if resprops != nil {
 		// One record is read with what it inherits, as each Azure resource its id.
 		declared := resprops
 		if opname != "list" {
-			declared = partprops
+			declared = lessStatusLists(partprops)
 		}
 		envelope := envelopePropWith(declared, opname, example)
 		if m := xrefRE.FindStringSubmatch(resref); m != nil &&
@@ -2971,8 +2975,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 
 	// Mirrors ts/src/guide/heuristic01.ts: an item that is the entity's own
 	// component is the record, as above.
-	items, _ := resschema["items"].(map[string]any)
-	itemref, _ := items["x-ref"].(string)
+	itemref := itemXref(resschema)
 	itemNamed := true
 	if m := xrefRE.FindStringSubmatch(itemref); m != nil && entcmp != "" {
 		itemNamed = CanonizeCmpName(m[2]) != entcmp
@@ -5755,8 +5758,7 @@ func isListResponse(mdesc map[string]any, pm *PathMatchResult, pathStr string, w
 	if schema == nil {
 		*why = append(*why, "no-schema")
 	} else {
-		schemaType, _ := schema["type"].(string)
-		if schemaType == "array" {
+		if statesArray(schema) {
 			*why = append(*why, "array")
 			islist = true
 		}
@@ -5902,8 +5904,7 @@ func listedRefs(def map[string]any) map[string]bool {
 			}
 			responses, _ := mdef["responses"].(map[string]any)
 			for _, schema := range successSchemas(responses) {
-				items, _ := pageRecords(schema)["items"].(map[string]any)
-				if ref, ok := items["x-ref"].(string); ok {
+				if ref := itemXref(pageRecords(schema)); ref != "" {
 					listed[ref] = true
 				}
 			}
