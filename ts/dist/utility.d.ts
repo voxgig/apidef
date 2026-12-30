@@ -142,7 +142,7 @@ declare function answersRecordMap(schema: any): boolean;
 declare function mergedProperties(schema: any): Record<string, any> | undefined;
 declare function mergedRequired(schema: any): Set<string>;
 declare function untaggedUnionBranches(schema: any): number;
-declare function scanUntaggedUnion(schema: any, depth?: number, seen?: Set<any>): null | {
+declare function scanUntaggedUnion(schema: any): null | {
     count: number;
     branches: number;
     depth: number;

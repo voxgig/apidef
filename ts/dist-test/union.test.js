@@ -74,6 +74,11 @@ const heuristic01_1 = require("../dist/guide/heuristic01");
             (0, node_assert_1.equal)(found?.count, 2);
             (0, node_assert_1.equal)(found?.branches, 4);
         });
+        (0, node_test_1.test)('a schema held twice counts at its least depth', () => {
+            const shared = { oneOf: [{ type: 'string' }, { type: 'number' }] };
+            const schema = { properties: { a: { properties: { b: { properties: { c: shared } } } }, d: shared } };
+            (0, node_assert_1.deepEqual)((0, utility_1.scanUntaggedUnion)(schema), { count: 1, branches: 2, depth: 2 });
+        });
         (0, node_test_1.test)('survives a self-referential schema', () => {
             const node = { type: 'object', properties: {} };
             node.properties.self = node;

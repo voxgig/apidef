@@ -2695,38 +2695,29 @@ function untaggedUnionBranches(schema) {
     const real = branches.filter((b) => null != b && 'null' !== b.type);
     return real.length < 2 ? 0 : real.length;
 }
-function scanUntaggedUnion(schema, depth = 0, seen = new Set()) {
-    if (null == schema || 'object' !== typeof schema ||
-        seen.has(schema) || depth > MAX_UNION_SCAN_DEPTH) {
-        return null;
+function scanUntaggedUnion(schema) {
+    const found = { count: 0, branches: 0, depth: 0 };
+    const seen = new Set();
+    // Level by level, so a shared schema counts at its least depth in any key order.
+    let level = [schema];
+    for (let depth = 0; 0 < level.length && depth <= MAX_UNION_SCAN_DEPTH; depth++) {
+        const next = [];
+        for (const node of level) {
+            if (null == node || 'object' !== typeof node || seen.has(node)) {
+                continue;
+            }
+            seen.add(node);
+            const branches = untaggedUnionBranches(node);
+            if (0 < branches) {
+                found.count++;
+                found.branches = Math.max(found.branches, branches);
+                found.depth = depth;
+            }
+            Object.values(node).forEach((child) => next.push(child));
+        }
+        level = next;
     }
-    seen.add(schema);
-    let count = 0;
-    let branches = 0;
-    let at = 0;
-    const here = untaggedUnionBranches(schema);
-    if (0 < here) {
-        count = 1;
-        branches = here;
-        at = depth;
-    }
-    for (const child of Object.values(schema)) {
-        if (null == child || 'object' !== typeof child) {
-            continue;
-        }
-        const found = scanUntaggedUnion(child, depth + 1, seen);
-        if (null == found) {
-            continue;
-        }
-        count += found.count;
-        if (found.branches > branches) {
-            branches = found.branches;
-        }
-        if (found.depth > at) {
-            at = found.depth;
-        }
-    }
-    return 0 === count ? null : { count, branches, depth: at };
+    return 0 === found.count ? null : found;
 }
 const MAX_UNION_SCAN_DEPTH = 64;
 function propIsList(schema) {

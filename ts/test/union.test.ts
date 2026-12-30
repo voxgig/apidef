@@ -104,6 +104,13 @@ describe('untagged-union', () => {
     })
 
 
+    test('a schema held twice counts at its least depth', () => {
+      const shared = { oneOf: [{ type: 'string' }, { type: 'number' }] }
+      const schema = { properties: { a: { properties: { b: { properties: { c: shared } } } }, d: shared } }
+      deepEqual(scanUntaggedUnion(schema), { count: 1, branches: 2, depth: 2 })
+    })
+
+
     test('survives a self-referential schema', () => {
       const node: any = { type: 'object', properties: {} }
       node.properties.self = node
