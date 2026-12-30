@@ -78,6 +78,7 @@ const utility_2 = require("../utility");
 const jostraca_2 = require("jostraca");
 const entity_1 = require("../transform/entity");
 const file_1 = require("../transform/file");
+const link_1 = require("../transform/link");
 const refcount_1 = require("../refcount");
 const KONSOLE_LOG = console['log'];
 // Log non - fatal wierdness.
@@ -218,6 +219,7 @@ async function heuristic01(ctx) {
     (0, entity_1.separateSharedPoints)(guide, ctx.def, (word) => VERB_WORDS.has(word) || PROCEDURE_VERBS.includes(word), ctx.log);
     (0, file_1.markFileSlots)(guide, ctx.def, (entity) => cmpSchemaOf(ctx.def, entity.orig));
     (0, file_1.markSessions)(guide, ctx.def);
+    (0, link_1.markLinks)(guide, ctx.def);
     ctx.nearmiss = nearMisses(result.data, guide);
     const metrics = guide.metrics;
     const entities = Object.values(guide.entity);

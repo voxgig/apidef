@@ -1,0 +1,400 @@
+{
+  "def": "file-link-def.json",
+  "guide": [
+    "      op: load: link: \"download_url\": slot: *\"\"|top",
+    "      op: load: link: \"download_url\": dir: *\"read\"|top",
+    "      op: load: link: \"download_url\": expires: *\"expires_at\"|top",
+    "      # Not a link to a file by the heuristic (link-weak). Set `active: true` on it in guide.aontu to make it one.",
+    "      op: load: link: \"cover_upload_url\": active: *false"
+  ],
+  "cases": [
+    {
+      "name": "as the definition reads",
+      "guide": "",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": null,
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a link switched off",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}\": op: load: link: \"download_url\": active: false\n",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": null,
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": null
+      }
+    },
+    {
+      "name": "a link switched off leaves the slot's other facts",
+      "guide": "guide: entity: photo: path: \"/photos/{photo_id}/content\": op: update: link: \"download_url\": active: false\n",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": null,
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a link switched on",
+      "guide": "guide: entity: page: path: \"/pages/{page_id}\": op: load: link: \"cover_upload_url\": { active: true, origins: [\"https://files.example.com\"] }\n",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": {
+          "link": [
+            {
+              "url": "cover_upload_url",
+              "slot": "cover",
+              "dir": "write",
+              "origins": [
+                "https://files.example.com"
+              ]
+            }
+          ]
+        },
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "a link the guide declares",
+      "guide": "guide: entity: note: path: \"/notes/{note_id}\": op: load: link: \"asset\": dir: \"read\"\n",
+      "points": {
+        "note.load GET /notes/{note_id}": {
+          "link": [
+            {
+              "url": "asset",
+              "slot": "",
+              "dir": "read"
+            }
+          ]
+        },
+        "page.load GET /pages/{page_id}": null,
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "facts the guide corrects",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": { slot: \"source\", expires: false, headers: { \"Content-Type\": \"headers.type\" }, digest: \"sha256\" }\n",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": null,
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "source",
+              "dir": "write",
+              "method": "method",
+              "headers": {
+                "Content-Type": "headers.type"
+              },
+              "digest": "sha256"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "a link with no direction",
+      "guide": "guide: entity: note: path: \"/notes/{note_id}\": op: load: link: \"asset\": slot: \"asset\"\n",
+      "error": "@voxgig/apidef: guide: link `asset` of note load /notes/{note_id}: no dir, so nothing says whether it reads a file or writes one"
+    },
+    {
+      "name": "an origin with a path",
+      "guide": "guide: entity: page: path: \"/pages/{page_id}\": op: load: link: \"cover_upload_url\": { active: true, origins: [\"https://files.example.com/v1\"] }\n",
+      "error": "@voxgig/apidef: guide: link `cover_upload_url` of page load /pages/{page_id}: origin `https://files.example.com/v1` is not a scheme and a host, as in `https://files.example.com`"
+    }
+  ]
+}

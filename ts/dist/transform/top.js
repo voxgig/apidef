@@ -24,6 +24,7 @@ const resolved_1 = require("../resolved");
 const credential_1 = require("../credential");
 const leave_1 = require("../leave");
 const parse_1 = require("../parse");
+const link_1 = require("./link");
 const topTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
     const kit = apimodel.main[types_1.KIT];
@@ -708,6 +709,7 @@ function guideDeclarationErrors(guide, def, auth) {
                 ' is not a security scheme the definition or the guide declares'));
         }
     }
+    errs.push(...(0, link_1.linkErrors)(guide).map((err) => guideError(err)));
     return errs;
 }
 // The name of the scheme a build option declares for a GraphQL schema.

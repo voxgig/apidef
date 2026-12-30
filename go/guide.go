@@ -911,6 +911,13 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[st
 							}
 						}
 					}
+
+					links, _ := opdef["link"].(map[string]any)
+					for _, url := range sortedKeys(links) {
+						link, _ := links[url].(map[string]any)
+						blocks = append(blocks,
+							linkLines("      op: "+opname+": link: "+guideJSON(url)+": ", link)...)
+					}
 				}
 			}
 
@@ -959,6 +966,27 @@ func binaryLines(prefix string, binary map[string]any) []string {
 	}
 	if len(lines) == 0 {
 		return []string{prefix + "{}"}
+	}
+	return lines
+}
+
+// linkLines mirrors ts/src/guide/guide.ts.
+func linkLines(prefix string, link map[string]any) []string {
+	lines := []string{}
+	if link["active"] == false {
+		set := " `active: true`"
+		if link["dir"] == nil {
+			set = " `active: true` and `dir` (read or write)"
+		}
+		lines = append(lines,
+			"      # Not a link to a file by the heuristic ("+safeStr(link["why_inactive"])+"). Set"+set+
+				" on it in guide.aontu to make it one.",
+			prefix+"active: *false")
+	}
+	for _, key := range []string{"slot", "dir", "expires", "method", "headers", "fields", "digest", "session"} {
+		if text, ok := link[key].(string); ok {
+			lines = append(lines, prefix+key+": *"+guideJSON(text)+"|top")
+		}
 	}
 	return lines
 }
@@ -1201,6 +1229,7 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 		return cmpSchemaOf(data, safeStr(entity["orig"]))
 	})
 	markSessions(guide, def)
+	markLinks(guide, def)
 
 	ctx.NearMiss = nearMisses(data, guide)
 

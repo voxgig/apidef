@@ -747,6 +747,19 @@ type GuideBinary = {
     head?: boolean;
     max?: number | false;
 };
+type GuideLink = {
+    active?: boolean;
+    why_inactive?: string;
+    slot?: string;
+    dir?: 'read' | 'write';
+    expires?: string | false;
+    method?: string | false;
+    headers?: string | Record<string, string> | false;
+    fields?: string | false;
+    digest?: string | false;
+    session?: string | false;
+    origins?: string[];
+};
 type GuideRenameParam = {
     target: string;
     why_rename: string[];
@@ -764,6 +777,7 @@ type GuidePathOp = {
     response?: {
         media?: string;
     };
+    link?: Record<string, GuideLink>;
     transform: {
         req: any;
         res: any;
@@ -771,6 +785,6 @@ type GuidePathOp = {
     };
 };
 export { KIT, OpenControlShape, OpenModelShape, OpenBuildShape, };
-export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuideRelation, GuidePath, GuidePathAction, GuideBinary, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
+export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuideRelation, GuidePath, GuidePathAction, GuideBinary, GuideLink, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
 export type { CmpDesc, BasicMethodDesc, MethodDesc, MethodEntityDesc, EntityDesc, EntityPathDesc, PathDesc, OpDesc, } from './desc';
 export type { OpName, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, ModelOp, ModelEntity, } from './model';

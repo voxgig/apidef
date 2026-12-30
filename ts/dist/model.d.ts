@@ -174,6 +174,19 @@ type ModelBinary = {
     field?: string;
     head?: boolean;
     max?: number;
+    link?: ModelLink[];
+};
+type ModelLink = {
+    url: string;
+    slot: string;
+    dir: 'read' | 'write';
+    expires?: string;
+    method?: string;
+    headers?: string | Record<string, string>;
+    fields?: string;
+    digest?: string;
+    session?: string;
+    origins?: string[];
 };
 type ModelSession = {
     dialect: string;
@@ -252,4 +265,4 @@ type ModelFlowFile = {
     size?: number;
     seed?: number;
 };
-export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelSession, ModelPoint, ModelServer, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };
+export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelLink, ModelSession, ModelPoint, ModelServer, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };

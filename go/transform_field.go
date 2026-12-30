@@ -1118,7 +1118,7 @@ func pointFields(mtarget map[string]any, def map[string]any, namespace string, o
 		fieldSets = fieldResponseSchema(responses)
 		// Mirrors ts/src/transform/field.ts: answered only by an Accepted
 		// response, the record is read there, but the answer is no copy.
-		if fieldSets == nil && responses["200"] == nil && responses["201"] == nil {
+		if fieldSets == nil && answersOnlyAccepted(responses) {
 			fieldSets = responseSchemaOf(responses["202"])
 			fromAccepted = fieldSets != nil
 		}
@@ -1202,6 +1202,11 @@ func fieldResponseSchema(responses map[string]any) any {
 		}
 	}
 	return responseSchemaOf(RangeResponse(responses))
+}
+
+// answersOnlyAccepted mirrors ts/src/transform/field.ts.
+func answersOnlyAccepted(responses map[string]any) bool {
+	return responses["200"] == nil && responses["201"] == nil && responses["202"] != nil
 }
 
 func responseSchemaOf(resdef any) any {

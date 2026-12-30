@@ -1033,6 +1033,17 @@ becomes an operation, and is known only through that fact. Where bytes are
 only an alternative to a JSON body the route prefers, the slot is written
 switched off.
 
+Many APIs keep the bytes elsewhere, and answer with a URL to read a file
+from or write one to. The heuristic takes a property for such a link when
+two signs agree: its name says that bytes move, as `download_url` does, and
+an expiry or the request to send stands beside it, or the operation is
+itself named for the link. A name alone writes the link switched off, since
+a `download_url` is as often a page for a browser. The answer rarely says
+which file a link moves, so a link belongs to its operation's action, or else
+to the entity, and the
+[guide reference](../reference/guide.md#links-to-a-file) lists what an entry
+can correct.
+
 An upload session is an entity too: its `create` opens it, its `load` reads
 it, and a `PATCH` appends. The heuristic recognises the append by two
 signals together, the media type and a header argument of one dialect, and

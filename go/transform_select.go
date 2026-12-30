@@ -131,6 +131,14 @@ func resolveSelect(guideEntity map[string]any, entname string, mtarget map[strin
 				}
 				break
 			}
+			if link := pointLinks(gpath, mtarget); link != nil {
+				bn, _ := mtarget["bn"].(map[string]any)
+				if bn == nil {
+					bn = map[string]any{}
+				}
+				bn["link"] = link
+				mtarget["bn"] = bn
+			}
 		}
 	}
 }

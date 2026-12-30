@@ -86,6 +86,7 @@ The comment names the reason:
 | `transform.page` | `object` | where a list's page keeps its `total`, `cursor`, `more` flag and `next` link, how many `pages` there are and the `size` of each, all body paths beside the records `transform.res` reads (see [Response envelopes](#response-envelopes)) |
 | `body.media` | `string` | the media type the request body is sent as; the base guide never writes it, so it is yours to set (see the model's `rb`) |
 | `response.media` | `string` | the media type to ask a success response for; likewise yours to set (see the model's `rs`) |
+| `link` | map | the links to a file that the operation's answer hands out, keyed by where the answer holds each URL (see [Links to a file](#links-to-a-file)) |
 
 A JSON request body that is an array is sent from one field of the request
 data, so a point whose guide entry sets no `transform.req` gets the model
@@ -1315,6 +1316,67 @@ guide: entity: track: path: "/tracks/{track_id}/audio": action: audio: binary: {
   max: 1048576
 }
 ```
+
+### Links to a file
+
+An operation whose answer holds a URL that gives a file, or takes one, has a
+`link` map. Each key is where the URL is: a path in the record the operation
+answers, such as `download_url` or `asset.upload_url`, or `header:` and the
+name of a response header. Each fact is written as an aontu default, so a
+value in `guide.aontu` replaces it, and `false` refuses all but `slot`,
+`dir`, and `origins`:
+
+| field | type | meaning |
+|-------|------|---------|
+| `active` | `boolean?` | `false` gives the operation's points no such link |
+| `slot` | `string?` | the file slot whose bytes the link moves, by its action's name; empty for the entity's own file |
+| `dir` | `read` or `write` | whether the link gives the bytes or takes them |
+| `expires` | `string` or `false` | the path of the link's expiry: when it ends, or how many seconds it lasts |
+| `method` | `string` or `false` | the path of the HTTP method to send |
+| `headers` | `string`, map, or `false` | the path of the headers to send; a map gives the path of each header by its name |
+| `fields` | `string` or `false` | the path of the form fields to send before the file |
+| `digest` | `string` or `false` | the path of a SHA-256 or SHA-512 of the bytes the link gives |
+| `session` | `string` or `false` | the dialect of the upload session the URL opens; `graph` is the one the heuristic writes |
+| `origins` | `string[]?` | the origins, besides the API's own, where the URL takes the API's credential; never written by the heuristic |
+
+Two signs together make a link: a property named for one, and an answer or
+an operation that treats it as one.
+
+- The property's name ends in `url`, `uri`, or `link`, and says that bytes
+  move, as `download_url`, `putUrl`, and `signedUrl` do.
+- An expiry stands beside it, or the method, headers, or form fields to
+  send. An operation named for a link, such as
+  `POST /reports/{id}/upload_url`, is a sign as well, and a URL in its
+  answer then needs no such name.
+
+A name alone gets a link written `active: *false`, after a comment that
+gives the reason as `link-weak`. So does a link that nothing gives a
+direction, as `link-direction`: switching that one on takes a `dir` too. A
+list and a remove have no links, and neither has a property that holds a
+list of URLs.
+
+The record is the one the base guide's `transform.res` reads. Where that is
+the whole body, each object the body holds is looked into as well. An entry
+that sets another `transform.res` names the operation's links again, by
+their paths in the record it reads.
+
+```jsonic
+# A signed download that no name gives away.
+guide: entity: note: path: "/notes/{note_id}": op: load: link: "asset": {
+  dir: "read"
+  expires: "asset_until"
+}
+
+# Files the API serves from another host, with the same credential.
+guide: entity: report: path: "/reports/{report_id}": op: load: link: "download_url": {
+  origins: [ "https://files.example.com" ]
+}
+```
+
+The build fails, naming the link, where an active one has no `dir`, or an
+entry of `origins` is more or less than a scheme and a host. The model's
+[`ModelLink`](./model.md#modellink) is what a point carries, and
+[`test/link.tsv`](../../test/link.tsv) pins each case in both builds.
 
 ### Transfer sessions
 

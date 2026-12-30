@@ -87,6 +87,7 @@ import type { PathSegment } from '../dist/desc'
 import { Aontu } from 'aontu'
 import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
+import { answerLinks, pointLinks } from '../dist/transform/link'
 import { resolvePathList } from '../dist/transform/entity'
 import {
   areaCandidates, areaPath, entityArea, entityChains, idTarget, leadingRun, pathChains, readAreas,
@@ -2229,6 +2230,25 @@ describe('tsv-file-point', () => {
         bn[method] = pointBinary(method, requestBody(def, method, row.path),
           responseBody(def, method, row.path), binary) ?? null
       }
+      assert.deepStrictEqual({ guide, bn }, JSON.parse(row.expected))
+    })
+  }
+})
+
+
+describe('tsv-link', () => {
+  const rows = loadTsv('link')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const guide = answerLinks(JSON.parse(row.def), row.method, row.path, row.res || undefined,
+        row.action || undefined) ?? null
+      const link: Record<string, any> = { ...guide }
+      for (const [url, facts] of Object.entries<any>(JSON.parse(row.author))) {
+        link[url] = { ...link[url], ...facts }
+      }
+      const bn = pointLinks({ op: { load: { method: row.method, link } } },
+        { m: row.method, o: row.path } as ModelPoint) ?? null
       assert.deepStrictEqual({ guide, bn }, JSON.parse(row.expected))
     })
   }

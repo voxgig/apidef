@@ -75,6 +75,20 @@ guide: entity: &: {
          media?: string
        }
 
+       # Links to a file the answer hands out, by the path of each URL in the record, or `header:location`.
+       link?: &: {
+         active?: boolean
+         slot?: string
+         dir?: 'read' | 'write'
+         expires?: string | false
+         method?: string | false
+         headers?: string | false | { &: string }
+         fields?: string | false
+         digest?: string | false
+         session?: string | false
+         origins?: [ &: string ]
+       }
+
        transform?: {
          req?: top
          res?: top
