@@ -2987,8 +2987,11 @@ func recordLists(resprops map[string]any) []string {
 }
 
 // isIncluded mirrors ts/src/utility.ts: what `data` refers to goes beside it, in
-// JSON:API a list, in the Twitter API an object.
+// JSON:API a list, in the Twitter API an object. So does what OData adds.
 func isIncluded(resprops map[string]any, name string) bool {
+	if odataNameRE.MatchString(name) {
+		return true
+	}
 	if resprops["data"] == nil {
 		return false
 	}

@@ -2356,10 +2356,11 @@ function envelopeProp(resprops, opname, example) {
 function recordLists(resprops) {
     return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]) && !isIncluded(resprops, k));
 }
-// What `data` refers to goes beside it: in JSON:API a list, in the Twitter API an object.
+// Beside the data: what OData adds, and what `data` refers to, in JSON:API a list, in the Twitter API an object.
 function isIncluded(resprops, name) {
-    return null != resprops.data && ('included' === name ? true === propIsList(resprops[name]) :
-        'includes' === name && isObjectSchema(resprops[name]));
+    return ODATA_NAME_RE.test(name) || (null != resprops.data &&
+        ('included' === name ? true === propIsList(resprops[name]) :
+            'includes' === name && isObjectSchema(resprops[name])));
 }
 const ERRORS_RE = /^errors?$/i;
 // The errors or warnings of a request, beside what answers it: the account in

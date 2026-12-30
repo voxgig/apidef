@@ -2725,10 +2725,11 @@ function recordLists(resprops: any): string[] {
 }
 
 
-// What `data` refers to goes beside it: in JSON:API a list, in the Twitter API an object.
+// Beside the data: what OData adds, and what `data` refers to, in JSON:API a list, in the Twitter API an object.
 function isIncluded(resprops: any, name: string): boolean {
-  return null != resprops.data && ('included' === name ? true === propIsList(resprops[name]) :
-    'includes' === name && isObjectSchema(resprops[name]))
+  return ODATA_NAME_RE.test(name) || (null != resprops.data &&
+    ('included' === name ? true === propIsList(resprops[name]) :
+      'includes' === name && isObjectSchema(resprops[name])))
 }
 
 
