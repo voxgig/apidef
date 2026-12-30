@@ -3798,7 +3798,11 @@ func pageParams(declared map[string]any, page map[string]any) map[string]any {
 		out["param"] = param
 	}
 	prop, _ := declared[number].(map[string]any)
-	if first := prop["default"]; first != nil && fmt.Sprint(first) == "0" {
+	start := prop["default"]
+	if start == nil {
+		start = prop["minimum"]
+	}
+	if start != nil && fmt.Sprint(start) == "0" {
 		out["start"] = 0
 	}
 	return out

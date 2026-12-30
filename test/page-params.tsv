@@ -17,5 +17,7 @@ a-size-that-is-text	{"page":{"type":"integer"},"size":{"type":"string"}}	null	{}
 names-in-brackets	{"page[number]":{"type":"integer"},"page[size]":{"type":"integer"}}	null	{"param":{"page":"page[number]","limit":"page[size]"}}
 an-object-is-no-page-number	{"page":{"type":"object"},"pageNo":{"type":"integer"}}	null	{"param":{"page":"pageNo"}}
 pages-from-zero	{"page":{"type":"integer","default":0},"size":{"type":"integer"}}	null	{"param":{"limit":"size"},"start":0}
+pages-of-zero-at-the-least	{"Page":{"type":"integer","minimum":0},"PageSize":{"type":"integer","minimum":1},"PageToken":{"type":"string"}}	{"next":"`body.next_page_uri`"}	{"param":{"page":"Page","limit":"PageSize","cursor":"PageToken"},"start":0}
+pages-from-one-by-default	{"page":{"type":"integer","minimum":0,"default":1}}	null	{}
 pages-from-one	{"page":{"type":"integer","default":1}}	null	{}
 nothing-declared	{}	{"cursor":"`body.next_cursor`"}	{}

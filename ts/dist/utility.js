@@ -2757,7 +2757,7 @@ function pageTransform(props, records) {
 }
 // The declared parameters that ask for a page, where they have another name
 // than `page`, `limit` and `cursor`: its number, its size, and what takes back
-// the cursor an answer gave. A page number whose default is zero starts there.
+// the cursor an answer gave. A number that is zero by default, or at the least, starts there.
 function pageParams(declared, page) {
     const norm = (name) => name.toLowerCase().replace(/[_-]/g, '');
     const names = (0, struct_1.keysof)(declared);
@@ -2766,6 +2766,7 @@ function pageParams(declared, page) {
     const whole = (k) => 0 < kinds(k).length && kinds(k).every((type) => ['integer', 'number'].includes(type));
     const single = (k) => !kinds(k).some((type) => ['array', 'object', 'boolean'].includes(type));
     const number = PAGE_NUMBER_PARAMS.map(find).find((k) => null != k && single(k));
+    const first = null == number ? undefined : declared[number].default ?? declared[number].minimum;
     const place = page?.cursor ?? page?.next;
     const given = 'string' === typeof place ? norm(place.replace(/`/g, '').split('.').pop() ?? '') : '';
     const known = PAGE_CURSOR_PARAMS.filter((name) => null != find(name));
@@ -2779,7 +2780,7 @@ function pageParams(declared, page) {
         .filter(([part, k]) => null != k && part !== k));
     return {
         ...(0 < (0, struct_1.keysof)(param).length ? { param } : {}),
-        ...(null != number && '0' === String(declared[number]?.default) ? { start: 0 } : {}),
+        ...('0' === String(first) ? { start: 0 } : {}),
     };
 }
 // Records written as a union with null are what one record holds.

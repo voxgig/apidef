@@ -583,9 +583,9 @@ So a list that answers `nextPageToken` and declares `pageToken` and `pageSize`
 gives `param: { cursor: "pageToken", limit: "pageSize" }`. A plain `size`,
 `count`, `take`, `top`, `rows` or `max` is the `limit` only where it is a
 number and the operation declares another parameter of its paging. `start: 0`
-says that the first page is zero, as the default of the page's number does.
-The entry guide corrects each by name, as in
-`transform: page: param: cursor: "after"`. `pageParams` in
+says that the first page is zero, as the default of the page's number does, or
+its `minimum` where it declares no default. The entry guide corrects each by
+name, as in `transform: page: param: cursor: "after"`. `pageParams` in
 [`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
 [`test/page-params.tsv`](../../test/page-params.tsv) pin it in both builds.
 

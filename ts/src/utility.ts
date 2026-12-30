@@ -3230,7 +3230,7 @@ function pageTransform(props: any, records: string): Record<string, string> | un
 
 // The declared parameters that ask for a page, where they have another name
 // than `page`, `limit` and `cursor`: its number, its size, and what takes back
-// the cursor an answer gave. A page number whose default is zero starts there.
+// the cursor an answer gave. A number that is zero by default, or at the least, starts there.
 function pageParams(declared: Record<string, any>, page?: Record<string, any>):
   { param?: Record<string, string>, start?: number } {
   const norm = (name: string) => name.toLowerCase().replace(/[_-]/g, '')
@@ -3241,6 +3241,7 @@ function pageParams(declared: Record<string, any>, page?: Record<string, any>):
   const single = (k: string) => !kinds(k).some((type) => ['array', 'object', 'boolean'].includes(type))
 
   const number = PAGE_NUMBER_PARAMS.map(find).find((k) => null != k && single(k))
+  const first = null == number ? undefined : declared[number].default ?? declared[number].minimum
   const place = page?.cursor ?? page?.next
   const given = 'string' === typeof place ? norm(place.replace(/`/g, '').split('.').pop() ?? '') : ''
   const known = PAGE_CURSOR_PARAMS.filter((name: string) => null != find(name))
@@ -3255,7 +3256,7 @@ function pageParams(declared: Record<string, any>, page?: Record<string, any>):
     .filter(([part, k]) => null != k && part !== k)) as Record<string, string>
   return {
     ...(0 < keysof(param).length ? { param } : {}),
-    ...(null != number && '0' === String(declared[number]?.default) ? { start: 0 } : {}),
+    ...('0' === String(first) ? { start: 0 } : {}),
   }
 }
 
