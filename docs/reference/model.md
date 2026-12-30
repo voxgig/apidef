@@ -113,7 +113,7 @@ merge below describes.
 
 #### `exchange`
 
-A scheme the client can buy an access token for carries `exchange`. An
+A scheme the client can refresh an access token for carries `exchange`. An
 exchange comes from the spec's own declaration when it makes one, and
 otherwise from an operation that looks like a token endpoint.
 
