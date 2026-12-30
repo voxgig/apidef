@@ -426,10 +426,35 @@ var markWords = []string{"description", "summary", "title", "subtitle", "note", 
 
 var secretFieldRe = regexp.MustCompile(`(?i)secret|passw|token|credential|api_?key|private_?key`)
 
+// recordPoints mirrors ts/src/transform/flowstep.ts: the points a step on a
+// known record may reach, each without an action that takes the record's id, or
+// the one a call without arguments reaches.
+func recordPoints(mop map[string]any) []map[string]any {
+	keyed := []map[string]any{}
+	points, _ := mop["points"].([]any)
+	for _, pt := range points {
+		point, _ := pt.(map[string]any)
+		q, _ := point["q"].(map[string]any)
+		if q["$action"] != nil {
+			continue
+		}
+		for _, pm := range pointParams(point) {
+			if pm["n"] == "id" {
+				keyed = append(keyed, point)
+				break
+			}
+		}
+	}
+	if len(keyed) > 0 {
+		return keyed
+	}
+	return []map[string]any{plainPoint(mop)}
+}
+
 // markField mirrors ts/src/transform/flowstep.ts: the name of the text field
-// that an update writes a mark into, one its point takes, without rules for its
-// text, and long enough for the mark, a separator and a time in milliseconds;
-// "" for none.
+// that an update writes a mark into, one each point it may reach takes, without
+// rules for its text, long enough for the mark, a separator and a time in
+// milliseconds, and that the update and a load give back; "" for none.
 func markField(ent, op map[string]any, mark string) string {
 	taken := identityFields(ent)
 	points, _ := op["points"].([]any)
@@ -441,7 +466,23 @@ func markField(ent, op map[string]any, mark string) string {
 			}
 		}
 	}
-	free, told := plainPoint(op)["text$"].(map[string]int)
+	opmap, _ := ent["op"].(map[string]any)
+	load, _ := opmap["load"].(map[string]any)
+	writes := recordPoints(op)
+	reads := append(recordPoints(load), writes...)
+	free := func(name string) bool {
+		for _, point := range writes {
+			if texts, told := point["text$"].(map[string]int); told && texts[name] < len(mark)+14 {
+				return false
+			}
+		}
+		for _, point := range reads {
+			if answered, told := point["answer$"].(map[string]bool); told && !answered[name] {
+				return false
+			}
+		}
+		return true
+	}
 
 	names := map[string]bool{}
 	first := ""
@@ -451,7 +492,7 @@ func markField(ent, op map[string]any, mark string) string {
 		name, _ := field["n"].(string)
 		ftype, _ := nonNullType(field["t"])
 		if ftype != "`$STRING`" || taken[name] || field["ro"] == true || field["fo"] != nil ||
-			secretFieldRe.MatchString(name) || (told && free[name] < len(mark)+14) {
+			secretFieldRe.MatchString(name) || !free(name) {
 			continue
 		}
 		names[name] = true

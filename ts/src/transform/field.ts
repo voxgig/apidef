@@ -51,7 +51,6 @@ const fieldTransform: Transform = async function(
     const wires: Record<string, Set<string>> = Object.create(null)
     const said: Declaration[] = []
     const copies: Set<string>[] = []
-    const answers: Record<string, Set<string>> = Object.create(null)
 
     for (let opname of opFieldPrecedence) {
       const mop = ment.op[opname]
@@ -66,14 +65,18 @@ const fieldTransform: Transform = async function(
             copies.push(found.copy)
           }
 
+          const answered = new Set<string>()
           for (const fielddef of found.defs) {
             const opfield = modelField(fielddef)
             ;(wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String((fielddef as any).key$))
             addField(fields, opfield)
             said.push(declaration(mop, opfield, fielddef))
-            if (true !== (fielddef as any).sent$ && null == mpoint.q?.$action) {
-              ;(answers[opname] = answers[opname] ?? new Set()).add(opfield.n)
+            if (true !== (fielddef as any).sent$) {
+              answered.add(opfield.n)
             }
+          }
+          if (0 < answered.size) {
+            ;(mpoint as any).answer$ = answered
           }
         }
       }
@@ -103,13 +106,7 @@ const fieldTransform: Transform = async function(
 
     for (const opname of ['update', 'patch'] as OpName[]) {
       for (const mpoint of ment.op[opname]?.points ?? []) {
-        const texts = freeTexts(def, mpoint, guideMedia(guide, entname, opname, mpoint).body)
-        for (const name of Object.keys(texts ?? {})) {
-          if ([opname, 'load'].some((read) => false === answers[read]?.has(name))) {
-            delete texts![name]
-          }
-        }
-        ;(mpoint as any).text$ = texts
+        ;(mpoint as any).text$ = freeTexts(def, mpoint, guideMedia(guide, entname, opname, mpoint).body)
       }
     }
 
@@ -908,7 +905,9 @@ function freeTexts(def: any, mpoint: ModelPoint, media?: string): Record<string,
   }
   const texts: Record<string, number> = Object.create(null)
   for (const fd of sent as any[]) {
-    if (true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
+    const types: any[] = [modelField(fd).t as any].flat(2)
+    if (types.some((type) => '`$STRING`' === type || '`$ANY`' === type) &&
+      true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
       texts[fieldName(fd.key$)] = fd.maxLength ?? Infinity
     }
   }

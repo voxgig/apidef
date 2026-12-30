@@ -234,37 +234,55 @@ func TestFlowMark(t *testing.T) {
 	}
 	for _, row := range rows {
 		t.Run(row["name"], func(t *testing.T) {
-			holds := func(name string) map[string]any {
-				if "" == row[name] {
+			said := func(name string) any {
+				var held any
+				if "" != row[name] {
+					unmarshalCol(t, row, name, &held)
+				}
+				return held
+			}
+			holds := func(schema any) map[string]any {
+				if nil == schema {
 					return map[string]any{}
 				}
-				var schema map[string]any
-				unmarshalCol(t, row, name, &schema)
 				return map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": schema}}}
 			}
-			point := func(method string) []any {
-				point := flowTestPoint("/things/{id}")
-				point["k"], point["m"], point["o"] = "http", method, "/things/{id}"
-				return []any{point}
+			routes := []map[string]any{{"m": "GET", "o": "/things/{id}", "answer": said("load")},
+				{"m": "PUT", "o": "/things/{id}", "body": said("body"), "answer": said("update")}}
+			others, _ := said("other").([]any)
+			for _, held := range others {
+				if other := held.(map[string]any); strings.Contains(other["o"].(string), "{id}") {
+					routes = append([]map[string]any{other}, routes...)
+				} else {
+					routes = append(routes, other)
+				}
+			}
+			points, paths := map[string][]any{}, map[string]any{}
+			for _, route := range routes {
+				method, path := route["m"].(string), route["o"].(string)
+				point := flowTestPoint(path)
+				point["k"], point["m"], point["o"] = "http", method, path
+				points[method] = append(points[method], point)
+				called := map[string]any{"responses": map[string]any{"200": holds(route["answer"])}}
+				if nil != route["body"] {
+					called["requestBody"] = holds(route["body"])
+				}
+				if nil == paths[path] {
+					paths[path] = map[string]any{}
+				}
+				paths[path].(map[string]any)[strings.ToLower(method)] = called
 			}
 			flow := map[string]any{"name": "BasicThingFlow", "entity": "thing", "kind": "basic", "step": []any{}}
 			ent := map[string]any{"name": "thing", "fields": map[string]any{}, "op": map[string]any{
-				"load":   map[string]any{"name": "load", "points": point("GET")},
-				"update": map[string]any{"name": "update", "points": point("PUT")},
+				"load":   map[string]any{"name": "load", "points": points["GET"]},
+				"update": map[string]any{"name": "update", "points": points["PUT"]},
 			}}
-			put := map[string]any{"responses": map[string]any{"200": holds("update")}}
-			if "" != row["body"] {
-				put["requestBody"] = holds("body")
-			}
 			ctx := &ApiDefContext{
 				ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{
 					"entity": map[string]any{"thing": ent},
 					"flow":   map[string]any{"BasicThingFlow": flow},
 				}}},
-				Def: map[string]any{"paths": map[string]any{"/things/{id}": map[string]any{
-					"get": map[string]any{"responses": map[string]any{"200": holds("load")}},
-					"put": put,
-				}}},
+				Def: map[string]any{"paths": paths},
 			}
 			for _, transform := range []func(*ApiDefContext) (*TransformResult, error){FieldTransform, FlowstepTransform} {
 				if _, err := transform(ctx); err != nil {

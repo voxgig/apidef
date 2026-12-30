@@ -1310,9 +1310,11 @@ flows carry both steps.
 
 The update and patch steps each name the field they mark in `i.textfield`. A
 live test writes the mark into it and reads it back. It is a string field,
-`` `$STRING` `` alone or with `` `$NULL` ``, that the step's point takes in its
-body. The answers of that operation and of the `load` hold it too, where the
-definition says what they hold. These fields are never marked:
+`` `$STRING` `` alone or with `` `$NULL` ``, that the body of the step's point
+takes as a text. The answers of that operation and of the `load` hold it too,
+where the definition says what they hold. Where several points without an
+action take the record's `id`, all this holds for each of them. These fields
+are never marked:
 
 - one with an `enum`, a `const`, a `format`, or a `pattern`, or with a
   `maxLength` that leaves no room for the mark

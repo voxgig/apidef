@@ -23,7 +23,6 @@ const fieldTransform = async function (ctx) {
         const wires = Object.create(null);
         const said = [];
         const copies = [];
-        const answers = Object.create(null);
         for (let opname of opFieldPrecedence) {
             const mop = ment.op[opname];
             if (mop) {
@@ -34,15 +33,19 @@ const fieldTransform = async function (ctx) {
                     if (null != found.copy) {
                         copies.push(found.copy);
                     }
+                    const answered = new Set();
                     for (const fielddef of found.defs) {
                         const opfield = modelField(fielddef);
                         (wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String(fielddef.key$));
                         addField(fields, opfield);
                         said.push(declaration(mop, opfield, fielddef));
-                        if (true !== fielddef.sent$ && null == mpoint.q?.$action) {
-                            ;
-                            (answers[opname] = answers[opname] ?? new Set()).add(opfield.n);
+                        if (true !== fielddef.sent$) {
+                            answered.add(opfield.n);
                         }
+                    }
+                    if (0 < answered.size) {
+                        ;
+                        mpoint.answer$ = answered;
                     }
                 }
             }
@@ -68,14 +71,8 @@ const fieldTransform = async function (ctx) {
         }
         for (const opname of ['update', 'patch']) {
             for (const mpoint of ment.op[opname]?.points ?? []) {
-                const texts = freeTexts(def, mpoint, (0, body_1.guideMedia)(guide, entname, opname, mpoint).body);
-                for (const name of Object.keys(texts ?? {})) {
-                    if ([opname, 'load'].some((read) => false === answers[read]?.has(name))) {
-                        delete texts[name];
-                    }
-                }
                 ;
-                mpoint.text$ = texts;
+                mpoint.text$ = freeTexts(def, mpoint, (0, body_1.guideMedia)(guide, entname, opname, mpoint).body);
             }
         }
         const gent = guide?.entity?.[ment.name];
@@ -679,7 +676,9 @@ function freeTexts(def, mpoint, media) {
     }
     const texts = Object.create(null);
     for (const fd of sent) {
-        if (true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
+        const types = [modelField(fd).t].flat(2);
+        if (types.some((type) => '`$STRING`' === type || '`$ANY`' === type) &&
+            true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
             texts[(0, utility_1.fieldName)(fd.key$)] = fd.maxLength ?? Infinity;
         }
     }

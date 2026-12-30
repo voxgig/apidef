@@ -33,7 +33,6 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		wires := map[string]map[string]bool{}
 		said := []fieldDeclaration{}
 		copies := []map[string]bool{}
-		answers := map[string]map[string]bool{}
 
 		for _, opname := range opFieldPrecedence {
 			mop, ok := opMap[opname].(map[string]any)
@@ -51,6 +50,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				if held != nil {
 					copies = append(copies, held)
 				}
+				answered := map[string]bool{}
 				for _, fielddef := range fielddefs {
 					opfield := modelField(fielddef)
 					n, _ := opfield["n"].(string)
@@ -60,13 +60,12 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					wires[n][fmt.Sprint(fielddef["key$"])] = true
 					addField(fields, opfield)
 					said = append(said, declaration(opname, opfield, fielddef))
-					q, _ := mtarget["q"].(map[string]any)
-					if fielddef["sent$"] != true && q["$action"] == nil {
-						if answers[opname] == nil {
-							answers[opname] = map[string]bool{}
-						}
-						answers[opname][n] = true
+					if fielddef["sent$"] != true {
+						answered[n] = true
 					}
+				}
+				if len(answered) > 0 {
+					mtarget["answer$"] = answered
 				}
 			}
 		}
@@ -116,15 +115,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					continue
 				}
 				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
-				texts := freeTexts(def, mtarget, media)
-				for name := range texts {
-					for _, read := range []string{opname, "load"} {
-						if answers[read] != nil && !answers[read][name] {
-							delete(texts, name)
-						}
-					}
-				}
-				if texts != nil {
+				if texts := freeTexts(def, mtarget, media); texts != nil {
 					mtarget["text$"] = texts
 				}
 			}
@@ -902,7 +893,8 @@ func freeTexts(def map[string]any, mtarget map[string]any, media string) map[str
 	}
 	texts := map[string]int{}
 	for _, fd := range sent {
-		if fd["readOnly"] != true && fd["enum"] == nil && fd["const"] == nil && fd["format"] == nil && fd["pattern"] == nil {
+		if takesText(modelField(fd)["t"]) && fd["readOnly"] != true &&
+			fd["enum"] == nil && fd["const"] == nil && fd["format"] == nil && fd["pattern"] == nil {
 			longest, bound := boundOf(fd["maxLength"])
 			if !bound {
 				longest = math.MaxInt
@@ -911,6 +903,20 @@ func freeTexts(def map[string]any, mtarget map[string]any, media string) map[str
 		}
 	}
 	return texts
+}
+
+// takesText tells whether a field of this type takes a text.
+func takesText(ftype any) bool {
+	members := []any{ftype}
+	if union, _ := ftype.([]any); len(union) > 1 {
+		members, _ = union[1].([]any)
+	}
+	for _, member := range members {
+		if member == validCanon["string"] || member == validCanon["any"] {
+			return true
+		}
+	}
+	return false
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every
