@@ -2893,8 +2893,14 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 			required = mergedRequired(resschema)
 		}
 	}
+	// A record that refers to its own kind, as a folder to its folders, wraps none.
+	ownKind := func(prop any) bool {
+		mprop, _ := prop.(map[string]any)
+		items, _ := mprop["items"].(map[string]any)
+		return resref != "" && (safeStr(mprop["x-ref"]) == resref || safeStr(items["x-ref"]) == resref)
+	}
 	holdsRecord := func(prop any, key string) bool {
-		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || (required != nil && !required[key]) {
+		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || ownKind(prop) || (required != nil && !required[key]) {
 			return false
 		}
 		islist, known := propIsList(prop)

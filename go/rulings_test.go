@@ -595,10 +595,16 @@ func TestRulings(t *testing.T) {
 		{
 			def: "reference-answer-def.json",
 			expect: map[string]string{
-				"GET /customers":                         "customer list",
-				"GET /customers/{customer}":              "customer load",
-				"GET /customers/{customer}/balance":      "customer load balance",
-				"GET /customers/{customer}/tax_ids/{id}": "customer load tax_ids",
+				"GET /customers":                          "customer list",
+				"GET /customers/{customer}":               "customer load",
+				"GET /customers/{customer}/balance":       "customer load balance",
+				"GET /customers/{customer}/tax_ids/{id}":  "customer load tax_ids",
+				"GET /devices/{id}":                       "device load",
+				"GET /devices/{device_id}/history/{id}":   "device_history_item load",
+				"GET /users/{id}":                         "user load",
+				"GET /users/{user_id}/history/{id}":       "user_history_item load",
+				"PATCH /devices/{device_id}/history/{id}": "device_history_item patch",
+				"PATCH /users/{user_id}/history/{id}":     "user_history_item patch",
 			},
 		},
 		{

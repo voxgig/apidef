@@ -1850,8 +1850,10 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   const required = named && CMP_REF_RE.test(rescmp ?? '') &&
     otherRecord(data.work, cleanCmp(data, cmpRefName(rescmp)), entdesc.name) ?
     mergedRequired(resschema) : null
+  // A record that refers to its own kind, as a folder to its folders, wraps none.
+  const ownKind = (prop: any) => null != rescmp && [prop['x-ref'], prop.items?.['x-ref']].includes(rescmp)
   const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) && !mayBeScalar(prop) &&
-    (null == required || required.has(key)) &&
+    !ownKind(prop) && (null == required || required.has(key)) &&
     (!records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
 

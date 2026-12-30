@@ -539,7 +539,10 @@ A Stripe tax id holds its `customer` as an id, or as the whole customer where
 the call asks for it, so `GET /v1/customers/{customer}/tax_ids/{id}` gives the
 tax id. `mayBeScalar` in [`ts/src/utility.ts`](../../ts/src/utility.ts) is the
 test, and the rows of [`test/may-be-scalar.tsv`](../../test/may-be-scalar.tsv)
-pin it in both builds.
+pin it in both builds. A property that refers to the answer's own component
+unwraps nothing either: a history item that extends its user holds the user's
+`history`, a list of such items, and `PATCH /users/{user_id}/history/{id}`
+answers with the item.
 A list reads records, so an object named after the entity yields to the one
 array of records beside it on a page that holds no data of its own, whether
 the page is flat or composed with `allOf`. A random quote that answers with

@@ -739,6 +739,12 @@ reference-answer-def.json	GET /customers	customer	true	list			{"res":"`body.resu
 reference-answer-def.json	GET /customers/{customer}	customer	true	load		customer->id		
 reference-answer-def.json	GET /customers/{customer}/balance	customer	true	load	balance	customer->id	{"res":"`body.customer`"}	
 reference-answer-def.json	GET /customers/{customer}/tax_ids/{id}	customer	true	load	tax_ids			-1//tax_id<path
+reference-answer-def.json	GET /devices/{device_id}/history/{id}	device_history_item	true	load				
+reference-answer-def.json	GET /devices/{id}	device	true	load				
+reference-answer-def.json	GET /users/{id}	user	true	load				
+reference-answer-def.json	GET /users/{user_id}/history/{id}	user_history_item	true	load				
+reference-answer-def.json	PATCH /devices/{device_id}/history/{id}	device_history_item	true	patch				
+reference-answer-def.json	PATCH /users/{user_id}/history/{id}	user_history_item	true	patch				
 relationship-def.json	DELETE /expenses/{expenseId}/relationships/tags	expense	true	remove	tags	expenseId->id		
 relationship-def.json	GET /expenses	expense	true	list				
 relationship-def.json	GET /expenses/{expenseId}	expense	true	load		expenseId->id		

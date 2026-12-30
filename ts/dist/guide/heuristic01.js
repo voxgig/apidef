@@ -1441,8 +1441,10 @@ function responseRead(data, mdesc, entdesc, opname) {
     const required = named && utility_2.CMP_REF_RE.test(rescmp ?? '') &&
         otherRecord(data.work, cleanCmp(data, (0, utility_2.cmpRefName)(rescmp)), entdesc.name) ?
         (0, utility_2.mergedRequired)(resschema) : null;
+    // A record that refers to its own kind, as a folder to its folders, wraps none.
+    const ownKind = (prop) => null != rescmp && [prop['x-ref'], prop.items?.['x-ref']].includes(rescmp);
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
-        (null == required || required.has(key)) &&
+        !ownKind(prop) && (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
     // A property may have an empty name, which is no place to read.
