@@ -1258,6 +1258,49 @@ func TestEntityWrapperProp(t *testing.T) {
 	}
 }
 
+func TestMayBeScalar(t *testing.T) {
+	rows := loadTsv(t, "may-be-scalar")
+	if len(rows) == 0 {
+		t.Fatal("no may-be-scalar rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var schema any
+			if err := json.Unmarshal([]byte(row["schema"]), &schema); err != nil {
+				t.Fatalf("bad schema %q: %v", row["schema"], err)
+			}
+			if got, want := mayBeScalar(schema), row["expected"] == "true"; got != want {
+				t.Errorf("mayBeScalar(%s) = %v, want %v", row["schema"], got, want)
+			}
+		})
+	}
+}
+
+func TestOpsNamed(t *testing.T) {
+	rows := loadTsv(t, "ops-named")
+	if len(rows) == 0 {
+		t.Fatal("no ops-named rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var gpath map[string]any
+			var opnames, want []string
+			for text, into := range map[string]any{row["path"]: &gpath, row["opnames"]: &opnames, row["expected"]: &want} {
+				if err := json.Unmarshal([]byte(text), into); err != nil {
+					t.Fatalf("bad row %q: %v", text, err)
+				}
+			}
+			got := []string{}
+			for _, gop := range opsNamed(gpath, opnames...) {
+				got = append(got, safeStr(gop["method"]))
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("opsNamed(%s, %s) = %v, want %v", row["path"], row["opnames"], got, want)
+			}
+		})
+	}
+}
+
 func TestEnvelopeItemRef(t *testing.T) {
 	rows := loadTsv(t, "envelope-item-ref")
 	if len(rows) == 0 {

@@ -84,16 +84,17 @@ func ContractTransform(ctx *ApiDefContext) (*TransformResult, error) {
 // promoted PATCH and a create made only of actions, whose guide ops keep their
 // own names, so the one with the point's method is its own.
 func ownGuideOp(gpath map[string]any, opname string, verb string) map[string]any {
-	goops, _ := gpath["op"].(map[string]any)
-	named, _ := goops[opname].(map[string]any)
-	if opname != "update" || sameMethod(named, verb) {
-		return named
+	opnames := []string{opname}
+	if opname == "update" {
+		opnames = append(opnames, "patch", "create")
 	}
-	for _, name := range []string{"patch", "create"} {
-		if alt, _ := goops[name].(map[string]any); sameMethod(alt, verb) {
-			return alt
+	for _, gop := range opsNamed(gpath, opnames...) {
+		if sameMethod(gop, verb) {
+			return gop
 		}
 	}
+	gops, _ := gpath["op"].(map[string]any)
+	named, _ := gops[opname].(map[string]any)
 	return named
 }
 

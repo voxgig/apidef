@@ -23,7 +23,7 @@ import type {
 } from '../model'
 
 import {
-  activeActions, canonize, cmpRefName, depluralize, foldName, guideActive, guideParts, guidePath, isParam,
+  activeActions, canonize, cmpRefName, depluralize, foldName, guideActive, guideOpName, guideParts, guidePath, isParam,
   literalName, selectorParts, selectorPath,
   paramName, paramOf, READ_METHODS, routeParams,
 } from '../utility'
@@ -840,7 +840,7 @@ function joinPath(entity: any, targetEntity: any, pathStr: string) {
     const op = src.op[opname]
     const key = null == held.op[opname] ? opname : String(op?.method ?? '').toLowerCase()
     if (null == held.op[key]) {
-      held.op[key] = op
+      held.op[key] = key === opname ? op : { ...op, op: guideOpName(opname, op) }
     }
   }
   for (const [param, rename] of Object.entries(src.rename?.param ?? {})) {

@@ -3,6 +3,7 @@
 package apidef
 
 import (
+	"maps"
 	"math"
 	"regexp"
 	"slices"
@@ -1435,6 +1436,12 @@ func joinPath(entity map[string]any, target map[string]any, pathStr string) {
 			key = strings.ToLower(safeStr(op["method"]))
 		}
 		if heldOps[key] == nil {
+			if key != opname && op != nil {
+				op = maps.Clone(op)
+				op["op"] = guideOpName(opname, op)
+				heldOps[key] = op
+				continue
+			}
 			heldOps[key] = srcOps[opname]
 		}
 	}

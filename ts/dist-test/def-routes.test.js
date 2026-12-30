@@ -129,7 +129,7 @@ async function routes(def) {
             for (const [opname, op] of Object.entries(gp.op ?? {})) {
                 const transform = canonical(op.transform ?? {});
                 rows.push([def, op.method + ' ' + path, ename, false === ent.active ? 'false' : 'true',
-                    opname, actions, renames, 0 === Object.keys(transform).length ? '' : JSON.stringify(transform),
+                    null == op.op ? opname : opname + ':' + op.op, actions, renames, 0 === Object.keys(transform).length ? '' : JSON.stringify(transform),
                     near[op.method + ' ' + path] ?? '']);
             }
         }

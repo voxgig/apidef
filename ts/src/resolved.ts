@@ -2,7 +2,7 @@
 
 // See docs/design/resolved-spec-capability.md
 
-import { routeParams } from './utility'
+import { guideOpName, routeParams } from './utility'
 
 // An operation needs its argument types, including recursive input objects.
 // Output types are represented by the field and generated invocation selection;
@@ -133,7 +133,7 @@ function guideOps(guide: any, method: string, path: string, graphql: boolean,
     if (selector && selector.entity !== entityName) continue
     const ops = entity[graphql ? 'field' : 'path']?.[path]?.op || {}
     for (const [opName, op] of Object.entries(ops) as any) {
-      if (selector && selector.op !== opName) continue
+      if (selector && ![opName, guideOpName(opName, op)].includes(selector.op)) continue
       if (op.method && op.method.toUpperCase() !== method.toUpperCase()) continue
       if (holds(op)) matches.push(op)
     }

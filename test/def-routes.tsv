@@ -668,7 +668,7 @@ point-servers-swagger-def.json	GET /files	file	true	list
 point-servers-swagger-def.json	POST /files	file	true	create				
 post-list-collision-def.json	GET /widgets/list	widget	true	list	list		{"page":{"total":"`body.total`"},"res":"`body.items`"}	
 post-list-collision-def.json	GET /widgets/{widgetId}	widget	true	load		widgetId->id		
-post-list-collision-def.json	POST /widgets/list	widget	true	post	list		{"page":{"total":"`body.total`"},"res":"`body.data`"}	
+post-list-collision-def.json	POST /widgets/list	widget	true	post:list	list		{"page":{"total":"`body.total`"},"res":"`body.data`"}	
 post-read-def.json	GET /things	thing	true	list				
 post-read-def.json	POST /listSavedCards	saved_card	true	list			{"res":"`body.details`"}	
 post-read-def.json	POST /things/count	thing	true	create	count			
@@ -733,6 +733,10 @@ record-name-def.json	PUT /s/{shelf}/acl/{entity}	shelf_access_control	true	updat
 record-union-def.json	GET /v1/models	model	true	list			{"res":"`body.data`"}	
 record-union-def.json	GET /v1/models/{model_id}	model	true	load		model_id->id		
 record-union-def.json	GET /v1/voices/{voice_id}	voice	true	load		voice_id->id		
+reference-answer-def.json	GET /customers	customer	true	list			{"res":"`body.result`"}	
+reference-answer-def.json	GET /customers/{customer}	customer	true	load		customer->id		
+reference-answer-def.json	GET /customers/{customer}/balance	customer	true	load	balance	customer->id	{"res":"`body.customer`"}	
+reference-answer-def.json	GET /customers/{customer}/tax_ids/{id}	customer	true	load	tax_ids			-1//tax_id<path
 relationship-def.json	DELETE /expenses/{expenseId}/relationships/tags	expense	true	remove	tags	expenseId->id		
 relationship-def.json	GET /expenses	expense	true	list				
 relationship-def.json	GET /expenses/{expenseId}	expense	true	load		expenseId->id		
@@ -844,6 +848,12 @@ se-plural-def.json	GET /leases/{leaseId}	lease	true	load		leaseId->id
 se-plural-def.json	GET /purposes	purpose	true	list				
 se-plural-def.json	GET /statuses	status	true	list				
 se-plural-def.json	GET /tool_uses	tool_use	true	list				
+second-method-def.json	GET /archive/orders	order	true	list			{"res":"`body.result`"}	
+second-method-def.json	GET /orders	order	true	list			{"res":"`body.result`"}	
+second-method-def.json	GET /recipients/search	recipient	true	list	search		{"res":"`body.result`"}	
+second-method-def.json	GET /recipients/{recipient_id}	recipient	true	load		recipient_id->id		
+second-method-def.json	POST /archive/orders	order	true	create				
+second-method-def.json	POST /recipients/search	recipient	true	post:list	search		{"res":"`body.result`"}	
 shared-node-def.json	GET /rules/{rule_id}	rule	true	load		rule_id->id		
 shared-node-def.json	PUT /rules/{rule_id}	rule	true	update		rule_id->id		
 shared-record-def.json	DELETE /s/{shelf}/defaultBookAcl/{entity}	book_access_control	true	remove	default_book_acl			

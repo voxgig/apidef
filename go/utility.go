@@ -1332,6 +1332,37 @@ func guideActive(node any) bool {
 	return true
 }
 
+var guideOpNames = []string{"load", "list", "create", "update", "remove", "patch"}
+
+// guideOpName mirrors ts/src/utility.ts: the operation a guide path's op entry
+// is, its key, else the one it names.
+func guideOpName(key string, gop any) string {
+	m, _ := gop.(map[string]any)
+	if name, ok := m["op"].(string); ok && !slices.Contains(guideOpNames, key) {
+		return name
+	}
+	return key
+}
+
+// opsNamed mirrors ts/src/utility.ts: the op entries of a guide path that are
+// one of the operations, in their order.
+func opsNamed(gpath map[string]any, opnames ...string) []map[string]any {
+	gops, _ := gpath["op"].(map[string]any)
+	out := []map[string]any{}
+	for _, opname := range opnames {
+		if gop, ok := gops[opname].(map[string]any); ok {
+			out = append(out, gop)
+		}
+		for _, key := range sortedKeys(gops) {
+			gop, ok := gops[key].(map[string]any)
+			if ok && key != opname && guideOpName(key, gop) == opname {
+				out = append(out, gop)
+			}
+		}
+	}
+	return out
+}
+
 // activeActions mirrors ts/src/utility.ts: the entries of a guide path's
 // action map that are switched on.
 func activeActions(actions any) map[string]any {
@@ -3679,6 +3710,31 @@ func isScalarSchema(schema map[string]any) bool {
 		}
 	}
 	return len(named) == 1 && scalarTypes[named[0]]
+}
+
+// mayBeScalar mirrors ts/src/utility.ts: a property that may hold a scalar
+// refers to the record it may hold instead.
+func mayBeScalar(propSchema any) bool {
+	prop, _ := propSchema.(map[string]any)
+	prop = collapseScalarAllOf(prop)
+	types, ok := prop["type"].([]any)
+	if !ok {
+		types = []any{prop["type"]}
+	}
+	for _, t := range types {
+		if scalarTypes[safeStr(t)] {
+			return true
+		}
+	}
+	for _, key := range []string{"oneOf", "anyOf"} {
+		branches, _ := prop[key].([]any)
+		for _, branch := range branches {
+			if b, ok := branch.(map[string]any); ok && isScalarSchema(collapseScalarAllOf(b)) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // isEntityWrapperProp reports whether a response property "wraps" the entity:

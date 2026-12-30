@@ -116,6 +116,9 @@ func defRoutes(t *testing.T, def string) map[string]string {
 			ops, _ := gp["op"].(map[string]any)
 			for _, opname := range sortedKeys(ops) {
 				op, _ := ops[opname].(map[string]any)
+				if named := safeStr(op["op"]); named != "" {
+					opname += ":" + named
+				}
 				out[safeStr(op["method"])+" "+path] = strings.Join([]string{
 					ename, active, opname, strings.Join(sortedKeys(actions), ","),
 					strings.Join(renames, ","), defRouteTransform(op["transform"]),

@@ -8,12 +8,6 @@ const field_1 = require("./field");
 const args_1 = require("./args");
 const jostraca_1 = require("jostraca");
 const types_1 = require("../types");
-// The op names the transform resolves. Anything else under a guide path's
-// `op` map is dropped, and an unknown name (a verb such as `merge`, or a
-// typo) is dropped WITH A WARNING: guide.aontu is the only correction surface
-// (ADR-002), so a correction that vanishes silently defeats it. A non-CRUD
-// verb is declared as `action: <verb>: {}` beside a CRUD op on the same path.
-const RESOLVED_OPS = ['load', 'list', 'create', 'update', 'remove', 'patch'];
 // Emitted by the heuristic for HEAD, OPTIONS and TRACE methods; no SDK operation
 // exists for them yet, so they are skipped without a warning.
 const IGNORED_OPS = ['head', 'options', 'OPTIONS', 'TRACE'];
@@ -58,16 +52,18 @@ function collectOps(ctx, gent) {
     ;
     gent.opm$ = gent.opm$ ?? {};
     (0, jostraca_1.each)(gent.paths$, (pathdesc) => {
-        (0, jostraca_1.each)(pathdesc.op, (gop, opname) => {
+        (0, jostraca_1.each)(pathdesc.op, (gop, key) => {
             if (!(0, utility_1.guideActive)(gop)) {
                 return;
             }
-            if (!RESOLVED_OPS.includes(opname)) {
+            const opname = (0, utility_1.guideOpName)(key, gop);
+            if (!utility_1.GUIDE_OPS.includes(opname)) {
                 if (!IGNORED_OPS.includes(opname)) {
                     ctx.warn?.({
                         note: `Unknown op "${opname}" on entity=${gent.name} path=${pathdesc.orig}` +
-                            ` is dropped: only ${RESOLVED_OPS.join('/')} are resolved.` +
-                            ` Declare a verb as \`action: ${opname}: {}\` beside a CRUD op on that path.`,
+                            ` is dropped: only ${utility_1.GUIDE_OPS.join('/')} are resolved.` +
+                            ` Name the operation of another method as \`op: ${opname}: op: list\`,` +
+                            ` or declare a verb as \`action: ${opname}: {}\` beside a CRUD op on that path.`,
                         entity: gent.name,
                         path: pathdesc.orig,
                         op: opname,
@@ -89,6 +85,11 @@ function collectOps(ctx, gent) {
             gent.opm$[opname].paths.push(oppathdesc);
         });
     });
+    // Of points with one selector the first keeps it, so a path's second method comes last.
+    const second = (pathdesc) => null == pathdesc.op.op ? 0 : 1;
+    for (const { paths } of Object.values(gent.opm$)) {
+        paths.sort((a, b) => second(a) - second(b));
+    }
 }
 function resolveLoad(opm, on) {
     const opdesc = opm.load = resolveOp('load', on);

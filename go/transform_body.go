@@ -90,16 +90,13 @@ func guideBodyMedia(guide map[string]any, entname string, opname string, method 
 	gent, _ := gents[entname].(map[string]any)
 	gpaths, _ := gent["path"].(map[string]any)
 	gpath, _ := gpaths[path].(map[string]any)
-	gops, _ := gpath["op"].(map[string]any)
 	names := []string{opname}
 	// update also holds a promoted PATCH and a create made only of actions.
 	if opname == "update" {
 		names = append(names, "patch", "create")
 	}
-	for _, name := range names {
-		gop, _ := gops[name].(map[string]any)
-		gmethod, _ := gop["method"].(string)
-		if gop != nil && guideActive(gop) && strings.ToUpper(gmethod) == strings.ToUpper(method) {
+	for _, gop := range opsNamed(gpath, names...) {
+		if guideActive(gop) && sameMethod(gop, method) {
 			body, _ := gop["body"].(map[string]any)
 			response, _ := gop["response"].(map[string]any)
 			return textOf(body["media"]), textOf(response["media"])

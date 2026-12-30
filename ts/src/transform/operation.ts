@@ -1,4 +1,4 @@
-import { bodyRequestTransform, guideActive } from '../utility'
+import { bodyRequestTransform, guideActive, guideOpName, GUIDE_OPS } from '../utility'
 
 import { arrayBodyField } from '../guide/heuristic01'
 
@@ -35,13 +35,6 @@ import type {
 } from '../model'
 
 
-
-// The op names the transform resolves. Anything else under a guide path's
-// `op` map is dropped, and an unknown name (a verb such as `merge`, or a
-// typo) is dropped WITH A WARNING: guide.aontu is the only correction surface
-// (ADR-002), so a correction that vanishes silently defeats it. A non-CRUD
-// verb is declared as `action: <verb>: {}` beside a CRUD op on the same path.
-const RESOLVED_OPS = ['load', 'list', 'create', 'update', 'remove', 'patch']
 
 // Emitted by the heuristic for HEAD, OPTIONS and TRACE methods; no SDK operation
 // exists for them yet, so they are skipped without a warning.
@@ -99,17 +92,20 @@ const operationTransform: Transform = async function(
 function collectOps(ctx: any, gent: GuideEntity) {
   ; (gent as any).opm$ = (gent as any).opm$ ?? {}
   each((gent as any).paths$, (pathdesc: PathDesc) => {
-    each(pathdesc.op, (gop: GuidePathOp, opname: OpName) => {
+    each(pathdesc.op, (gop: GuidePathOp, key: string) => {
       if (!guideActive(gop)) {
         return
       }
 
-      if (!RESOLVED_OPS.includes(opname)) {
+      const opname = guideOpName(key, gop) as OpName
+
+      if (!GUIDE_OPS.includes(opname)) {
         if (!IGNORED_OPS.includes(opname)) {
           ctx.warn?.({
             note: `Unknown op "${opname}" on entity=${gent.name} path=${pathdesc.orig}` +
-              ` is dropped: only ${RESOLVED_OPS.join('/')} are resolved.` +
-              ` Declare a verb as \`action: ${opname}: {}\` beside a CRUD op on that path.`,
+              ` is dropped: only ${GUIDE_OPS.join('/')} are resolved.` +
+              ` Name the operation of another method as \`op: ${opname}: op: list\`,` +
+              ` or declare a verb as \`action: ${opname}: {}\` beside a CRUD op on that path.`,
             entity: gent.name,
             path: pathdesc.orig,
             op: opname,
@@ -133,6 +129,12 @@ function collectOps(ctx: any, gent: GuideEntity) {
         ; (gent as any).opm$[opname].paths.push(oppathdesc)
     })
   })
+
+  // Of points with one selector the first keeps it, so a path's second method comes last.
+  const second = (pathdesc: any) => null == pathdesc.op.op ? 0 : 1
+  for (const { paths } of Object.values((gent as any).opm$) as any[]) {
+    paths.sort((a: PathDesc, b: PathDesc) => second(a) - second(b))
+  }
 }
 
 

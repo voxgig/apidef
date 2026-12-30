@@ -94,6 +94,9 @@ declare function cmpNamespace(def: any): string | null;
 declare function stripNamespace(name: string, namespace?: string | null): string;
 declare function stripOperationVerb(opid: string): string;
 declare function guideActive(node: any): boolean;
+declare const GUIDE_OPS: string[];
+declare function guideOpName(key: string, gop: any): string;
+declare function opsNamed(gpath: any, ...opnames: string[]): any[];
 declare function activeActions(actions: any): Record<string, any>;
 declare function authExchangeOp(op: any, specSecured: boolean): {
     request: string | null;
@@ -121,6 +124,7 @@ declare function getModelPath(model: any, path: string, flags?: {
 }): any;
 export type { PathMatch, NearMiss, };
 declare function collapseScalarAllOf(property: any): any;
+declare function mayBeScalar(propSchema: any): boolean;
 declare function isEntityWrapperProp(propSchema: any): boolean;
 declare function itemEnvelopeKey(schema: any, names: string[]): string | null;
 declare function itemEnvelopeTransform(key: string): any[];
@@ -154,4 +158,4 @@ declare function bodyRequestTransform(schema: any, names: string[]): any;
 declare function firstSentence(text: string): string;
 declare function paramKey(param: any): string | undefined;
 declare function routeParams(pathItem: any, op: any): any[];
-export { paramKey, pathsProblem, cutOffProblem, routeParams, bodyRequestTransform, nom, getdlog, loadFile, formatJsonSrc, depluralize, pluralize, setCustomPlurals, clearCustomPlurals, find, capture, pathMatch, makeWarner, formatJSONIC, validator, isFileType, nonNullType, VALID_CANON, CANON_ONE, canonize, isParam, canonizeField, fieldName, canonizeCmpName, nearMiss, nearMissText, sameName, CMP_REF_RE, cmpRefName, READ_METHODS, stripSchemaNamespace, sanitizeSlug, slugToPascalCase, transliterate, cleanComponentName, wrapperOf, literalName, paramOf, paramNoun, guideActive, activeActions, authExchangeOp, specSecuredByDefault, ensureMinEntityName, inferFieldType, normalizeFieldName, canonizeParam, paramName, renameTarget, humanTitle, foldName, prefixLeadingDigit, guardPrototypeName, guideParts, guidePath, selectorParts, selectorPath, stripOperationVerb, debugpath, debugpathOn, findPathsWithPrefix, writeFileSyncWarn, removeLegacyAon, ownModelFile, gcModelFiles, warnOnError, relativizePath, getModelPath, sortedKeys, quoteKey, jsonContent, responseSchema, rangeResponse, cmpNamespace, stripNamespace, wordBreaks, PARAM_NOUN_SUFFIX_RE, sortedEntries, collapseScalarAllOf, isEntityWrapperProp, isObjectSchema, itemEnvelopeKey, itemEnvelopeTransform, itemEnvelopeOf, envelopeProp, strictEnvelopeProp, recordLists, singleEnvelope, envelopeItemRef, composedEnvelopeProp, pageRecords, holdsPage, pageTransform, PAGE_ROLES, answersPage, listingProps, answersRecordMap, propIsList, mergedProperties, mergedRequired, closedBodyTransform, requestWrapperOf, untaggedUnionBranches, scanUntaggedUnion, firstSentence, resplitFromCmp, };
+export { paramKey, pathsProblem, cutOffProblem, routeParams, bodyRequestTransform, nom, getdlog, loadFile, formatJsonSrc, depluralize, pluralize, setCustomPlurals, clearCustomPlurals, find, capture, pathMatch, makeWarner, formatJSONIC, validator, isFileType, nonNullType, VALID_CANON, CANON_ONE, canonize, isParam, canonizeField, fieldName, canonizeCmpName, nearMiss, nearMissText, sameName, CMP_REF_RE, cmpRefName, READ_METHODS, stripSchemaNamespace, sanitizeSlug, slugToPascalCase, transliterate, cleanComponentName, wrapperOf, literalName, paramOf, paramNoun, guideActive, GUIDE_OPS, guideOpName, opsNamed, activeActions, authExchangeOp, specSecuredByDefault, ensureMinEntityName, inferFieldType, normalizeFieldName, canonizeParam, paramName, renameTarget, humanTitle, foldName, prefixLeadingDigit, guardPrototypeName, guideParts, guidePath, selectorParts, selectorPath, stripOperationVerb, debugpath, debugpathOn, findPathsWithPrefix, writeFileSyncWarn, removeLegacyAon, ownModelFile, gcModelFiles, warnOnError, relativizePath, getModelPath, sortedKeys, quoteKey, jsonContent, responseSchema, rangeResponse, cmpNamespace, stripNamespace, wordBreaks, PARAM_NOUN_SUFFIX_RE, sortedEntries, collapseScalarAllOf, isEntityWrapperProp, isObjectSchema, mayBeScalar, itemEnvelopeKey, itemEnvelopeTransform, itemEnvelopeOf, envelopeProp, strictEnvelopeProp, recordLists, singleEnvelope, envelopeItemRef, composedEnvelopeProp, pageRecords, holdsPage, pageTransform, PAGE_ROLES, answersPage, listingProps, answersRecordMap, propIsList, mergedProperties, mergedRequired, closedBodyTransform, requestWrapperOf, untaggedUnionBranches, scanUntaggedUnion, firstSentence, resplitFromCmp, };

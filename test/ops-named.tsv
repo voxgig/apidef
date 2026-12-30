@@ -1,0 +1,7 @@
+name	path	opnames	expected
+own-entry-first	{"op":{"post":{"method":"POST","op":"list"},"list":{"method":"GET"}}}	["list"]	["GET","POST"]
+entries-in-key-order	{"op":{"query":{"method":"QUERY","op":"load"},"post":{"method":"POST","op":"load"}}}	["load"]	["POST","QUERY"]
+the-key-decides-where-it-is-an-operation	{"op":{"create":{"method":"POST","op":"list"}}}	["list","create"]	["POST"]
+several-operations	{"op":{"load":{"method":"GET"},"remove":{"method":"DELETE"},"post":{"method":"POST","op":"remove"}}}	["remove","load"]	["DELETE","POST","GET"]
+an-entry-that-names-none	{"op":{"post":{"method":"POST"}}}	["list","create"]	[]
+no-entries	{}	["load"]	[]

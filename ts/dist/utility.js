@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PAGE_ROLES = exports.sortedEntries = exports.PARAM_NOUN_SUFFIX_RE = exports.quoteKey = exports.sortedKeys = exports.READ_METHODS = exports.CMP_REF_RE = exports.CANON_ONE = exports.VALID_CANON = void 0;
+exports.PAGE_ROLES = exports.sortedEntries = exports.PARAM_NOUN_SUFFIX_RE = exports.quoteKey = exports.sortedKeys = exports.GUIDE_OPS = exports.READ_METHODS = exports.CMP_REF_RE = exports.CANON_ONE = exports.VALID_CANON = void 0;
 exports.paramKey = paramKey;
 exports.pathsProblem = pathsProblem;
 exports.cutOffProblem = cutOffProblem;
@@ -44,6 +44,8 @@ exports.literalName = literalName;
 exports.paramOf = paramOf;
 exports.paramNoun = paramNoun;
 exports.guideActive = guideActive;
+exports.guideOpName = guideOpName;
+exports.opsNamed = opsNamed;
 exports.activeActions = activeActions;
 exports.authExchangeOp = authExchangeOp;
 exports.specSecuredByDefault = specSecuredByDefault;
@@ -81,6 +83,7 @@ exports.wordBreaks = wordBreaks;
 exports.collapseScalarAllOf = collapseScalarAllOf;
 exports.isEntityWrapperProp = isEntityWrapperProp;
 exports.isObjectSchema = isObjectSchema;
+exports.mayBeScalar = mayBeScalar;
 exports.itemEnvelopeKey = itemEnvelopeKey;
 exports.itemEnvelopeTransform = itemEnvelopeTransform;
 exports.itemEnvelopeOf = itemEnvelopeOf;
@@ -1711,6 +1714,24 @@ function stripOperationVerb(opid) {
 function guideActive(node) {
     return false !== node?.active;
 }
+// The operations of a guide path's op map. An entry that is none of them, a verb such
+// as `merge` or a typo, is dropped WITH A WARNING: guide.aontu is the only correction
+// surface (ADR-002), so a correction that vanishes silently defeats it.
+const GUIDE_OPS = ['load', 'list', 'create', 'update', 'remove', 'patch'];
+exports.GUIDE_OPS = GUIDE_OPS;
+// The operation a guide path's op entry is: its key, else the one it names.
+function guideOpName(key, gop) {
+    return GUIDE_OPS.includes(key) || 'string' !== typeof gop?.op ? key : gop.op;
+}
+// The op entries of a guide path that are one of the operations, in their order.
+function opsNamed(gpath, ...opnames) {
+    const gops = gpath?.op ?? {};
+    const keys = Object.keys(gops).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+    return opnames.flatMap((opname) => [
+        ...keys.filter((key) => key === opname),
+        ...keys.filter((key) => key !== opname && guideOpName(key, gops[key]) === opname),
+    ]).map((key) => gops[key]);
+}
 // The entries of a guide path's action map that are switched on.
 function activeActions(actions) {
     return Object.fromEntries(Object.entries(actions ?? {})
@@ -2247,6 +2268,12 @@ function isScalarSchema(schema) {
     const types = (Array.isArray(schema.type) ? schema.type : [schema.type])
         .filter((type) => 'null' !== type);
     return 1 === types.length && SCALAR_TYPES.has(types[0]);
+}
+// A property that may hold a scalar refers to the record it may hold instead.
+function mayBeScalar(propSchema) {
+    const prop = collapseScalarAllOf(propSchema);
+    return [prop?.type].flat().some((type) => SCALAR_TYPES.has(type)) ||
+        [prop?.oneOf, prop?.anyOf].flat().some((branch) => isScalarSchema(collapseScalarAllOf(branch)));
 }
 // A response property only "wraps" the entity when it is a structured value
 // that could contain it: an object, an array, a $ref, or a composition that

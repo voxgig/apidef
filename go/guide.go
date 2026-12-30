@@ -889,6 +889,9 @@ func buildGuideSource(ctx *ApiDefContext, baseguide map[string]any, leave map[st
 							fmt.Sprintf("      op: %s: active: *false", opname))
 					}
 					blocks = append(blocks, fmt.Sprintf("      op: %s: method: *%s", opname, method))
+					if named, ok := opdef["op"].(string); ok {
+						blocks = append(blocks, fmt.Sprintf("      op: %s: op: *%s", opname, named))
+					}
 
 					if transform, ok := opdef["transform"].(map[string]any); ok {
 						// Mirrors ts/src/guide/guide.ts: a list default is written bare.
@@ -2682,6 +2685,7 @@ func resolveOperation(data map[string]any, mdesc map[string]any) {
 	} else {
 		// Conflicting methods for same operation - METHOD_CONSIDER_ORDER wins
 		ment["opkey"] = strings.ToLower(methodName)
+		opdef["op"] = opname
 		op[strings.ToLower(methodName)] = opdef
 	}
 
@@ -2890,7 +2894,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		}
 	}
 	holdsRecord := func(prop any, key string) bool {
-		if !isEntityWrapperProp(prop) || (required != nil && !required[key]) {
+		if !isEntityWrapperProp(prop) || mayBeScalar(prop) || (required != nil && !required[key]) {
 			return false
 		}
 		islist, known := propIsList(prop)
@@ -2981,6 +2985,12 @@ func loadOneRecord(mdesc map[string]any, op map[string]any) string {
 		key = strings.ToLower(safeStr(mdesc["method"]))
 	}
 	ment["opkey"] = key
+	if opdef != nil {
+		delete(opdef, "op")
+		if key != "load" {
+			opdef["op"] = "load"
+		}
+	}
 	op[key] = opdef
 	return "load"
 }

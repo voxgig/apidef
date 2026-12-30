@@ -766,6 +766,25 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+(0, node_test_1.describe)('tsv-may-be-scalar', () => {
+    const rows = loadTsv('may-be-scalar');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            node_assert_1.default.strictEqual((0, utility_1.mayBeScalar)(JSON.parse(row.schema)), 'true' === row.expected);
+        });
+    }
+});
+(0, node_test_1.describe)('tsv-ops-named', () => {
+    const rows = loadTsv('ops-named');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const named = (0, utility_1.opsNamed)(JSON.parse(row.path), ...JSON.parse(row.opnames));
+            node_assert_1.default.deepStrictEqual(named.map((gop) => gop.method), JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-envelope-item-ref', () => {
     const rows = loadTsv('envelope-item-ref');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

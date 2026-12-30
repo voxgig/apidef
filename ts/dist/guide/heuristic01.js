@@ -1337,7 +1337,7 @@ function ResolveOperation(spec) {
     // Add operation using method name
     else {
         ment.opkey = methodName.toLowerCase();
-        op[ment.opkey] = opdef;
+        op[ment.opkey] = { ...opdef, op: opname };
     }
     (0, utility_2.debugpath)(pathStr, methodName, 'ResolveOperation', standard_opname, opname, why_op, op);
 }
@@ -1440,7 +1440,7 @@ function responseRead(data, mdesc, entdesc, opname) {
     const required = named && utility_2.CMP_REF_RE.test(rescmp ?? '') &&
         otherRecord(data.work, cleanCmp(data, (0, utility_2.cmpRefName)(rescmp)), entdesc.name) ?
         (0, utility_2.mergedRequired)(resschema) : null;
-    const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) &&
+    const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
         (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, utility_2.canonize)(last) === (0, utility_2.canonize)(key)));
@@ -1494,13 +1494,13 @@ function otherRecord(work, cmp, entname) {
 // Keyed as ResolveOperation keys a load.
 function loadOneRecord(mdesc, op) {
     const ment = mdesc.MethodEntity;
-    const opdef = op[ment.opkey];
+    const { op: _named, ...opdef } = op[ment.opkey];
     delete op[ment.opkey];
     ment.why_op.push('one-record');
     opdef.why_op = ment.why_op.join(';');
     ment.opname = 'load';
     ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase();
-    op[ment.opkey] = opdef;
+    op[ment.opkey] = 'load' === ment.opkey ? opdef : { ...opdef, op: 'load' };
     return 'load';
 }
 function ResolveTransform(spec) {

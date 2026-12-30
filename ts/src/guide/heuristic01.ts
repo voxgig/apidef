@@ -8,7 +8,7 @@ import { each } from 'jostraca'
 import { size, getelem, isempty, ismap, items, keysof } from '@voxgig/struct'
 
 import {
-  isEntityWrapperProp, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
+  isEntityWrapperProp, mayBeScalar, envelopeProp, strictEnvelopeProp, envelopeItemRef, composedEnvelopeProp,
   propIsList, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
   itemEnvelopeTransform, answersPage, pageRecords, holdsPage, answersRecordMap, pageTransform,
@@ -1720,7 +1720,7 @@ function ResolveOperation(spec: TaskSpec) {
   // Add operation using method name
   else {
     ment.opkey = methodName.toLowerCase()
-    op[ment.opkey] = opdef
+    op[ment.opkey] = { ...opdef, op: opname }
   }
 
   debugpath(pathStr, methodName, 'ResolveOperation', standard_opname, opname, why_op, op)
@@ -1848,7 +1848,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
   const required = named && CMP_REF_RE.test(rescmp ?? '') &&
     otherRecord(data.work, cleanCmp(data, cmpRefName(rescmp)), entdesc.name) ?
     mergedRequired(resschema) : null
-  const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) &&
+  const holdsRecord = (prop: any, key: string) => isEntityWrapperProp(prop) && !mayBeScalar(prop) &&
     (null == required || required.has(key)) &&
     (!records || true === propIsList(prop) ||
       ('' !== last && !isParam(last) && canonize(last) === canonize(key)))
@@ -1911,13 +1911,13 @@ function otherRecord(work: any, cmp: string, entname: string): boolean {
 // Keyed as ResolveOperation keys a load.
 function loadOneRecord(mdesc: any, op: any): string {
   const ment = mdesc.MethodEntity
-  const opdef = op[ment.opkey]
+  const { op: _named, ...opdef } = op[ment.opkey]
   delete op[ment.opkey]
   ment.why_op.push('one-record')
   opdef.why_op = ment.why_op.join(';')
   ment.opname = 'load'
   ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase()
-  op[ment.opkey] = opdef
+  op[ment.opkey] = 'load' === ment.opkey ? opdef : { ...opdef, op: 'load' }
   return 'load'
 }
 

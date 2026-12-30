@@ -4,6 +4,7 @@ exports.contractTransform = void 0;
 exports.ownGuideOp = ownGuideOp;
 const credential_1 = require("../credential");
 const resolved_1 = require("../resolved");
+const utility_1 = require("../utility");
 const top_1 = require("./top");
 const contractTransform = async (ctx) => {
     const def = ctx.def || {};
@@ -49,11 +50,8 @@ exports.contractTransform = contractTransform;
 // update also holds a promoted PATCH and a create made only of actions, whose
 // guide ops keep their own names: the one with the point's method is its own.
 function ownGuideOp(gpath, opname, method) {
-    const named = gpath?.op?.[opname];
-    if ('update' !== opname || sameMethod(named, method))
-        return named;
-    return ['patch', 'create'].map((name) => gpath?.op?.[name])
-        .find((gop) => sameMethod(gop, method)) ?? named;
+    return (0, utility_1.opsNamed)(gpath, opname, ...('update' === opname ? ['patch', 'create'] : []))
+        .find((gop) => sameMethod(gop, method)) ?? gpath?.op?.[opname];
 }
 function sameMethod(gop, method) {
     return null != gop && String(gop.method ?? '').toUpperCase() === String(method).toUpperCase();

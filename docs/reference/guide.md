@@ -51,7 +51,7 @@ correct [relations and areas](#relations-and-areas).
 | `rename.query` | `{ [orig]: target }` | query argument renames; see [Query, header, and cookie names](#query-header-and-cookie-names) |
 | `rename.header` | `{ [orig]: target }` | header argument renames |
 | `rename.cookie` | `{ [orig]: target }` | cookie argument renames |
-| `op` | `{ [opname]: GuidePathOp }` | operations this path/method produces |
+| `op` | `{ [opname]: GuidePathOp }` | operations this path/method produces, keyed by operation; a second method for one operation has [a key of its own](#two-methods-for-one-operation) |
 
 ### `GuidePathAction`
 
@@ -79,6 +79,7 @@ The comment names the reason:
 | field | type | meaning |
 |-------|------|---------|
 | `method` | `string` | HTTP method (`GET`, `POST`, …) |
+| `op` | `string?` | the operation, where the key isn't one: `load`, `list`, `create`, `update`, `remove`, or `patch` (see [Two methods for one operation](#two-methods-for-one-operation)) |
 | `why_op` | `string[]` | trace of the CRUD classification |
 | `transform.res` | `string` or `list` | response envelope unwrap (e.g. `` `body.planet` ``) when the response wraps the entity, or a struct transform when each item of a list wraps the record; the entity's fields come from the record it reads, whether the base guide or the entry guide sets it (see [Response envelopes](#response-envelopes)) |
 | `transform.req` | `object` or `string` | request envelope wrap when the body wraps the entity; a string names the field a JSON array body is sent from. The base guide never writes it, so it is yours to set (see the model's `t.req`) |
@@ -533,6 +534,12 @@ deployment still reads `body.deployment`, and a component that no route reads
 as its own, such as a restart's result, is read by name as before. The
 `def-routes` tests pin these in both builds, on
 [`ts/test/def/other-record-def.json`](../../ts/test/def/other-record-def.json).
+A property that can also hold a scalar refers to a record and unwraps nothing.
+A Stripe tax id holds its `customer` as an id, or as the whole customer where
+the call asks for it, so `GET /v1/customers/{customer}/tax_ids/{id}` gives the
+tax id. `mayBeScalar` in [`ts/src/utility.ts`](../../ts/src/utility.ts) is the
+test, and the rows of [`test/may-be-scalar.tsv`](../../test/may-be-scalar.tsv)
+pin it in both builds.
 A list reads records, so an object named after the entity yields to the one
 array of records beside it on a page that holds no data of its own, whether
 the page is flat or composed with `allOf`. A random quote that answers with
@@ -973,11 +980,11 @@ An item path here adds one placeholder right after the collection's last
 literal, so a composite key is a path of its own. The methods on other
 entities join the chosen one, and an entity the join empties is removed.
 Where the chosen entity holds the path already, it keeps its own operations
-and actions: a joined operation whose name it has is keyed by its method,
-and a joined action is written switched off with the reason `same-path`. An
-action named for the chosen entity is written switched off with the reason
-`own-collection`, since the path is that entity's own collection. Each
-joined path records `path-methods=<entity>/GET` in its `why_path`, or
+and actions: a joined operation whose name it has is keyed by its method and
+[names its operation](#two-methods-for-one-operation), and a joined action is
+written switched off with the reason `same-path`. An action named for the
+chosen entity is written switched off with the reason `own-collection`, since
+the path is that entity's own collection. Each joined path records `path-methods=<entity>/GET` in its `why_path`, or
 `path-methods=<entity>/majority` where no `GET` decided.
 
 A `PATCH` on `/gauges/{gaugeId}` that answers a `MeterReading` joins
@@ -989,6 +996,45 @@ join, and the rulings tests in
 [`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
 [`go/rulings_test.go`](../../go/rulings_test.go) pin each case on
 [`ts/test/def/path-methods-def.json`](../../ts/test/def/path-methods-def.json).
+
+### Two methods for one operation
+
+A path can have two methods for one operation, such as a `GET` and a `POST`
+that both search. The `GET` has the operation's own key. The `POST` is keyed
+by its method, and its `op` names the operation:
+
+```
+guide: entity: recipient: path: '/recipients/search': op: list: method: 'GET'
+guide: entity: recipient: path: '/recipients/search': op: post: {
+  method: 'POST'
+  op: 'list'
+}
+```
+
+Both are points of `recipient.list`. An entry that names its operation comes
+after the other entries of that operation, whatever its path, so it never
+takes the plain call from one of them. Where it would share a selector,
+[the model names it](./model.md#points-with-one-selector): this `POST` is the
+action `post_search`. A correction for it goes under the same key, as
+`op: post: body: media: 'text/plain'`.
+
+An entry of your own can do the same for a method that the heuristic reads as
+another operation. Switch that operation off on the path, and give the method
+an entry that names the operation you want:
+
+```
+guide: entity: order: path: '/archive/orders': op: create: active: false
+guide: entity: order: path: '/archive/orders': op: post: {
+  method: 'POST'
+  op: 'list'
+  transform: res: '`body.result`'
+}
+```
+
+The `second-method-def.json` cases in
+[`ts/test/rulings.test.ts`](../../ts/test/rulings.test.ts) and
+[`go/rulings_test.go`](../../go/rulings_test.go) pin both on
+[`ts/test/def/second-method-def.json`](../../ts/test/def/second-method-def.json).
 
 ### Collections that share a name
 
@@ -1619,8 +1665,9 @@ complete one.
 
 An action needs a CRUD op beside it on the same path: the op names the slot
 (`load`, `list`, `create`, `update`, `remove`, `patch`) and the action names
-the point within it. An `op` key outside those six is dropped with a warning
-rather than resolved.
+the point within it. An `op` key outside those six needs an `op` that names one
+of them, for [a second method of the path](#two-methods-for-one-operation).
+Without one it is dropped with a warning rather than resolved.
 
 A custom method, a path whose last element ends in `:<verb>` such as
 `/schedules:count` or `/schedules/{scheduleId}:cancel`, reads as its verb

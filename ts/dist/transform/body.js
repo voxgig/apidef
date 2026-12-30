@@ -76,16 +76,10 @@ exports.bodyTransform = bodyTransform;
 // The entry of the point's own op, as ops can share a path and method.
 // A patch the operation pass promotes to update keeps its entry under patch.
 function guideMedia(guide, entname, opname, mpoint) {
-    const gops = guide?.entity?.[entname]?.path?.[mpoint.o]?.op ?? {};
     // update also holds a promoted PATCH and a create made only of actions.
-    for (const name of 'update' === opname ? ['update', 'patch', 'create'] : [opname]) {
-        const gop = gops[name];
-        if (null != gop && (0, utility_1.guideActive)(gop) &&
-            String(gop.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase()) {
-            return { body: textOf(gop.body?.media), response: textOf(gop.response?.media) };
-        }
-    }
-    return {};
+    const gop = (0, utility_1.opsNamed)(guide?.entity?.[entname]?.path?.[mpoint.o], opname, ...('update' === opname ? ['patch', 'create'] : [])).find((op) => (0, utility_1.guideActive)(op) &&
+        String(op?.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase());
+    return null == gop ? {} : { body: textOf(gop.body?.media), response: textOf(gop.response?.media) };
 }
 // Undefined when the operation sends JSON alone.
 function requestBody(def, method, path, media) {

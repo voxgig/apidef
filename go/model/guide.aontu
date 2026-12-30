@@ -65,6 +65,7 @@ guide: entity: &: {
        contract?: {}
        active?: boolean
        method: string
+       op?: 'load' | 'list' | 'create' | 'update' | 'remove' | 'patch'
 
        # Media types chosen over the heuristic's: the request body's, and the response's.
        body?: {

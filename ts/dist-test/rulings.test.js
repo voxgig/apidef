@@ -629,6 +629,26 @@ const RULINGS = [
         },
     },
     {
+        def: 'second-method-def.json',
+        expect: {
+            'GET /archive/orders': 'order list',
+            'GET /orders': 'order list',
+            'GET /recipients/search': 'recipient list search',
+            'GET /recipients/{recipient_id}': 'recipient load',
+            'POST /archive/orders': 'order create',
+            'POST /recipients/search': 'recipient post search',
+        },
+    },
+    {
+        def: 'reference-answer-def.json',
+        expect: {
+            'GET /customers': 'customer list',
+            'GET /customers/{customer}': 'customer load',
+            'GET /customers/{customer}/balance': 'customer load balance',
+            'GET /customers/{customer}/tax_ids/{id}': 'customer load tax_ids',
+        },
+    },
+    {
         def: 'item-download-def.json',
         expect: {
             'GET /shelves/{shelfId}': 'shelf load',
@@ -943,6 +963,28 @@ const RULINGS = [
             .entity.widget.path['/widgets/list'].op;
         node_assert_1.default.strictEqual(ops.list.transform.res, '`body.items`');
         node_assert_1.default.strictEqual(ops.post.transform.res, '`body.data`');
+    });
+    // A path's second method for an operation is a point of it, corrected by its
+    // own guide entry. It never takes the plain call from another path.
+    (0, node_test_1.test)('second-method-def.json points', async () => {
+        const entry = 'guide: entity: order: path: "/archive/orders": op: create: active: false\n' +
+            'guide: entity: order: path: "/archive/orders": op: post: {\n  method: "POST"\n' +
+            '  op: "list"\n  transform: res: "`body.result`"\n  body: media: "text/plain"\n}\n';
+        const bres = await build('second-method-def.json', 'heuristic01', true, { entry });
+        const entities = bres.apimodel.main.kit.entity;
+        const points = (ent) => Object.fromEntries(entities[ent].op.list.points.map((pt) => [pt.m + ' ' + pt.o, [pt.q?.$action ?? '', (pt.q?.exist ?? []).join(), pt.t.res,
+                pt.rb?.media ?? (pt.bf ?? []).join()]]));
+        node_assert_1.default.deepStrictEqual(points('recipient'), {
+            'GET /recipients/search': ['search', '', '`body.result`', ''],
+            'POST /recipients/search': ['post_search', '', '`body.result`', 'conditions,list_id'],
+        });
+        node_assert_1.default.deepStrictEqual(points('order'), {
+            'GET /archive/orders': ['', 'q', '`body.result`', ''],
+            'GET /orders': ['', '', '`body.result`', ''],
+            'POST /archive/orders': ['archive', '', '`body.result`', 'text/plain'],
+        });
+        node_assert_1.default.strictEqual(entities.order.op.create, undefined);
+        node_assert_1.default.deepStrictEqual(bres.ctx.warn.history.map((w) => w.note), []);
     });
     // A create answering 201 and no 200 is typed from its answer as from a 200.
     (0, node_test_1.test)('created-answer-def.json fields', async () => {

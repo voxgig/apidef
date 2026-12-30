@@ -1939,6 +1939,29 @@ function guideActive(node: any): boolean {
 }
 
 
+// The operations of a guide path's op map. An entry that is none of them, a verb such
+// as `merge` or a typo, is dropped WITH A WARNING: guide.aontu is the only correction
+// surface (ADR-002), so a correction that vanishes silently defeats it.
+const GUIDE_OPS = ['load', 'list', 'create', 'update', 'remove', 'patch']
+
+
+// The operation a guide path's op entry is: its key, else the one it names.
+function guideOpName(key: string, gop: any): string {
+  return GUIDE_OPS.includes(key) || 'string' !== typeof gop?.op ? key : gop.op
+}
+
+
+// The op entries of a guide path that are one of the operations, in their order.
+function opsNamed(gpath: any, ...opnames: string[]): any[] {
+  const gops = gpath?.op ?? {}
+  const keys = Object.keys(gops).sort((a: string, b: string) => a < b ? -1 : a > b ? 1 : 0)
+  return opnames.flatMap((opname) => [
+    ...keys.filter((key) => key === opname),
+    ...keys.filter((key) => key !== opname && guideOpName(key, gops[key]) === opname),
+  ]).map((key) => gops[key])
+}
+
+
 // The entries of a guide path's action map that are switched on.
 function activeActions(actions: any): Record<string, any> {
   return Object.fromEntries(Object.entries(actions ?? {})
@@ -2602,6 +2625,14 @@ function isScalarSchema(schema: any): boolean {
   const types = (Array.isArray(schema.type) ? schema.type : [schema.type])
     .filter((type: any) => 'null' !== type)
   return 1 === types.length && SCALAR_TYPES.has(types[0])
+}
+
+
+// A property that may hold a scalar refers to the record it may hold instead.
+function mayBeScalar(propSchema: any): boolean {
+  const prop = collapseScalarAllOf(propSchema)
+  return [prop?.type].flat().some((type: any) => SCALAR_TYPES.has(type)) ||
+    [prop?.oneOf, prop?.anyOf].flat().some((branch: any) => isScalarSchema(collapseScalarAllOf(branch)))
 }
 
 
@@ -3354,6 +3385,9 @@ export {
   paramOf,
   paramNoun,
   guideActive,
+  GUIDE_OPS,
+  guideOpName,
+  opsNamed,
   activeActions,
   authExchangeOp,
   specSecuredByDefault,
@@ -3395,6 +3429,7 @@ export {
   collapseScalarAllOf,
   isEntityWrapperProp,
   isObjectSchema,
+  mayBeScalar,
   itemEnvelopeKey,
   itemEnvelopeTransform,
   itemEnvelopeOf,

@@ -398,6 +398,8 @@ type GuidePathOp = {
   live?: boolean | Record<string, any>
   contract?: Record<string, any>
   method: string
+  // The operation, where the key is none: the path has another method for it.
+  op?: string
   // GraphQL root-field ops carry the operation type instead of relying on
   // an HTTP verb (points still synthesize method 'POST').
   optype?: string

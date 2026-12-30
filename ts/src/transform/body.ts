@@ -5,7 +5,7 @@ import type { TransformResult, Transform } from '../transform'
 import { KIT } from '../types'
 
 import {
-  fieldName, guideActive, isFileType, mergedProperties, mergedRequired, requestWrapperOf,
+  fieldName, guideActive, isFileType, mergedProperties, mergedRequired, opsNamed, requestWrapperOf,
   routeParams, sortedKeys,
 } from '../utility'
 
@@ -104,16 +104,11 @@ function guideMedia(
   opname: string,
   mpoint: ModelPoint,
 ): { body?: string, response?: string } {
-  const gops = guide?.entity?.[entname]?.path?.[mpoint.o]?.op ?? {}
   // update also holds a promoted PATCH and a create made only of actions.
-  for (const name of 'update' === opname ? ['update', 'patch', 'create'] : [opname]) {
-    const gop = gops[name]
-    if (null != gop && guideActive(gop) &&
-      String(gop.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase()) {
-      return { body: textOf(gop.body?.media), response: textOf(gop.response?.media) }
-    }
-  }
-  return {}
+  const gop = opsNamed(guide?.entity?.[entname]?.path?.[mpoint.o],
+    opname, ...('update' === opname ? ['patch', 'create'] : [])).find((op: any) => guideActive(op) &&
+      String(op?.method ?? '').toUpperCase() === String(mpoint.m).toUpperCase())
+  return null == gop ? {} : { body: textOf(gop.body?.media), response: textOf(gop.response?.media) }
 }
 
 
