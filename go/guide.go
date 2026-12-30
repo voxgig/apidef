@@ -2955,7 +2955,7 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		// One record is read with what it inherits, as each Azure resource its id.
 		declared := resprops
 		if opname != "list" {
-			declared = lessStatusLists(partprops)
+			declared = lessRequestProps(partprops)
 		}
 		envelope := envelopePropWith(declared, opname, example)
 		if m := xrefRE.FindStringSubmatch(resref); m != nil &&

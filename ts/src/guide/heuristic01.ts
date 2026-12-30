@@ -12,7 +12,7 @@ import {
   propIsList, statesArray, listItems, literalName, paramOf, paramNoun, recordLists, singleEnvelope,
   authExchangeOp, specSecuredByDefault, itemEnvelopeKey,
   itemEnvelopeTransform, answersPage, pageRecords, holdsPage, answersRecordMap, pageTransform,
-  listingProps, standsAlone, isStatusWord, lessStatusLists,
+  listingProps, standsAlone, isStatusWord, lessRequestProps,
   responseSchema, rangeResponse, cmpNamespace, wordBreaks, jsonContent,
   PARAM_NOUN_SUFFIX_RE,
 } from '../utility'
@@ -1879,7 +1879,7 @@ function responseRead(data: any, mdesc: any, entdesc: any, opname: string):
     // own record is never a page, whatever lists it holds. One record is read
     // with all it inherits, as each Azure resource its `id`.
     const own = null != rescmp && [entdesc.cmp, entdesc.name].includes(cmpRefName(rescmp))
-    const declared = 'list' === opname ? resprops : lessStatusLists(partprops)
+    const declared = 'list' === opname ? resprops : lessRequestProps(partprops)
     const envelope = own ? singleEnvelope(declared, opname) : envelopeProp(declared, opname, example)
     if (envelope) {
       res = '`body.' + envelope + '`'

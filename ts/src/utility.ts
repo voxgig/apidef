@@ -2719,7 +2719,13 @@ function envelopeProp(resprops: any, opname: string, example?: any): string | nu
 
 
 function recordLists(resprops: any): string[] {
-  return keysof(resprops).filter((k: string) => isRecordList(resprops[k]))
+  return keysof(resprops).filter((k: string) => isRecordList(resprops[k]) && !isIncludedList(resprops, k))
+}
+
+
+// JSON:API sends the resources that its `data` refers to in a list beside it.
+function isIncludedList(resprops: any, name: string): boolean {
+  return 'included' === name && null != resprops.data && true === propIsList(resprops[name])
 }
 
 
@@ -2764,7 +2770,7 @@ function singleEnvelope(resprops: any, opname: string): string | null {
   }
 
   let structured = keys.filter((k: string) => isEntityWrapperProp(resprops[k]) &&
-    ('list' !== opname || !isTroubleList(resprops, k)))
+    ('list' !== opname || !(isTroubleList(resprops, k) || isIncludedList(resprops, k))))
 
   // A page's own metadata object, such as Vapi's `metadata` or Neon's
   // `pagination`, sits beside its records and is not a second candidate. A
@@ -2855,10 +2861,29 @@ function isStatusWord(name: string): boolean {
 }
 
 
-// What answers one record, less its lists of errors, messages or warnings.
-// They stay where no member could be the record.
-function lessStatusLists(resprops: any): any {
-  const kept = keysof(resprops).filter((k: string) => true !== propIsList(resprops[k]) || !isStatusWord(k))
+const WRAPPER_RE = /^(data|results?|response|body|payload)$/i
+
+// What describes the request beside such a member, and what repeats it beside `data`.
+const REQUEST_PROPS = new Set([
+  'currenttime', 'errordescription', 'msg', 'responsecode', 'responsemessage',
+  'responsestatus', 'resultcode', 'resultmessage', 'returncode', 'returnmessage',
+  'servertime', 'statuscode', 'statusmessage', 'statusreason', 'statustext',
+  'timeexec', 'timeserver',
+])
+const REPEATED_PROPS = new Set(['action', 'operation', 'resource', 'result', 'service'])
+
+
+// What answers one record, less what describes the request, such as its lists
+// of errors. They stay where no member could be the record.
+function lessRequestProps(resprops: any): any {
+  const wrapper = keysof(resprops).find((k: string) => WRAPPER_RE.test(k) && isObjectSchema(resprops[k]))
+  const describes = (k: string) => {
+    const name = k.toLowerCase().replace(/[_-]/g, '')
+    return true === propIsList(resprops[k]) ? isStatusWord(k) || isIncludedList(resprops, k) :
+      null != wrapper && !isObjectSchema(resprops[k]) &&
+      (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name)))
+  }
+  const kept = keysof(resprops).filter((k: string) => !describes(k))
   return kept.some((k: string) => isEntityWrapperProp(resprops[k]) && !ERRORS_RE.test(k) &&
     !isItemMetaProp(resprops, k)) ? Object.fromEntries(kept.map((k: string) => [k, resprops[k]])) : resprops
 }
@@ -2918,7 +2943,7 @@ function isPageMetaProp(name: string): boolean {
 // The metadata a single item may carry, such as the `info` beside a Disney
 // character. Paging beside an object makes it a page, such as GitHub's
 // attestations by digest beside their page info.
-const ITEM_META_PROPS = new Set(['meta', 'metadata', 'links', 'info'])
+const ITEM_META_PROPS = new Set(['meta', 'metadata', 'links', 'info', 'jsonapi'])
 
 
 // A list under a metadata name is records, as it is on a page.
@@ -2972,7 +2997,7 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/
 // written as a composition, or beside null, lists only beside no such value.
 function listingProps(resprops: any, pathStr: string): string[] {
   const ownData = holdsOwnData(resprops)
-  const arrays = keysof(resprops).filter((k: string) => !isTroubleList(resprops, k) &&
+  const arrays = keysof(resprops).filter((k: string) => !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
     (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])))
   if (0 === arrays.length) {
     return arrays
@@ -3037,7 +3062,7 @@ function composedEnvelopeProp(schema: any, opname: string): string | null {
   }
   const props = mergedProperties(schema)
   if ('list' !== opname) {
-    return strictEnvelopeProp(lessStatusLists(props), opname)
+    return strictEnvelopeProp(lessRequestProps(props), opname)
   }
   return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
     strictEnvelopeProp(props, opname)
@@ -3359,8 +3384,13 @@ function propIsList(schema: any, within: any[] = []): boolean | null {
 }
 
 
+function isAnyObject(schema: any): boolean {
+  return keysof(schema).every((k: string) => ANNOTATION_KEYS.has(k) || ('type' === k && 'object' === schema.type))
+}
+
+
 // The items of the list a schema stands for: of several lists, the items of one
-// component they share, else a choice between those of each.
+// component they share, else a choice between those of each that states any.
 function listItems(schema: any, within: any[] = []): any {
   if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
     return undefined
@@ -3368,8 +3398,10 @@ function listItems(schema: any, within: any[] = []): any {
   if (null != schema.items) {
     return schema.items
   }
-  const found = (shapedMembers(schema) ?? [])
+  const lists = (shapedMembers(schema) ?? [])
     .map((member: any) => listItems(member, [...within, schema])).filter((items: any) => null != items)
+  const told = lists.filter((items: any) => !isAnyObject(items))
+  const found = 0 < told.length ? told : lists
   const ref = found[0]?.['x-ref']
   return 2 > found.length || (null != ref && found.every((items: any) => ref === items['x-ref'])) ?
     found[0] : { oneOf: found }
@@ -3559,7 +3591,7 @@ export {
   envelopeProp,
   standsAlone,
   isStatusWord,
-  lessStatusLists,
+  lessRequestProps,
   strictEnvelopeProp,
   recordLists,
   singleEnvelope,

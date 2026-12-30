@@ -401,8 +401,8 @@ for the whole spec on
 A single-item operation unwraps its response's one nested object only when
 nothing but status or paging properties sits beside it, such as `success`,
 `status` or `request_id`, or the item's own metadata: an object named in
-`ITEM_META_PROPS` (`meta`, `metadata`, `links` or `info`) is not a second
-candidate beside a single item, as it is not beside a page's records, so
+`ITEM_META_PROPS` (`meta`, `metadata`, `links`, `info` or `jsonapi`) is not a
+second candidate beside a single item, as it is not beside a page's records, so
 `{ data, meta }` loads `body.data`, and so does a Disney character's
 `{ info: { count }, data }`. Paging metadata, such as `pagination` or
 `page_info`, makes the response a page, so a create that answers GitHub's
@@ -428,6 +428,22 @@ object named `error` or `errors` is never the item, so a heartbeat of
 `{ error, status, timestamp }` is read whole. An answer whose one list is
 `errors`, such as the errors of a file of code owners, lists them.
 
+More words describe the request beside a record under a wrapper's own name:
+`data`, `result`, `results`, `response`, `body` or `payload`. They are the
+names in `REQUEST_PROPS`, such as `status_code`, `return_message` or
+`error_description`, compared as the paging names are, so an order that
+answers `{ return_code, return_message, result }` loads `body.result`. Beside
+`data` alone, the values of the request that some APIs repeat describe it too:
+`action`, `operation`, `resource`, `result` and `service`. Any other value
+keeps the answer whole, so a session that answers `{ status_code, token, data }`
+keeps its `token`.
+
+JSON:API sends the resources that a record refers to in a list named
+`included`. Beside `data` that list is neither the record nor a page of
+records, so App Store Connect's `{ data, included, links }` loads `body.data`,
+as its list reads `body.data`. A caller who asks for related resources reads
+them with a `body` transform in the entry guide.
+
 A structured property is one that can hold a record: an object, an array, a
 reference, or a composition that could be one. A scalar is data however the
 definition writes it. An `allOf` of one scalar and members that only describe
@@ -451,7 +467,8 @@ list it answers as `allOf[$ref ThingAttributeList, { description }]`. So is a
 `oneOf` or `anyOf` of arrays, beside any `null`, as FastAPI writes an optional
 list, and so is an array whose type list names `null`. An operation that
 answers one is a `list`, and its records' fields come from the items, of each
-array where there are several.
+array where there are several. An array of any object, as in FastAPI's
+`List[Structure] | List[dict]`, adds nothing beside another.
 
 Three readings keep to a plain `type: array`. Beside a value of the answer's
 own, such as the state of a job, a described list of its steps doesn't make the

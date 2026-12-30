@@ -2979,11 +2979,21 @@ func envelopePropWith(resprops map[string]any, opname string, example any) strin
 func recordLists(resprops map[string]any) []string {
 	var out []string
 	for _, k := range sortedKeys(resprops) {
-		if isRecordList(resprops[k]) {
+		if isRecordList(resprops[k]) && !isIncludedList(resprops, k) {
 			out = append(out, k)
 		}
 	}
 	return out
+}
+
+// isIncludedList mirrors ts/src/utility.ts: JSON:API sends the resources that
+// its `data` refers to in a list beside it.
+func isIncludedList(resprops map[string]any, name string) bool {
+	if name != "included" || resprops["data"] == nil {
+		return false
+	}
+	islist, _ := propIsList(resprops[name])
+	return islist
 }
 
 var errorsNameRE = regexp.MustCompile(`(?i)^errors?$`)
@@ -3055,7 +3065,8 @@ func singleEnvelope(resprops map[string]any, opname string) string {
 
 	structured := make([]string, 0, len(resprops))
 	for _, k := range sortedKeys(resprops) {
-		if !isEntityWrapperProp(resprops[k]) || (opname == "list" && isTroubleList(resprops, k)) {
+		if !isEntityWrapperProp(resprops[k]) ||
+			(opname == "list" && (isTroubleList(resprops, k) || isIncludedList(resprops, k))) {
 			continue
 		}
 		structured = append(structured, k)
@@ -3211,7 +3222,7 @@ func isPageMetaProp(name string) bool {
 
 // ITEM_META_PROPS mirrors ts/src/utility.ts: the metadata a single item may
 // carry.
-var ITEM_META_PROPS = map[string]bool{"meta": true, "metadata": true, "links": true, "info": true}
+var ITEM_META_PROPS = map[string]bool{"meta": true, "metadata": true, "links": true, "info": true, "jsonapi": true}
 
 // isItemMetaProp mirrors ts/src/utility.ts: a list under a metadata name is
 // records, as it is on a page.
@@ -3238,12 +3249,46 @@ func isStatusWord(name string) bool {
 	return isEnvelopeStatusProp(name) || isEnvelopeStatusProp(pluralTailRE.ReplaceAllString(name, ""))
 }
 
-// lessStatusLists mirrors ts/src/utility.ts: what answers one record, less its
-// lists of errors, messages or warnings, where a member could be the record.
-func lessStatusLists(resprops map[string]any) map[string]any {
+var wrapperNameRE = regexp.MustCompile(`(?i)^(data|results?|response|body|payload)$`)
+
+// REQUEST_PROPS and REPEATED_PROPS mirror ts/src/utility.ts: what describes the
+// request beside a record under a wrapper's name, and what repeats it beside
+// `data`.
+var REQUEST_PROPS = map[string]bool{
+	"currenttime": true, "errordescription": true, "msg": true, "responsecode": true,
+	"responsemessage": true, "responsestatus": true, "resultcode": true, "resultmessage": true,
+	"returncode": true, "returnmessage": true, "servertime": true, "statuscode": true,
+	"statusmessage": true, "statusreason": true, "statustext": true, "timeexec": true,
+	"timeserver": true,
+}
+var REPEATED_PROPS = map[string]bool{
+	"action": true, "operation": true, "resource": true, "result": true, "service": true,
+}
+
+// lessRequestProps mirrors ts/src/utility.ts: what answers one record, less
+// what describes the request, where a member could be the record.
+func lessRequestProps(resprops map[string]any) map[string]any {
+	wrapper := ""
+	for _, k := range sortedKeys(resprops) {
+		if wrapperNameRE.MatchString(k) && isObjectSchema(resprops[k]) {
+			wrapper = k
+			break
+		}
+	}
+	describes := func(k string) bool {
+		if islist, _ := propIsList(resprops[k]); islist {
+			return isStatusWord(k) || isIncludedList(resprops, k)
+		}
+		if wrapper == "" || isObjectSchema(resprops[k]) {
+			return false
+		}
+		name := envelopePagingSepRE.ReplaceAllString(strings.ToLower(k), "")
+		return REQUEST_PROPS[name] || (strings.EqualFold(wrapper, "data") && REPEATED_PROPS[name])
+	}
+
 	kept, record := map[string]any{}, false
 	for k, prop := range resprops {
-		if islist, _ := propIsList(prop); islist && isStatusWord(k) {
+		if describes(k) {
 			continue
 		}
 		kept[k] = prop
@@ -3301,7 +3346,8 @@ func listingProps(resprops map[string]any, pathStr string) []string {
 	ownData := holdsOwnData(resprops)
 	for _, k := range sortedKeys(resprops) {
 		sch, _ := resprops[k].(map[string]any)
-		if !isTroubleList(resprops, k) && (safeStr(sch["type"]) == "array" || !ownData && statesArray(sch)) {
+		if !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
+			(safeStr(sch["type"]) == "array" || !ownData && statesArray(sch)) {
 			arrays = append(arrays, k)
 		}
 	}
@@ -3396,7 +3442,7 @@ func composedEnvelopeProp(schema any, opname string) string {
 	}
 	props := mergedProperties(sch)
 	if opname != "list" {
-		return strictEnvelopeProp(lessStatusLists(props), opname)
+		return strictEnvelopeProp(lessRequestProps(props), opname)
 	}
 	if props != nil && !holdsOwnData(props) {
 		return envelopeProp(props, opname)
@@ -3788,8 +3834,18 @@ func onlyType(t any) string {
 	return only
 }
 
+func isAnyObject(schema map[string]any) bool {
+	for k := range schema {
+		if !annotationKeys[k] && (k != "type" || safeStr(schema[k]) != "object") {
+			return false
+		}
+	}
+	return true
+}
+
 // listItems mirrors ts/src/utility.ts: the items of the list a schema stands
-// for, or a choice between those of several lists of different components.
+// for, or a choice between those of several lists of different components. A
+// list of any object says nothing beside another.
 func listItems(schema any) map[string]any {
 	return listItemsWithin(schema, nil)
 }
@@ -3804,14 +3860,20 @@ func listItemsWithin(schema any, within []map[string]any) map[string]any {
 		return items
 	}
 	members, _ := shapedMembers(sch)
-	found := []any{}
+	lists, found := []any{}, []any{}
 	for _, member := range members {
 		if items := listItemsWithin(member, append(within, sch)); items != nil {
-			found = append(found, items)
+			lists = append(lists, items)
+			if !isAnyObject(items) {
+				found = append(found, items)
+			}
 		}
 	}
-	if len(found) == 0 {
+	if len(lists) == 0 {
 		return nil
+	}
+	if len(found) == 0 {
+		found = lists
 	}
 	first, _ := found[0].(map[string]any)
 	ref := first["x-ref"]

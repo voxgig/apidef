@@ -91,7 +91,7 @@ exports.itemEnvelopeOf = itemEnvelopeOf;
 exports.envelopeProp = envelopeProp;
 exports.standsAlone = standsAlone;
 exports.isStatusWord = isStatusWord;
-exports.lessStatusLists = lessStatusLists;
+exports.lessRequestProps = lessRequestProps;
 exports.strictEnvelopeProp = strictEnvelopeProp;
 exports.recordLists = recordLists;
 exports.singleEnvelope = singleEnvelope;
@@ -2350,7 +2350,11 @@ function envelopeProp(resprops, opname, example) {
     return null == key && 'list' === opname ? listedRecords(resprops, example) : key;
 }
 function recordLists(resprops) {
-    return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]));
+    return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]) && !isIncludedList(resprops, k));
+}
+// JSON:API sends the resources that its `data` refers to in a list beside it.
+function isIncludedList(resprops, name) {
+    return 'included' === name && null != resprops.data && true === propIsList(resprops[name]);
 }
 const ERRORS_RE = /^errors?$/i;
 // The errors or warnings of a request, beside what answers it: the account in
@@ -2384,7 +2388,7 @@ function singleEnvelope(resprops, opname) {
         return null;
     }
     let structured = keys.filter((k) => isEntityWrapperProp(resprops[k]) &&
-        ('list' !== opname || !isTroubleList(resprops, k)));
+        ('list' !== opname || !(isTroubleList(resprops, k) || isIncludedList(resprops, k))));
     // A page's own metadata object, such as Vapi's `metadata` or Neon's
     // `pagination`, sits beside its records and is not a second candidate. A
     // list under such a name is records, such as Maxio's custom field metadata.
@@ -2455,10 +2459,26 @@ function standsAlone(resprops, name) {
 function isStatusWord(name) {
     return isEnvelopeStatusProp(name) || isEnvelopeStatusProp(name.replace(/s$/i, ''));
 }
-// What answers one record, less its lists of errors, messages or warnings.
-// They stay where no member could be the record.
-function lessStatusLists(resprops) {
-    const kept = (0, struct_1.keysof)(resprops).filter((k) => true !== propIsList(resprops[k]) || !isStatusWord(k));
+const WRAPPER_RE = /^(data|results?|response|body|payload)$/i;
+// What describes the request beside such a member, and what repeats it beside `data`.
+const REQUEST_PROPS = new Set([
+    'currenttime', 'errordescription', 'msg', 'responsecode', 'responsemessage',
+    'responsestatus', 'resultcode', 'resultmessage', 'returncode', 'returnmessage',
+    'servertime', 'statuscode', 'statusmessage', 'statusreason', 'statustext',
+    'timeexec', 'timeserver',
+]);
+const REPEATED_PROPS = new Set(['action', 'operation', 'resource', 'result', 'service']);
+// What answers one record, less what describes the request, such as its lists
+// of errors. They stay where no member could be the record.
+function lessRequestProps(resprops) {
+    const wrapper = (0, struct_1.keysof)(resprops).find((k) => WRAPPER_RE.test(k) && isObjectSchema(resprops[k]));
+    const describes = (k) => {
+        const name = k.toLowerCase().replace(/[_-]/g, '');
+        return true === propIsList(resprops[k]) ? isStatusWord(k) || isIncludedList(resprops, k) :
+            null != wrapper && !isObjectSchema(resprops[k]) &&
+                (REQUEST_PROPS.has(name) || (/^data$/i.test(wrapper) && REPEATED_PROPS.has(name)));
+    };
+    const kept = (0, struct_1.keysof)(resprops).filter((k) => !describes(k));
     return kept.some((k) => isEntityWrapperProp(resprops[k]) && !ERRORS_RE.test(k) &&
         !isItemMetaProp(resprops, k)) ? Object.fromEntries(kept.map((k) => [k, resprops[k]])) : resprops;
 }
@@ -2503,7 +2523,7 @@ function isPageMetaProp(name) {
 // The metadata a single item may carry, such as the `info` beside a Disney
 // character. Paging beside an object makes it a page, such as GitHub's
 // attestations by digest beside their page info.
-const ITEM_META_PROPS = new Set(['meta', 'metadata', 'links', 'info']);
+const ITEM_META_PROPS = new Set(['meta', 'metadata', 'links', 'info', 'jsonapi']);
 // A list under a metadata name is records, as it is on a page.
 function isItemMetaProp(resprops, name) {
     return ITEM_META_PROPS.has(name.toLowerCase().replace(/[_-]/g, '')) &&
@@ -2543,7 +2563,7 @@ const ID_FIELD_RE = /^(id|ID|Id)$|_(id|ID)$|[a-z0-9](Id|ID)$/;
 // written as a composition, or beside null, lists only beside no such value.
 function listingProps(resprops, pathStr) {
     const ownData = holdsOwnData(resprops);
-    const arrays = (0, struct_1.keysof)(resprops).filter((k) => !isTroubleList(resprops, k) &&
+    const arrays = (0, struct_1.keysof)(resprops).filter((k) => !isTroubleList(resprops, k) && !isIncludedList(resprops, k) &&
         (ownData ? 'array' === resprops[k]?.type : statesArray(resprops[k])));
     if (0 === arrays.length) {
         return arrays;
@@ -2598,7 +2618,7 @@ function composedEnvelopeProp(schema, opname) {
     }
     const props = mergedProperties(schema);
     if ('list' !== opname) {
-        return strictEnvelopeProp(lessStatusLists(props), opname);
+        return strictEnvelopeProp(lessRequestProps(props), opname);
     }
     return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
         strictEnvelopeProp(props, opname);
@@ -2852,8 +2872,11 @@ function propIsList(schema, within = []) {
     }
     return null != schema.items || statesArray(schema);
 }
+function isAnyObject(schema) {
+    return (0, struct_1.keysof)(schema).every((k) => ANNOTATION_KEYS.has(k) || ('type' === k && 'object' === schema.type));
+}
 // The items of the list a schema stands for: of several lists, the items of one
-// component they share, else a choice between those of each.
+// component they share, else a choice between those of each that states any.
 function listItems(schema, within = []) {
     if (null == schema || 'object' !== typeof schema || within.includes(schema)) {
         return undefined;
@@ -2861,8 +2884,10 @@ function listItems(schema, within = []) {
     if (null != schema.items) {
         return schema.items;
     }
-    const found = (shapedMembers(schema) ?? [])
+    const lists = (shapedMembers(schema) ?? [])
         .map((member) => listItems(member, [...within, schema])).filter((items) => null != items);
+    const told = lists.filter((items) => !isAnyObject(items));
+    const found = 0 < told.length ? told : lists;
     const ref = found[0]?.['x-ref'];
     return 2 > found.length || (null != ref && found.every((items) => ref === items['x-ref'])) ?
         found[0] : { oneOf: found };

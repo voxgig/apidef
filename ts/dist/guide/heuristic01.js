@@ -1468,7 +1468,7 @@ function responseRead(data, mdesc, entdesc, opname) {
         // own record is never a page, whatever lists it holds. One record is read
         // with all it inherits, as each Azure resource its `id`.
         const own = null != rescmp && [entdesc.cmp, entdesc.name].includes((0, utility_2.cmpRefName)(rescmp));
-        const declared = 'list' === opname ? resprops : (0, utility_1.lessStatusLists)(partprops);
+        const declared = 'list' === opname ? resprops : (0, utility_1.lessRequestProps)(partprops);
         const envelope = own ? (0, utility_1.singleEnvelope)(declared, opname) : (0, utility_1.envelopeProp)(declared, opname, example);
         if (envelope) {
             res = '`body.' + envelope + '`';
