@@ -571,13 +571,13 @@ in [`ts/src/utility.ts`](../../ts/src/utility.ts) is the rule, and the rows of
 `transform.page` also names the parameters that ask the operation for a page.
 They are among its query parameters and the fields of its body. `param` holds
 each under the part it takes, and only where the definition gives it another
-name than the part's own:
+name than that of the part:
 
 | `param` | the parameter that takes | names, preferred first |
 |---|---|---|
 | `page` | the number of a page | `page`, `page_number`, `page_no`, `page_num`, `current_page`, `page[number]` |
 | `limit` | how many records a page may hold | `limit`, `per_page`, `page_size`, `page[size]`, `page[limit]`, `max_results`, `max_items`, `items_per_page`, `results_per_page`, `page_limit`, `$top` |
-| `cursor` | the cursor an answer gave | the name of the role's own place, less a leading `next`, else the one parameter whose name says it takes a cursor |
+| `cursor` | the cursor an answer gave | the name of the place that the `cursor` role has, less a leading `next`, else the one parameter whose name says it takes a cursor |
 
 So a list that answers `nextPageToken` and declares `pageToken` and `pageSize`
 gives `param: { cursor: "pageToken", limit: "pageSize" }`. A plain `size`,
