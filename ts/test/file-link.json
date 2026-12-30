@@ -45,6 +45,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -107,6 +108,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -152,6 +154,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -225,6 +228,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -295,6 +299,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -357,6 +362,7 @@
             }
           ]
         },
+        "report.create POST /reports/{report_id}/upload_done": null,
         "report.create POST /reports/{report_id}/upload_url": {
           "link": [
             {
@@ -368,6 +374,94 @@
                 "Content-Type": "headers.type"
               },
               "digest": "sha256"
+            }
+          ]
+        },
+        "report.list GET /reports": null,
+        "report.load GET /reports/{report_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "what an upload sends, and what completes it",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": { send: headers: \"x-ms-blob-type\": \"BlockBlob\", complete: { op: \"create\", action: \"upload_done\", fields: { upload_id: \"upload_id\" } } }\nguide: entity: page: path: \"/pages/{page_id}\": op: load: link: \"cover_upload_url\": { active: true, send: { method: \"POST\", file: \"image\" }, media: \"image/png\" }\n",
+      "points": {
+        "note.load GET /notes/{note_id}": null,
+        "page.load GET /pages/{page_id}": {
+          "link": [
+            {
+              "url": "cover_upload_url",
+              "slot": "cover",
+              "dir": "write",
+              "send": {
+                "method": "POST",
+                "file": "image"
+              },
+              "media": "image/png"
+            }
+          ]
+        },
+        "photo.load GET /photos/{photo_id}": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "photo.update PUT /photos/{photo_id}/content": {
+          "max": 1048576,
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "content",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports": {
+          "link": [
+            {
+              "url": "download_url",
+              "slot": "",
+              "dir": "read",
+              "expires": "expires_at"
+            }
+          ]
+        },
+        "report.create POST /reports/{report_id}/upload_done": null,
+        "report.create POST /reports/{report_id}/upload_url": {
+          "link": [
+            {
+              "url": "url",
+              "slot": "",
+              "dir": "write",
+              "expires": "expires_in",
+              "method": "method",
+              "headers": "headers",
+              "send": {
+                "headers": {
+                  "x-ms-blob-type": "BlockBlob"
+                }
+              },
+              "complete": {
+                "op": "create",
+                "action": "upload_done",
+                "fields": {
+                  "upload_id": "upload_id"
+                }
+              }
             }
           ]
         },
@@ -395,6 +489,37 @@
       "name": "an origin with a path",
       "guide": "guide: entity: page: path: \"/pages/{page_id}\": op: load: link: \"cover_upload_url\": { active: true, origins: [\"https://files.example.com/v1\"] }\n",
       "error": "@voxgig/apidef: guide: link `cover_upload_url` of page load /pages/{page_id}: origin `https://files.example.com/v1` is not a scheme and a host, as in `https://files.example.com`"
+    },
+    {
+      "name": "a completion with no operation",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": complete: action: \"upload_done\"\n",
+      "error": "@voxgig/apidef: guide: link `url` of report create /reports/{report_id}/upload_url: complete has no op, so nothing says what tells the API that the file has arrived"
+    }
+  ],
+  "warned": [
+    {
+      "name": "a completion the entity has",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": complete: { op: \"create\", action: \"upload_done\" }\n",
+      "notes": []
+    },
+    {
+      "name": "a completion with no action",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": complete: op: \"create\"\n",
+      "notes": []
+    },
+    {
+      "name": "a completion by an operation the entity lacks",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": complete: op: \"update\"\n",
+      "notes": [
+        "Link url of POST /reports/{report_id}/upload_url on entity=report op=create is completed by op=update, which the entity does not have, so nothing tells the API that the file has arrived. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion by an action the operation lacks",
+      "guide": "guide: entity: report: path: \"/reports/{report_id}/upload_url\": op: create: link: \"url\": complete: { op: \"create\", action: \"uploaded\" }\n",
+      "notes": [
+        "Link url of POST /reports/{report_id}/upload_url on entity=report op=create is completed by op=create $action=uploaded, which the entity does not have, so nothing tells the API that the file has arrived. Name another in guide.aontu."
+      ]
     }
   ]
 }

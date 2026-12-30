@@ -62,6 +62,7 @@ const selectTransform: Transform = async function(
         warnSharedSelectors(ctx, ment, mop)
       }
     })
+    warnCompletions(ctx, ment)
 
     msg += ment.name + ' '
   })
@@ -292,6 +293,29 @@ function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
       points,
     })
   }
+}
+
+
+// The operation a link's guide entry says completes an upload, where the entity has no such one.
+function warnCompletions(ctx: any, ment: ModelEntity) {
+  each(ment.op, (mop: ModelOp) => {
+    each(mop.points, (mpoint: ModelPoint) => {
+      for (const { url, complete } of mpoint.bn?.link ?? []) {
+        const points = ment.op[complete?.op as OpName]?.points ?? []
+        if (null == complete || points.some((other) => complete.action === other.q.$action)) continue
+        ctx.warn?.({
+          note: `Link ${url} of ${mpoint.m} ${mpoint.o} on entity=${ment.name} op=${mop.name}` +
+            ` is completed by op=${complete.op}` +
+            (null == complete.action ? '' : ` $action=${complete.action}`) +
+            ', which the entity does not have, so nothing tells the API that the file has arrived.' +
+            ' Name another in guide.aontu.',
+          entity: ment.name,
+          op: mop.name,
+          link: url,
+        })
+      }
+    })
+  })
 }
 
 

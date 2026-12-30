@@ -27,6 +27,10 @@ var linkHTTPMethods = []string{"GET", "PUT", "POST", "PATCH"}
 
 var linkOriginRE = regexp.MustCompile(`(?i)^https?://[^/?#@\s]+$`)
 
+var linkFactNames = []string{
+	"expires", "method", "headers", "fields", "digest", "session", "origins", "send", "complete", "media",
+}
+
 var linkCamelRE = regexp.MustCompile(`([a-z0-9])([A-Z])`)
 var linkAcronymRE = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
 var linkSplitRE = regexp.MustCompile(`[^A-Za-z0-9]+`)
@@ -370,16 +374,13 @@ func linkFacts(url string, value any) map[string]any {
 		return nil
 	}
 	out := map[string]any{"url": url, "slot": safeStr(link["slot"]), "dir": dir}
-	for _, key := range []string{"expires", "method", "fields", "digest", "session", "headers"} {
-		if text := safeStr(link[key]); text != "" {
-			out[key] = text
+	for _, key := range linkFactNames {
+		text, isText := link[key].(string)
+		fields, _ := link[key].(map[string]any)
+		list, _ := link[key].([]any)
+		if isText && text != "" || 0 < len(fields) || 0 < len(list) {
+			out[key] = link[key]
 		}
-	}
-	if headers, ok := link["headers"].(map[string]any); ok && 0 < len(headers) {
-		out["headers"] = headers
-	}
-	if origins, ok := link["origins"].([]any); ok && 0 < len(origins) {
-		out["origins"] = origins
 	}
 	return out
 }
@@ -429,6 +430,9 @@ func linkErrors(guide map[string]any) []string {
 					where := fmt.Sprintf("link `%s` of %s %s %s: ", url, ename, key, pathStr)
 					if link["dir"] != "read" && link["dir"] != "write" {
 						errs = append(errs, where+"no dir, so nothing says whether it reads a file or writes one")
+					}
+					if complete, ok := link["complete"].(map[string]any); ok && complete["op"] == nil {
+						errs = append(errs, where+"complete has no op, so nothing says what tells the API that the file has arrived")
 					}
 					origins, _ := link["origins"].([]any)
 					for _, origin := range origins {

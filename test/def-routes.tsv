@@ -300,6 +300,7 @@ file-link-def.json	GET /photos/{photo_id}	photo	true	load		photo_id->id
 file-link-def.json	GET /reports	report	true	list				
 file-link-def.json	GET /reports/{report_id}	report	true	load		report_id->id		
 file-link-def.json	POST /reports	report	true	create				
+file-link-def.json	POST /reports/{report_id}/upload_done	report	true	create	upload_done	report_id->id		
 file-link-def.json	POST /reports/{report_id}/upload_url	report	true	create	upload_url	report_id->id		-1//signed<response
 file-link-def.json	PUT /photos/{photo_id}/content	photo	true	update	content	photo_id->id		
 file-slot-def.json	DELETE /uploads/{upload_id}	upload	true	remove		upload_id->id		

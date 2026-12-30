@@ -87,6 +87,17 @@ guide: entity: &: {
          digest?: string | false
          session?: string | false
          origins?: [ &: string ]
+         send?: {
+           method?: string
+           headers?: { &: string }
+           file?: string
+         }
+         complete?: {
+           op?: 'load' | 'list' | 'create' | 'update' | 'remove' | 'patch'
+           action?: string
+           fields?: { &: string }
+         }
+         media?: string
        }
 
        transform?: {

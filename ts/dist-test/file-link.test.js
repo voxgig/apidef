@@ -108,6 +108,14 @@ function facts(entities) {
             node_assert_1.default.deepStrictEqual(bres.err.errs().map((err) => err.message), [one.error]);
         });
     }
+    for (const one of EXPECTED.warned) {
+        (0, node_test_1.test)(one.name, async () => {
+            const bres = await build(one.guide);
+            node_assert_1.default.strictEqual(bres.ok, true, String(bres.err?.message));
+            const notes = bres.ctx.warn.history.map((entry) => entry.note);
+            node_assert_1.default.deepStrictEqual(notes.filter((note) => note.startsWith('Link ')), one.notes);
+        });
+    }
     (0, node_test_1.test)('the guide says what the definition shows', async () => {
         const bres = await build('');
         const lines = Fs.readFileSync(Path.join(bres.folder, 'guide', 'base-guide.aontu'), 'utf8').split('\n');
@@ -135,6 +143,7 @@ function facts(entities) {
         node_assert_1.default.doesNotThrow(() => unify(report.op.load.points[0].bn.link));
         node_assert_1.default.throws(() => unify([{ url: 'download_url', slot: '', dir: 'both' }]), /points\.0\.bn\.link\.0\.dir/);
         node_assert_1.default.throws(() => unify({ url: 'download_url', slot: '', dir: 'read' }), /points\.0\.bn\.link/);
+        node_assert_1.default.throws(() => unify([{ url: 'url', slot: '', dir: 'write', send: { file: true } }]), /points\.0\.bn\.link\.0\.send\.file/);
     });
 });
 //# sourceMappingURL=file-link.test.js.map

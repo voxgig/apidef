@@ -1165,6 +1165,9 @@ record's `asset`.
 | `digest` | `string?` | the path of a SHA-256 or SHA-512 of the bytes the link gives |
 | `session` | `string?` | the dialect of the upload session the URL opens, such as `graph` |
 | `origins` | `string[]?` | the origins, besides the API's own, where the URL takes the API's credential |
+| `send` | `{ method?, headers?, file? }` | what every upload to the URL sends where no answer says it: the HTTP method, the value of each header by its name, and the name of the form field that holds the file |
+| `complete` | `{ op, action?, fields? }` | the entity's operation to call once the file has arrived, with its `$action`, and the path of each argument's value by the argument's name |
+| `media` | `string?` | the media type of the file, for a slot that no operation declares |
 
 A URL is a secret of its own: whoever holds it can read or write the file
 until it expires. The API's credential goes with it to the API's own origins
@@ -1172,13 +1175,16 @@ and those `origins` lists, and to no other.
 
 The guide sets or refuses each fact, as
 [Links to a file](./guide.md#links-to-a-file) describes, and a link it
-leaves switched off is not listed.
+leaves switched off is not listed. A definition says nothing of the last
+four, so a link has them only where the guide states them.
 
 ```jsonic
 # GET /reports/{report_id}
 bn: { link: [ { url: "download_url", slot: "", dir: "read", expires: "expires_at" } ] }
 # POST /reports/{report_id}/upload_url
 bn: { link: [ { url: "url", slot: "", dir: "write", expires: "expires_in", method: "method", headers: "headers" } ] }
+# The same, where the API waits to be told that the file has arrived
+bn: { link: [ { url: "url", slot: "", dir: "write", complete: { op: "create", action: "upload_done", fields: { upload_id: "id" } } } ] }
 ```
 
 ### `ModelServer`

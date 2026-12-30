@@ -96,6 +96,16 @@ describe('file-link', () => {
   }
 
 
+  for (const one of EXPECTED.warned) {
+    test(one.name, async () => {
+      const bres = await build(one.guide)
+      assert.strictEqual(bres.ok, true, String(bres.err?.message))
+      const notes = bres.ctx.warn.history.map((entry: any) => entry.note)
+      assert.deepStrictEqual(notes.filter((note: string) => note.startsWith('Link ')), one.notes)
+    })
+  }
+
+
   test('the guide says what the definition shows', async () => {
     const bres = await build('')
     const lines = Fs.readFileSync(Path.join(bres.folder, 'guide', 'base-guide.aontu'), 'utf8').split('\n')
@@ -128,6 +138,8 @@ describe('file-link', () => {
     assert.doesNotThrow(() => unify(report.op.load.points[0].bn.link))
     assert.throws(() => unify([{ url: 'download_url', slot: '', dir: 'both' }]), /points\.0\.bn\.link\.0\.dir/)
     assert.throws(() => unify({ url: 'download_url', slot: '', dir: 'read' }), /points\.0\.bn\.link/)
+    assert.throws(() => unify([{ url: 'url', slot: '', dir: 'write', send: { file: true } }]),
+      /points\.0\.bn\.link\.0\.send\.file/)
   })
 
 })

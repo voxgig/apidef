@@ -28,6 +28,10 @@ const HTTP_METHODS = ['GET', 'PUT', 'POST', 'PATCH']
 
 const ORIGIN_RE = /^https?:\/\/[^/?#@\s]+$/i
 
+const LINK_FACTS = [
+  'expires', 'method', 'headers', 'fields', 'digest', 'session', 'origins', 'send', 'complete', 'media',
+] as const
+
 
 type Held = { at: string, props: Record<string, any> }
 
@@ -236,20 +240,13 @@ function linkFacts(url: string, link: GuideLink): ModelLink | undefined {
   if (!guideActive(link) || ('read' !== link.dir && 'write' !== link.dir)) {
     return undefined
   }
-  const out: ModelLink = { url, slot: 'string' === typeof link.slot ? link.slot : '', dir: link.dir }
-  for (const key of ['expires', 'method', 'fields', 'digest', 'session'] as const) {
+  const out: any = { url, slot: 'string' === typeof link.slot ? link.slot : '', dir: link.dir }
+  for (const key of LINK_FACTS) {
     const value = link[key]
-    if ('string' === typeof value && '' !== value) {
+    if ('string' === typeof value ? '' !== value :
+      null != value && 'object' === typeof value && 0 < Object.keys(value).length) {
       out[key] = value
     }
-  }
-  const headers = link.headers
-  if ('string' === typeof headers ? '' !== headers :
-    null != headers && 'object' === typeof headers && 0 < Object.keys(headers).length) {
-    out.headers = headers as string | Record<string, string>
-  }
-  if (Array.isArray(link.origins) && 0 < link.origins.length) {
-    out.origins = link.origins
   }
   return out
 }
@@ -287,6 +284,9 @@ function linkErrors(guide: any): string[] {
           const where = `link \`${url}\` of ${ename} ${key} ${pathStr}: `
           if ('read' !== links[url]?.dir && 'write' !== links[url]?.dir) {
             errs.push(where + 'no dir, so nothing says whether it reads a file or writes one')
+          }
+          if (null != links[url]?.complete && null == links[url].complete.op) {
+            errs.push(where + 'complete has no op, so nothing says what tells the API that the file has arrived')
           }
           const origins = Array.isArray(links[url]?.origins) ? links[url].origins : []
           for (const origin of origins.filter((one: string) => !ORIGIN_RE.test(one))) {
