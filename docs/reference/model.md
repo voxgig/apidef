@@ -642,7 +642,7 @@ list. Required attributes use one character; optional metadata uses two.
 | `r` | `{ param, query, header, cookie }` | argument renames, keyed by original name |
 | `g` | `{ params, query, header, cookie }` | argument lists using `%point-args` |
 | `q` | `{ exist: string[], $action? }` | how a call selects this point: its path parameters and required arguments, the field a required JSON array body is sent from, and its action |
-| `t` | `{ req, res, page? }` | request/response envelope handling (defaults `` `reqdata` `` / `` `body` ``, and `` `reqdata.<field>` `` for a JSON array body); a list's `page` holds body paths to its page's `total`, `cursor`, `more` flag and `next` link, the number of `pages` and the `size` of each, as the guide's `transform.page` names them |
+| `t` | `{ req, res, page? }` | request/response envelope handling (defaults `` `reqdata` `` / `` `body` ``, and `` `reqdata.<field>` `` for a JSON array body); a list's `page` holds body paths to its page's `total`, `cursor`, `more` flag and `next` link, the number of `pages` and the `size` of each, `param` the parameters that ask for a page by its number, size or cursor, and `start` the first page's number where it is zero, as the guide's `transform.page` names them |
 | `rb` | `ModelBody?` | the request body's media type and encoding, present only when the body is not JSON alone |
 | `bf` | `string[]` or `false`, optional | the [properties a JSON request body declares](#request-body-fields), named as the entity's fields are; `false` when it declares none |
 | `br` | `string[]` or `false`, optional | the names in `bf` that [the body requires](#what-a-request-body-requires); `false` when it requires none |

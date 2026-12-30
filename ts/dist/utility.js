@@ -91,6 +91,7 @@ exports.itemEnvelopeOf = itemEnvelopeOf;
 exports.envelopeProp = envelopeProp;
 exports.standsAlone = standsAlone;
 exports.isStatusWord = isStatusWord;
+exports.describesAnswer = describesAnswer;
 exports.lessRequestProps = lessRequestProps;
 exports.strictEnvelopeProp = strictEnvelopeProp;
 exports.recordLists = recordLists;
@@ -99,7 +100,10 @@ exports.envelopeItemRef = envelopeItemRef;
 exports.composedEnvelopeProp = composedEnvelopeProp;
 exports.pageRecords = pageRecords;
 exports.holdsPage = holdsPage;
+exports.holdsPagePosition = holdsPagePosition;
+exports.holdsOwnData = holdsOwnData;
 exports.pageTransform = pageTransform;
+exports.pageParams = pageParams;
 exports.answersPage = answersPage;
 exports.listingProps = listingProps;
 exports.answersRecordMap = answersRecordMap;
@@ -2352,10 +2356,11 @@ function envelopeProp(resprops, opname, example) {
 function recordLists(resprops) {
     return (0, struct_1.keysof)(resprops).filter((k) => isRecordList(resprops[k]) && !isIncluded(resprops, k));
 }
-// What `data` refers to goes beside it: in JSON:API a list, in the Twitter API an object.
+// Beside the data: what OData adds, and what `data` refers to, in JSON:API a list, in the Twitter API an object.
 function isIncluded(resprops, name) {
-    return null != resprops.data && ('included' === name ? true === propIsList(resprops[name]) :
-        'includes' === name && isObjectSchema(resprops[name]));
+    return ODATA_NAME_RE.test(name) || (null != resprops.data &&
+        ('included' === name ? true === propIsList(resprops[name]) :
+            'includes' === name && isObjectSchema(resprops[name])));
 }
 const ERRORS_RE = /^errors?$/i;
 // The errors or warnings of a request, beside what answers it: the account in
@@ -2371,7 +2376,7 @@ function isTroubleList(resprops, name) {
 function listedRecords(resprops, example) {
     const lists = recordLists(resprops).filter((k) => !isTroubleList(resprops, k));
     if (lists.length < 2) {
-        return lists[0] ?? null;
+        return lists[0] ?? openList(resprops);
     }
     const refs = new Set(lists.map((k) => listItems(resprops[k])?.['x-ref']));
     if (1 === refs.size && null != [...refs][0]) {
@@ -2382,6 +2387,13 @@ function listedRecords(resprops, example) {
     }
     const status = (k) => isEnvelopeStatusProp(k) || isEnvelopeStatusProp(k.replace(/s$/i, ''));
     return lists.find((k) => !isPageMetaProp(k) && !status(k)) ?? lists[0];
+}
+// The one array of a page that does not say what it holds, as OpenAQ's `results`.
+function openList(resprops) {
+    const key = (0, struct_1.keysof)(resprops).find((k) => true === propIsList(resprops[k]));
+    const said = (k) => 'items' !== k && !ANNOTATION_KEYS.has(k);
+    return null != key && !isStatusWord(key) && holdsPage(resprops) &&
+        !(0, struct_1.keysof)(listItems(resprops[key]) ?? {}).some(said) ? key : null;
 }
 function singleEnvelope(resprops, opname) {
     const keys = (0, struct_1.keysof)(resprops);
@@ -2448,8 +2460,11 @@ const ENVELOPE_STATUS_PROPS = new Set([
     'errormessage', 'requestid', 'timestamp', 'took', 'version', 'apiversion',
     'warning',
 ]);
+// The names OData keeps for what describes an answer, such as `@odata.count`.
+const ODATA_NAME_RE = /@[a-z]+\.|^odata\./i;
 function isEnvelopeStatusProp(name) {
-    return ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
+    return ODATA_NAME_RE.test(name) ||
+        ENVELOPE_STATUS_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
 }
 // Whether only status, paging and metadata stand beside a member, whatever
 // shape they have.
@@ -2492,7 +2507,8 @@ const ENVELOPE_PAGING_PROPS = new Set([
     'nextpagetoken', 'nexttoken', 'nexturl', 'previous', 'prev',
     'previouscursor', 'prevcursor', 'previouspage', 'prevpage', 'previousurl',
     'prevurl', 'hasmore', 'hasnext', 'hasprevious', 'object', 'url',
-    'currentpage', 'marker', 'nextmarker', 'istruncated', 'maxitems', 'maxresults', 'position',
+    'currentpage', 'marker', 'nextmarker', 'prevmarker', 'pagetoken', 'istruncated',
+    'maxitems', 'maxresults', 'position', 'totalelements', 'totalentries', 'totalrecords',
 ]);
 function isEnvelopePagingProp(name) {
     return ENVELOPE_PAGING_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
@@ -2537,10 +2553,14 @@ const PAGE_POSITION_PROPS = new Set([
     'cursor', 'next', 'nextcursor', 'nextpage', 'nextpagetoken', 'nexttoken',
     'nexturl', 'previous', 'prev', 'previouscursor', 'prevcursor',
     'previouspage', 'prevpage', 'previousurl', 'prevurl', 'hasmore', 'hasnext',
-    'hasprevious',
+    'hasprevious', 'nextmarker', 'prevmarker', 'pagetoken', 'startat', 'startindex',
+    'nextlink', 'prevlink', 'previouslink',
 ]);
+function isPagePositionProp(name) {
+    return PAGE_POSITION_PROPS.has(name.toLowerCase().replace(/[_-]/g, ''));
+}
 function holdsPagePosition(resprops) {
-    return (0, struct_1.keysof)(resprops).some((k) => PAGE_POSITION_PROPS.has(k.toLowerCase().replace(/[_-]/g, '')) &&
+    return (0, struct_1.keysof)(resprops).some((k) => isPagePositionProp(k) &&
         !isObjectSchema(resprops[k]) && true !== propIsList(resprops[k]));
 }
 // Paging, the page's own metadata, or a count that describes the page, such
@@ -2612,9 +2632,8 @@ function strictEnvelopeProp(props, opname) {
 }
 // The envelope of a schema composed with allOf, such as Lob's list,
 // allOf[list, {data: [...]}]. Only the strict rules apply: most composed
-// schemas are records, and a record's one object is its data. A page with no
-// data of its own is the exception, such as Neon's branches beside their
-// annotations, and reads its one list of records as a plain page does.
+// schemas are records, and a record's one object is its data. A page, such as
+// Neon's branches or Spotify's tracks, reads its records as a plain one does.
 function composedEnvelopeProp(schema, opname) {
     if (null == schema || 'object' !== typeof schema || !Array.isArray(schema.allOf)) {
         return null;
@@ -2623,14 +2642,14 @@ function composedEnvelopeProp(schema, opname) {
     if ('list' !== opname) {
         return strictEnvelopeProp(lessRequestProps(props), opname);
     }
-    return null != props && !holdsOwnData(props) ? envelopeProp(props, opname) :
-        strictEnvelopeProp(props, opname);
+    const page = null != props && (!holdsOwnData(props) || (null == props.id && holdsPagePosition(props)));
+    return (page ? envelopeProp : strictEnvelopeProp)(props, opname);
 }
 // The list of records a page response holds: the response itself when it is
 // a list of records, else the one list of them a list unwraps, beside nothing
 // but status, paging and the page's own metadata. An `id` beside the list
 // makes the response a record that holds one, and answers no page.
-function pageRecords(schema) {
+function pageRecords(schema, beside = isEnvelopePageProp) {
     if (null == schema || 'object' !== typeof schema) {
         return null;
     }
@@ -2644,28 +2663,51 @@ function pageRecords(schema) {
     if (null == key || null == props || null != props.id || !isRecordList(props[key])) {
         return null;
     }
-    return (0, struct_1.keysof)(props).every((k) => k === key || isEnvelopePageProp(k) || isEnvelopeStatusProp(k)) ? props[key] : null;
+    return (0, struct_1.keysof)(props).every((k) => k === key || beside(k) || isEnvelopeStatusProp(k)) ? props[key] : null;
 }
 // Properties holding one list beside nothing but status, paging and the page's
 // own metadata are a page, whatever its items are, such as a page of names.
 function holdsPage(props) {
     const keys = (0, struct_1.keysof)(props ?? {});
     const lists = keys.filter((k) => true === propIsList(props[k]));
-    return 1 === lists.length && keys.every((k) => k === lists[0] || isEnvelopePageProp(k) || isEnvelopeStatusProp(k));
+    return 1 === lists.length && keys.every((k) => k === lists[0] || isPageProp(k) || isEnvelopeStatusProp(k));
+}
+// What a page states beside its records, by more names than an entity is named past.
+function isPageProp(name) {
+    return isEnvelopePageProp(name) || isPagePositionProp(name) || isPageRoleName(name);
 }
 // The names that hold each part of a page's metadata, preferred first.
 const PAGE_ROLES = [
-    ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'count']],
-    ['cursor', ['nextcursor', 'cursor', 'nextpagetoken', 'nexttoken', 'endcursor']],
-    ['more', ['hasmore', 'hasnext', 'hasnextpage']],
-    ['next', ['next', 'nexturl', 'nextlink', 'nextpageurl']],
-    ['pages', ['totalpages', 'pagecount', 'lastpage', 'numpages', 'pages']],
-    ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit']],
+    ['total', ['total', 'totalcount', 'totalresults', 'totalitems', 'totalhits', 'totalelements', 'totalentries',
+            'totalrecords', 'totalrecordcount', 'totalrowcount', 'totalrows', 'totalsize', 'itemstotal', 'count']],
+    ['cursor', ['nextcursor', 'cursor', 'nextpagetoken', 'nexttoken', 'endcursor', 'nextmarker',
+            'nextcontinuationtoken', 'continuationtoken', 'continue', 'skiptoken', 'pagetoken', 'marker']],
+    ['more', ['hasmore', 'hasnext', 'hasnextpage', 'hasmoreresults', 'istruncated']],
+    ['next', ['next', 'nexturl', 'nextlink', 'nextpageurl', 'nextpageuri', 'nextpagelink', 'nextpageapi',
+            'nexthref', 'nexturi', '@odata.nextlink', 'odata.nextlink']],
+    ['pages', ['totalpages', 'pagecount', 'lastpage', 'numpages', 'pages', 'pagestotal', 'pagetotal']],
+    ['size', ['pagesize', 'perpage', 'itemsperpage', 'limit', 'resultsperpage', 'pagelen']],
 ];
 exports.PAGE_ROLES = PAGE_ROLES;
+const PAGE_HOLDER_RE = /^(meta|links|page|range)$|(metadata|pagination|paging|page(info|meta|details))$/;
+// Preferred first; a plain size asks for a page only as a number.
+const PAGE_NUMBER_PARAMS = ['page', 'pagenumber', 'pageno', 'pagenum', 'currentpage', 'page[number]'];
+const PAGE_SIZE_PARAMS = ['limit', 'perpage', 'pagesize', 'page[size]', 'page[limit]', 'maxresults', 'maxitems',
+    'itemsperpage', 'resultsperpage', 'pagelimit', '$top'];
+const PLAIN_SIZE_PARAMS = ['size', 'count', 'take', 'top', 'rows', 'max'];
+const PAGE_CURSOR_PARAMS = ['cursor', 'pagetoken', 'nextpagetoken', 'nexttoken', 'nextcursor', 'paginationtoken',
+    'continuationtoken', 'continue', 'marker', 'startcursor', 'startingafter', 'after', '$skiptoken', 'skiptoken',
+    'starttoken', 'startingtoken', 'exclusivestartkey', 'startkey', 'bookmark', 'scrollid', 'token'];
 function isPageRoleName(name) {
     const norm = name.toLowerCase().replace(/[_-]/g, '');
     return PAGE_ROLES.some(([, names]) => names.includes(norm));
+}
+// Whether a value beside one record says how the request went, how long it
+// took, or what page it is, rather than what was asked for.
+function describesAnswer(resprops, name) {
+    const norm = name.toLowerCase().replace(/[_-]/g, '');
+    return isStatusWord(name) || isPageProp(name) || isItemMetaProp(resprops, name) || PAGE_HOLDER_RE.test(norm) ||
+        REQUEST_PROPS.has(norm) || ['stat', 'duration'].includes(norm) || null == lessRequestProps(resprops)[name];
 }
 // HAL and JSON:API can write a link as an object that holds its URL.
 function holdsLink(schema) {
@@ -2682,7 +2724,8 @@ function pageTransform(props, records) {
     }
     const levels = [['', props]];
     for (const k of (0, struct_1.keysof)(props)) {
-        const meta = k !== records && isPageMetaProp(k) ? mergedProperties(props[k]) : undefined;
+        const meta = k !== records && PAGE_HOLDER_RE.test(k.toLowerCase().replace(/[_-]/g, '')) ?
+            mergedProperties(props[k]) : undefined;
         if (null != meta) {
             levels.push([k + '.', meta]);
         }
@@ -2712,9 +2755,37 @@ function pageTransform(props, records) {
     }
     return 0 < (0, struct_1.keysof)(page).length ? page : undefined;
 }
+// The declared parameters that ask for a page, where they have another name
+// than `page`, `limit` and `cursor`: its number, its size, and what takes back
+// the cursor an answer gave. A number that is zero by default, or at the least, starts there.
+function pageParams(declared, page) {
+    const norm = (name) => name.toLowerCase().replace(/[_-]/g, '');
+    const names = (0, struct_1.keysof)(declared);
+    const find = (name) => '' === name ? undefined : names.find((k) => name === norm(k));
+    const kinds = (k) => [declared[k]?.type].flat().filter((type) => null != type && 'null' !== type);
+    const whole = (k) => 0 < kinds(k).length && kinds(k).every((type) => ['integer', 'number'].includes(type));
+    const single = (k) => !kinds(k).some((type) => ['array', 'object', 'boolean'].includes(type));
+    const number = PAGE_NUMBER_PARAMS.map(find).find((k) => null != k && single(k));
+    const first = null == number ? undefined : declared[number].default ?? declared[number].minimum;
+    const place = page?.cursor ?? page?.next;
+    const given = 'string' === typeof place ? norm(place.replace(/`/g, '').split('.').pop() ?? '') : '';
+    const known = PAGE_CURSOR_PARAMS.filter((name) => null != find(name));
+    const cursor = '' === given ? undefined : find(given) ??
+        (null == page?.cursor ? undefined : find(given.replace(/^next/, ''))) ??
+        (1 === known.length ? find(known[0]) : undefined);
+    const paged = null != number || 0 < known.length || null != find('offset') || null != find('skip');
+    const size = PAGE_SIZE_PARAMS.map(find).find((k) => null != k && single(k)) ??
+        (paged ? PLAIN_SIZE_PARAMS.map(find).find((k) => null != k && whole(k)) : undefined);
+    const param = Object.fromEntries(Object.entries({ page: number, limit: size, cursor })
+        .filter(([part, k]) => null != k && part !== k));
+    return {
+        ...(0 < (0, struct_1.keysof)(param).length ? { param } : {}),
+        ...('0' === String(first) ? { start: 0 } : {}),
+    };
+}
 // Records written as a union with null are what one record holds.
 function answersPage(schema) {
-    const records = pageRecords(schema);
+    const records = pageRecords(schema, isPageProp);
     return null != records && ![records.oneOf, records.anyOf].some((members) => Array.isArray(members) && members.some((member) => 'null' === member?.type));
 }
 // An object whose entries are records under keys of the API's choosing, with

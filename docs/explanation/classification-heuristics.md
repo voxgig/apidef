@@ -262,12 +262,15 @@ schedule and a count of waiting runs lists its `dreams`, with no warning
 about the schedule beside them. An object holding one list
 of records beside data of its own, such as a parent beside its children, is
 read through that list. When it holds several, a list named for the entity
-wins. Lists that share one item schema are categories of one record, so the
-list reads the one the definition's example fills, as an SDK's definition
-test counts it. Otherwise it reads the first by name that is not named for
-errors or messages.
+wins, and then the route's own words choose, the last one first: the rankings
+of an event are its `rankings`, and a search for videos lists `videos` past
+the related searches beside them. On a page, a usual name such as `results`
+comes before the earlier words. Lists that share one item schema are
+categories of one record, so the list reads the one the definition's example
+fills, as an SDK's definition test counts it. Otherwise it reads the first by
+name that is not named for errors or messages.
 
-A `GET` that would have to read its whole body answers one record, so it is
+A read that would have to take its whole body answers one record, so it is
 a `load`, whatever its path says. A dashboard of a workspace's settings, or
 one view of its activity, is one object however many lists it holds, and a
 list over it would hand the caller a single item it had to unwrap. The
@@ -276,17 +279,17 @@ entity's own record is read the same way: GitLab declares one
 with an array of members, so the route reads as a load of one member. That
 is the trade-off: where a definition declares one record and the API sends
 many, the guide gives the wrong operation rather than the wrong read, and a
-guide entry corrects either. A page whose one array holds no records stays a
-list, since the paging beside it says it is one, and so does a list of any
-other method, such as a `POST` search, which is a query rather than a read
-of one record.
+guide entry corrects either. The method makes no difference: a `POST` search
+that answers one object is a load as well. Nor does the paging beside a list
+of names, since a list hands out records and a name is none. As a list, such
+an operation gave nothing at all.
 
 Each list that drops other lists of records is reported with a warning that
-names them, and so is a list that reads its whole body. A load that unwraps
-one key is held to the same test, so Superlog's alert load, which reads the
-`alert` and drops the `activations` beside it, is reported too. A guide entry
-that sets the operation's transform settles any of these: the build logs
-the warning as resolved, and it no longer counts towards a partial build.
+names them. A load that unwraps one key is held to the same test, so
+Superlog's alert load, which reads the `alert` and drops the `activations`
+beside it, is reported too. A guide entry that sets the operation's
+transform settles any of these: the build logs the warning as resolved, and
+it no longer counts towards a partial build.
 
 Each reference to a component schema counts once per use in the resolved
 spec, the spec with every `$ref` replaced by the schema it names. A schema

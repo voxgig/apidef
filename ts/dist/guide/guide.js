@@ -390,6 +390,10 @@ function writeBaseGuide(ctx, baseguide, leave, reads = true) {
                         guideBlocks.push(`      op: ${opname}: transform: page: ${role}: *${qt(read)}|top`);
                     }
                 }
+                (0, struct_1.items)(op.transform?.page?.param ?? {}).map(([part, name]) => guideBlocks.push(`      op: ${opname}: transform: page: param: ${part}: *${qt(name)}|top`));
+                if (null != op.transform?.page?.start) {
+                    guideBlocks.push(`      op: ${opname}: transform: page: start: *${op.transform.page.start}|top`);
+                }
                 (0, struct_1.items)(op.link ?? {}).map(([url, link]) => guideBlocks.push(...linkLines(`op: ${opname}: link: ${qs(url)}: `, link)));
             });
             guideBlocks.push(`    }`);

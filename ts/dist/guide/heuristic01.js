@@ -1354,18 +1354,12 @@ function readWarning(ctx, method, path, subject, advice) {
         ctx?.warn?.({ note: subject + ': ' + advice });
     }
 }
-// A list that reads a whole object, or drops lists of records beside the one
-// it reads, is named so its definition's author can declare it in guide.aontu.
+// A list that drops lists of records beside the one it reads, or reads one
+// beside other data, is named, so guide.aontu can declare what it lists.
 function warnListBody(ctx, method, path, res, props, listed) {
-    if (null == props || 0 === (0, struct_1.keysof)(props).length)
+    if (null == props || null == res)
         return;
     const where = 'list ' + method + ' ' + path;
-    if (null == res) {
-        const what = 0 < (0, utility_1.recordLists)(props).length ? 'the one record its definition declares' :
-            'an object holding no list of records';
-        readWarning(ctx, method, path, where + ' reads its whole body, ' + what, 'declare what it lists in guide.aontu');
-        return;
-    }
     const read = bodyKey(res);
     const lists = (0, utility_1.recordLists)(props);
     const dropped = null == read ? [] : lists.filter((k) => k !== read);
@@ -1379,18 +1373,41 @@ function warnListBody(ctx, method, path, res, props, listed) {
             ' it is in', 'declare what it lists in guide.aontu');
     }
 }
-function warnLoadBody(ctx, method, path, res, props) {
+// What one record's read leaves out, such as the password of a new server.
+function warnRecordBody(ctx, opname, method, path, res, props) {
     const read = bodyKey(res);
     if (null == read || null == props)
         return;
-    const dropped = (0, utility_1.recordLists)(props).filter((k) => k !== read && !(0, utility_1.isStatusWord)(k));
+    const lists = (0, utility_1.recordLists)(props);
+    const dropped = (0, struct_1.keysof)(props).filter((k) => k !== read && !(0, utility_1.isStatusWord)(k) &&
+        (lists.includes(k) || !(0, utility_1.describesAnswer)(props, k)));
     if (0 < dropped.length) {
-        readWarning(ctx, method, path, 'load ' + method + ' ' + path + ' reads `body.' + read +
+        readWarning(ctx, method, path, opname + ' ' + method + ' ' + path + ' reads `body.' + read +
             '` and drops ' + dropped.map((k) => '`' + k + '`').join(', '), 'declare the one it reads in guide.aontu');
     }
 }
 function bodyKey(res) {
     return 'string' === typeof res ? res.match(/^`body\.([^.`]+)`$/)?.[1] : undefined;
+}
+const LIST_NAME_RE = /^(results?|items|records|data|entries|values?|objects|list|content)$/i;
+// The list the route's last word names, as `/event/{key}/rankings` does, else
+// a page's one of a common name, else the one another word names.
+function routeRecordList(props, path, rescmp) {
+    const lists = (0, utility_1.recordLists)(props ?? {}).filter((k) => !(0, utility_1.isStatusWord)(k) &&
+        (null == rescmp || (0, utility_1.listItems)(props[k])?.['x-ref'] !== rescmp));
+    if (lists.length < 2) {
+        return null;
+    }
+    const only = (found) => 1 === found.length ? found[0] : null;
+    const named = (word) => only(lists.filter((k) => (0, utility_2.canonize)(k) === word)) ??
+        only(lists.filter((k) => (0, utility_2.canonize)(k).endsWith('_' + word) || word.endsWith('_' + (0, utility_2.canonize)(k))));
+    const parts = path.split(/[/:]/).filter((part) => '' !== part);
+    const [last, ...earlier] = parts.slice(1 + parts.map((part) => isParam(part)).lastIndexOf(true)).map(utility_2.canonize)
+        .filter((word) => '' !== word && !READ_VERBS.includes(word)).reverse();
+    const common = (0, utility_1.holdsOwnData)(props) && !(0, utility_1.holdsPagePosition)(props) ? null :
+        only(lists.filter((k) => LIST_NAME_RE.test(k)));
+    return (null == last ? null : named(last)) ?? common ??
+        earlier.map(named).find((k) => null != k) ?? null;
 }
 // Named for the entity, else for the last words of its name, else the one list
 // of the entity's component; a list of the response's own component is nested.
@@ -1446,6 +1463,7 @@ function responseRead(data, mdesc, entdesc, opname) {
     // A record that refers to its own kind, as a folder to its folders, wraps none.
     const ownKind = (prop) => null != rescmp && [prop['x-ref'], (0, utility_1.listItems)(prop)?.['x-ref']].includes(rescmp);
     const holdsRecord = (prop, key) => (0, utility_1.isEntityWrapperProp)(prop) && !(0, utility_1.mayBeScalar)(prop) &&
+        ('list' === opname || !(0, utility_1.statesArray)(prop)) &&
         !ownKind(prop) && (null == required || required.has(key)) &&
         (!records || true === (0, utility_1.propIsList)(prop) ||
             ('' !== last && !isParam(last) && (0, jostraca_2.snakify)(last) === (0, jostraca_2.snakify)(key)));
@@ -1456,11 +1474,14 @@ function responseRead(data, mdesc, entdesc, opname) {
         .find((key) => holdsRecord(partprops?.[key], key));
     // One record with an id of its own wraps none, as a place is no wrapper of its `location`.
     const ownId = 'list' !== opname && null == required && (0, struct_1.keysof)(partprops).some((key) => ['id', entdesc.name + '_id'].includes((0, jostraca_2.snakify)(key)) && !(0, utility_1.isEntityWrapperProp)(partprops?.[key]));
+    // Nor does a view, as the balance of an account only names the account.
+    const isView = 'load' === opname && 0 < (0, struct_1.keysof)(entdesc.path?.[pathStr]?.action).length &&
+        (0, struct_1.keysof)(partprops).some((key) => key !== wrapper && !(0, utility_1.describesAnswer)(partprops, key));
     // A property may have an empty name, which is no place to read.
     if (listed) {
         res = '`body.' + listed + '`';
     }
-    else if (named && !ownId && null != wrapper) {
+    else if (named && !ownId && !isView && null != wrapper) {
         res = '`body.' + wrapper + '`';
     }
     else if (resprops) {
@@ -1480,6 +1501,11 @@ function responseRead(data, mdesc, entdesc, opname) {
         if (envelope) {
             res = '`body.' + envelope + '`';
         }
+    }
+    // One of several lists, chosen by its name alone, gives way to the route's.
+    if ('list' === opname && !listed && (0, utility_1.recordLists)(partprops ?? {}).includes(bodyKey(res) ?? '')) {
+        const routed = routeRecordList(partprops, pathStr, rescmp);
+        res = null == routed ? res : '`body.' + routed + '`';
     }
     // An item that is the entity's own component is the record, as above.
     const itemref = (0, utility_1.listItems)(resschema)?.['x-ref'];
@@ -1502,16 +1528,16 @@ function otherRecord(work, cmp, entname) {
     return cmp !== entname && Object.values(work.claimrecord).includes(cmp);
 }
 // Keyed as ResolveOperation keys a load.
-function loadOneRecord(mdesc, op) {
+function rekeyRead(mdesc, op, opname, why) {
     const ment = mdesc.MethodEntity;
     const { op: _named, ...opdef } = op[ment.opkey];
     delete op[ment.opkey];
-    ment.why_op.push('one-record');
+    ment.why_op.push(why);
     opdef.why_op = ment.why_op.join(';');
-    ment.opname = 'load';
-    ment.opkey = null == op.load ? 'load' : mdesc.method.toLowerCase();
-    op[ment.opkey] = 'load' === ment.opkey ? opdef : { ...opdef, op: 'load' };
-    return 'load';
+    ment.opname = opname;
+    ment.opkey = null == op[opname] ? opname : mdesc.method.toLowerCase();
+    op[ment.opkey] = opname === ment.opkey ? opdef : { ...opdef, op: opname };
+    return opname;
 }
 function ResolveTransform(spec) {
     const mdesc = spec.node.val;
@@ -1525,32 +1551,38 @@ function ResolveTransform(spec) {
     const op = pathdesc.op;
     let opname = ment.opname;
     let read = responseRead(spec.data, mdesc, entdesc, opname);
-    // A GET whose list would read one object, or the whole body, answers one
-    // record, so it is a load, unless the body is a page whose items are not records.
+    // A list that would find no records, but one object or the whole body, such
+    // as a page of names, is a load; a load that finds a list of them is a list.
     const place = read.props?.[bodyKey(read.res) ?? ''];
-    if ('list' === opname && 'GET' === methodName && (null == read.res ?
-        0 < (0, struct_1.keysof)(read.props ?? {}).length && !(0, utility_1.holdsPage)(read.props) :
+    const last = pathStr.split('/').pop() ?? '';
+    const lists = (0, utility_1.recordLists)(read.props ?? {});
+    if ('list' === opname && (null == read.res ? 0 < (0, struct_1.keysof)(read.props ?? {}).length :
         true !== (0, utility_1.propIsList)(place) && (0, utility_1.isEntityWrapperProp)(place))) {
-        opname = loadOneRecord(mdesc, op);
+        opname = rekeyRead(mdesc, op, 'load', 'one-record');
         read = responseRead(spec.data, mdesc, entdesc, opname);
     }
-    // Only specify transforms if they are not defaults. The request transform
-    // is the operation step's, read from the body the guide names.
+    else if ('load' === opname && null == read.res && !ment.singleton && !isParam(last) &&
+        [entdesc.origname, entdesc.name].some((name) => lists.includes(name) && (0, utility_1.statesArray)(read.props[name]))) {
+        opname = rekeyRead(mdesc, op, 'list', 'records');
+        read = responseRead(spec.data, mdesc, entdesc, opname);
+    }
+    // The request transform is the operation step's, read from the body the guide names.
     const transform = {
         res: read.res,
     };
     if ('list' === opname) {
         warnListBody(spec.ctx, methodName, pathStr, transform.res, read.props, read.listed);
-        // The page a list reads its records from keeps its metadata beside them.
+        // Where a page keeps its metadata, and the parameters that ask for one.
         const reads = bodyKey(transform.res);
-        const page = null != reads && true === (0, utility_1.propIsList)(read.props?.[reads]) ?
+        const held = null != reads && true === (0, utility_1.propIsList)(read.props?.[reads]) ?
             (0, utility_1.pageTransform)(read.props, reads) : undefined;
-        if (null != page) {
+        const page = { ...held, ...(0, utility_1.pageParams)(askedNames(spec.data.def, mdesc), held) };
+        if (0 < (0, struct_1.keysof)(page).length) {
             transform.page = page;
         }
     }
-    else if ('load' === opname) {
-        warnLoadBody(spec.ctx, methodName, pathStr, transform.res, read.props);
+    else {
+        warnRecordBody(spec.ctx, opname, methodName, pathStr, transform.res, read.props);
     }
     const opkey = ment.opkey ?? opname;
     if (!(0, struct_1.isempty)(transform) && null != op[opkey]) {
@@ -2862,6 +2894,13 @@ function entityPathMatch_tpp(data, pm, mdesc, why) {
 function getRequestBodySchema(def, mdesc) {
     return (0, body_1.requestSchema)(def, mdesc.method, mdesc.path) ?? mdesc.requestBody?.schema;
 }
+// The query parameters and body fields an operation declares, by wire name.
+function askedNames(def, mdesc) {
+    const query = (0, utility_1.routeParams)(def?.paths?.[mdesc.path], mdesc)
+        .filter((param) => 'query' === param?.in && 'string' === typeof param.name)
+        .map((param) => [param.name, param.schema ?? param]);
+    return { ...(0, utility_2.mergedProperties)(getRequestBodySchema(def, mdesc)), ...Object.fromEntries(query) };
+}
 // The response an operation's result is read from, down to an Accepted
 // response when nothing else answers, whose body may be the job it queued.
 function successResponse(responses) {
@@ -3104,8 +3143,7 @@ function entityCmpMatch(data, entname, mdesc, why) {
         out.cmpish = true;
         out.pathish = false;
     }
-    // The record an item route answers names the item and its collection,
-    // whatever its frequency, unless the record's name wraps the literal's.
+    // The record an item route answers names it and its collection, however rare.
     else if (null != record
         && record.cmp !== entname
         && !recordWraps) {

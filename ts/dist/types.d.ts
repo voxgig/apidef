@@ -1,7 +1,7 @@
 import * as Fs from 'node:fs';
 import { Pino, prettyPino } from '@voxgig/util';
 import type { ResolvedSpec } from './resolved';
-import type { OpName, RelationKind } from './model';
+import type { ModelPage, OpName, RelationKind } from './model';
 declare const KIT = "kit";
 type FsUtil = typeof Fs;
 type Log = ReturnType<typeof prettyPino>;
@@ -792,7 +792,7 @@ type GuidePathOp = {
     transform: {
         req: any;
         res: any;
-        page?: Record<string, string>;
+        page?: ModelPage;
     };
 };
 export { KIT, OpenControlShape, OpenModelShape, OpenBuildShape, };

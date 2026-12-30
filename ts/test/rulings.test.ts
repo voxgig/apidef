@@ -693,7 +693,7 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
     expect: {
       'GET /alerts': 'alert load',
       'GET /settings': 'setting load',
-      'GET /suggestions': 'suggestion list',
+      'GET /suggestions': 'suggestion load',
     },
   },
   {
@@ -919,8 +919,8 @@ const RULINGS: { def: string, expect: Record<string, string> }[] = [
       'GET /agent_apps': 'agent_app list',
       'GET /agent_skills': 'agent_skill list',
       'GET /dreams': 'dream list',
-      'GET /readings': 'reading list',
-      'POST /reports/search': 'report list search',
+      'GET /readings': 'reading load',
+      'POST /reports/search': 'report load search',
       'GET /settings': 'setting load',
       'GET /workspace_activity': 'workspace_activity load',
     },
@@ -1075,10 +1075,6 @@ describe('rulings', () => {
       'declare the one it reads in guide.aontu',
       'list GET /agent_skills reads `body.skills` and drops `agents`: ' +
       'declare the one it reads in guide.aontu',
-      'list GET /readings reads its whole body, an object holding no list of records: ' +
-      'declare what it lists in guide.aontu',
-      'list POST /reports/search reads its whole body, an object holding no list of records: ' +
-      'declare what it lists in guide.aontu',
     ])
   })
 

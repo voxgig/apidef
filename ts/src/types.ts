@@ -6,7 +6,7 @@ import { Pino, prettyPino } from '@voxgig/util'
 import { Shape, Open, Any } from 'shape'
 
 import type { ResolvedSpec } from './resolved'
-import type { OpName, RelationKind } from './model'
+import type { ModelPage, OpName, RelationKind } from './model'
 
 
 const KIT = 'kit'
@@ -432,7 +432,7 @@ type GuidePathOp = {
   transform: {
     req: any
     res: any
-    page?: Record<string, string>
+    page?: ModelPage
   }
 }
 
