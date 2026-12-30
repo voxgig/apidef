@@ -31,7 +31,7 @@ main: kit: flow: BasicMoonFlow:
         ref: "moon_ref01",
         srcdatavar: "moon_ref01_data",
         suffix: "_up0",
-        textfield: "kind"
+        textfield: "name"
       }
 
       o: "update",

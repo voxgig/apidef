@@ -51,6 +51,7 @@ const fieldTransform: Transform = async function(
     const wires: Record<string, Set<string>> = Object.create(null)
     const said: Declaration[] = []
     const copies: Set<string>[] = []
+    const answers: Record<string, Set<string>> = Object.create(null)
 
     for (let opname of opFieldPrecedence) {
       const mop = ment.op[opname]
@@ -70,6 +71,9 @@ const fieldTransform: Transform = async function(
             ;(wires[opfield.n] = wires[opfield.n] ?? new Set()).add(String((fielddef as any).key$))
             addField(fields, opfield)
             said.push(declaration(mop, opfield, fielddef))
+            if (true !== (fielddef as any).sent$ && null == mpoint.q?.$action) {
+              ;(answers[opname] = answers[opname] ?? new Set()).add(opfield.n)
+            }
           }
         }
       }
@@ -94,6 +98,18 @@ const fieldTransform: Transform = async function(
         if (null != br) {
           mpoint.br = br
         }
+      }
+    }
+
+    for (const opname of ['update', 'patch'] as OpName[]) {
+      for (const mpoint of ment.op[opname]?.points ?? []) {
+        const texts = freeTexts(def, mpoint, guideMedia(guide, entname, opname, mpoint).body)
+        for (const name of Object.keys(texts ?? {})) {
+          if ([opname, 'load'].some((read) => false === answers[read]?.has(name))) {
+            delete texts![name]
+          }
+        }
+        ;(mpoint as any).text$ = texts
       }
     }
 
@@ -882,6 +898,24 @@ function bodyRequires(def: any, mpoint: ModelPoint, media?: string): string[] | 
 }
 
 
+// The fields of a point's body that take any text, with no enum, format or pattern, each with
+// how long the text may be. Undefined where the definition doesn't say what the body holds.
+function freeTexts(def: any, mpoint: ModelPoint, media?: string): Record<string, number> | undefined {
+  const sent = graphqlSent(mpoint, def) ?? composedFields(requestFieldSchema(def, mpoint, media))
+  if (0 === sent.length && !Array.isArray(mpoint.bf) && 'graphql' !== mpoint.k &&
+    true !== mpoint.nb && 'raw' !== mpoint.rb?.kind) {
+    return undefined
+  }
+  const texts: Record<string, number> = Object.create(null)
+  for (const fd of sent as any[]) {
+    if (true !== fd.readOnly && [fd.enum, fd.const, fd.format, fd.pattern].every((rule) => null == rule)) {
+      texts[fieldName(fd.key$)] = fd.maxLength ?? Infinity
+    }
+  }
+  return texts
+}
+
+
 // GraphQL entity fields come straight from the object type: every
 // non-deprecated scalar field, minus any that require arguments (selecting
 // `download(format: Format!)` without binding its argument makes every
@@ -947,6 +981,7 @@ function graphqlSent(mpoint: ModelPoint, def: any): SchemaDef[] | undefined {
   return requestFields(mpoint, def)?.map((field: any) => ({
     key$: field.name,
     type: valueType(field, def),
+    enum: def.types?.[field.type]?.values,
     required: mustHave(field),
     description: field.desc,
     deprecated: field.deprecated,

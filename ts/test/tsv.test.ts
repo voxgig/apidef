@@ -2441,6 +2441,40 @@ describe('tsv-flow-textfield', () => {
 })
 
 
+// The field an update marks, from what its body and the answers declare.
+describe('tsv-flow-mark', () => {
+  const rows = loadTsv('flow-mark')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, async () => {
+      const holds = (cell: string) =>
+        '' === cell ? {} : { content: { 'application/json': { schema: JSON.parse(cell) } } }
+      const point = (m: string) => ({ ...flowPoint('/things/{id}'), k: 'http', m, o: '/things/{id}' })
+      const ment: any = { name: 'thing', fields: {}, op: {
+        load: { name: 'load', points: [point('GET')] },
+        update: { name: 'update', points: [point('PUT')] },
+      } }
+      const flow = { name: 'BasicThingFlow', entity: 'thing', kind: 'basic', step: [] as any[] }
+      const def = { paths: { '/things/{id}': {
+        get: { responses: { 200: holds(row.load) } },
+        put: {
+          ...('' === row.body ? {} : { requestBody: holds(row.body) }),
+          responses: { 200: holds(row.update) },
+        },
+      } } }
+      const ctx: any = {
+        apimodel: { main: { kit: { entity: { thing: ment }, flow: { BasicThingFlow: flow } } } },
+        def, guide: {}, log: { debug: () => undefined },
+      }
+      await fieldTransform(ctx)
+      await flowstepTransform(ctx)
+      assert.strictEqual(flow.step.find((step: any) => 'update' === step.o).i.textfield ?? null,
+        JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-guide-security', () => {
   const rows = loadTsv('guide-security')
   test('has rows', () => assert.ok(0 < rows.length))

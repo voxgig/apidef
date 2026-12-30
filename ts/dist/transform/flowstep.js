@@ -231,7 +231,7 @@ function markArgs(ent, op, ref, suffix, mark) {
     return {
         input: {
             ref,
-            textfield: firstTextField(ent, op)?.n,
+            textfield: markField(ent, op, mark)?.n,
             suffix,
             srcdatavar: ref + '_data',
         },
@@ -275,29 +275,24 @@ const removeStep = (opmap, flow, ent, args) => {
         flow.step.push(step);
     }
 };
-function firstTextField(ent, op) {
-    const paramNames = {};
-    (0, jostraca_1.each)(op?.points).forEach((pt) => {
-        (0, jostraca_1.each)(pt?.g?.params).forEach((p) => {
-            if (p && null != p.n) {
-                paramNames[p.n] = true;
-            }
-        });
-    });
+// The names of fields that hold a person's words, which a server seldom checks.
+const WORDS = ['description', 'summary', 'title', 'subtitle', 'note', 'comment', 'message', 'text',
+    'body', 'content', 'label', 'name'];
+const SECRET = /secret|passw|token|credential|api_?key|private_?key/i;
+// The text field that an update writes a mark into, and that a live test then reads back:
+// one the step's point takes, without rules for its text, and long enough for the mark, a
+// separator and a time in milliseconds. Where the definition doesn't say what the point
+// takes, the entity's own field is all there is to go by.
+function markField(ent, op, mark) {
+    const paramNames = new Set((op?.points ?? [])
+        .flatMap((pt) => (pt?.g?.params ?? []).map((p) => p?.n)));
     const identity = identityFields(ent);
-    const fields = Object.keys(ent.fields).sort().map(n => ent.fields[n]);
-    for (let fI = 0; fI < fields.length; fI++) {
-        const field = fields[fI];
-        // NOT A readOnly FIELD, NOR A FILE. The flow writes this one and then
-        // asserts the mark comes back, which a field the client may not send, or
-        // one holding bytes, never does. Fields are sorted by name, so the choice
-        // is alphabetical accident: solar's planet, once its spec declared the
-        // server-assigned `forbidReason`, marked that instead of `kind`.
-        if ('`$STRING`' === (0, utility_1.nonNullType)(field.t) && true !== identity[field.n] && true !== field.ro &&
-            'binary' !== field.fo && true !== paramNames[field.n]) {
-            return field;
-        }
-    }
+    const free = plainPoint(op?.points)?.text$;
+    const fields = Object.keys(ent.fields).sort().map(n => ent.fields[n]).filter((field) => '`$STRING`' === (0, utility_1.nonNullType)(field.t) && true !== identity[field.n] && true !== field.ro &&
+        null == field.fo && !paramNames.has(field.n) && !SECRET.test(field.n) &&
+        (null == free || mark.length + 14 <= (free[field.n] ?? 0)));
+    return fields.find((field) => field.n === WORDS.find((name) => fields.some((f) => name === f.n))) ??
+        fields[0];
 }
 // The fields holding the record's identity, which a mark would overwrite: `id`,
 // the identity field, each composite part, and each record field a part is

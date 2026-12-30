@@ -1992,6 +1992,36 @@ function flowPoint(spec) {
         });
     }
 });
+// The field an update marks, from what its body and the answers declare.
+(0, node_test_1.describe)('tsv-flow-mark', () => {
+    const rows = loadTsv('flow-mark');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const holds = (cell) => '' === cell ? {} : { content: { 'application/json': { schema: JSON.parse(cell) } } };
+            const point = (m) => ({ ...flowPoint('/things/{id}'), k: 'http', m, o: '/things/{id}' });
+            const ment = { name: 'thing', fields: {}, op: {
+                    load: { name: 'load', points: [point('GET')] },
+                    update: { name: 'update', points: [point('PUT')] },
+                } };
+            const flow = { name: 'BasicThingFlow', entity: 'thing', kind: 'basic', step: [] };
+            const def = { paths: { '/things/{id}': {
+                        get: { responses: { 200: holds(row.load) } },
+                        put: {
+                            ...('' === row.body ? {} : { requestBody: holds(row.body) }),
+                            responses: { 200: holds(row.update) },
+                        },
+                    } } };
+            const ctx = {
+                apimodel: { main: { kit: { entity: { thing: ment }, flow: { BasicThingFlow: flow } } } },
+                def, guide: {}, log: { debug: () => undefined },
+            };
+            await (0, field_1.fieldTransform)(ctx);
+            await (0, flowstep_1.flowstepTransform)(ctx);
+            node_assert_1.default.strictEqual(flow.step.find((step) => 'update' === step.o).i.textfield ?? null, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-guide-security', () => {
     const rows = loadTsv('guide-security');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));

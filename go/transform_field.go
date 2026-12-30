@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strings"
 )
@@ -32,6 +33,7 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		wires := map[string]map[string]bool{}
 		said := []fieldDeclaration{}
 		copies := []map[string]bool{}
+		answers := map[string]map[string]bool{}
 
 		for _, opname := range opFieldPrecedence {
 			mop, ok := opMap[opname].(map[string]any)
@@ -58,6 +60,13 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 					wires[n][fmt.Sprint(fielddef["key$"])] = true
 					addField(fields, opfield)
 					said = append(said, declaration(opname, opfield, fielddef))
+					q, _ := mtarget["q"].(map[string]any)
+					if fielddef["sent$"] != true && q["$action"] == nil {
+						if answers[opname] == nil {
+							answers[opname] = map[string]bool{}
+						}
+						answers[opname][n] = true
+					}
 				}
 			}
 		}
@@ -94,6 +103,29 @@ func FieldTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
 				if br := bodyRequires(def, mtarget, media); br != nil {
 					mtarget["br"] = br
+				}
+			}
+		}
+
+		for _, opname := range []string{"update", "patch"} {
+			mop, _ := opMap[opname].(map[string]any)
+			points, _ := mop["points"].([]any)
+			for _, pt := range points {
+				mtarget, _ := pt.(map[string]any)
+				if mtarget == nil {
+					continue
+				}
+				media, _ := guideBodyMedia(ctx.Guide, entname, opname, safeStr(mtarget["m"]), safeStr(mtarget["o"]))
+				texts := freeTexts(def, mtarget, media)
+				for name := range texts {
+					for _, read := range []string{opname, "load"} {
+						if answers[read] != nil && !answers[read][name] {
+							delete(texts, name)
+						}
+					}
+				}
+				if texts != nil {
+					mtarget["text$"] = texts
 				}
 			}
 		}
@@ -856,6 +888,29 @@ func bodyRequires(def map[string]any, mtarget map[string]any, media string) any 
 		return false
 	}
 	return out
+}
+
+// freeTexts mirrors ts/src/transform/field.ts: the fields of a point's body
+// that take any text, with no enum, format or pattern, each with how long the
+// text may be; nil where the definition doesn't say what the body holds.
+func freeTexts(def map[string]any, mtarget map[string]any, media string) map[string]int {
+	sent := composedFields(requestFieldSchema(def, mtarget, media))
+	_, listed := mtarget["bf"].([]any)
+	rb, _ := mtarget["rb"].(map[string]any)
+	if len(sent) == 0 && !listed && mtarget["nb"] != true && rb["kind"] != "raw" {
+		return nil
+	}
+	texts := map[string]int{}
+	for _, fd := range sent {
+		if fd["readOnly"] != true && fd["enum"] == nil && fd["const"] == nil && fd["format"] == nil && fd["pattern"] == nil {
+			longest, bound := boundOf(fd["maxLength"])
+			if !bound {
+				longest = math.MaxInt
+			}
+			texts[fieldName(fmt.Sprint(fd["key$"]))] = longest
+		}
+	}
+	return texts
 }
 
 // settleRequired mirrors ts/src/transform/field.ts: required only where every
