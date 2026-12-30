@@ -919,9 +919,9 @@ route is plainer than any deprecated one.
 
 The guide can't set every such pair apart. A `PUT` and a `PATCH` of one path
 are both an `update`, and two GraphQL fields can list one entity with no
-argument required, as Linear's `issues` and `issueSearch` do. The model names
-those by the method, `put_import`, and by the field's own words, `search`,
-once each operation has all its points. [The model reference](../reference/model.md#points-with-one-selector)
+argument required, as `issues` and `issueSearch` do in the Linear API. The
+model names those by the method, `put_import`, and by the field's own words,
+`search`, once each operation has all its points. [The model reference](../reference/model.md#points-with-one-selector)
 has the rule.
 
 ## Parameter renames
