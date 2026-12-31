@@ -8,6 +8,7 @@ exports.colonPathKeys = colonPathKeys;
 const openapi_1 = require("@tabnas/openapi");
 const decycle_1 = require("./decycle");
 const utility_1 = require("./utility");
+const example_1 = require("./parse/example");
 const graphql_1 = require("./parse/graphql");
 // Matches any line that is not purely a YAML comment or whitespace.
 const RE_HAS_CONTENT = /^\s*[^#\s]/m;
@@ -105,6 +106,7 @@ async function parseOpenAPI(source, _meta) {
     const renamed = normalizeColonPathParams(parsed, _meta);
     dropIgnoredHeaders(parsed, resolved.ignored, renamed);
     dropDuplicateParams(parsed);
+    (0, example_1.describeByExample)(parsed);
     const def = (0, decycle_1.decycle)(parsed);
     return def;
 }

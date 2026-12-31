@@ -2211,18 +2211,59 @@ const JSON_MEDIA_RE = /^[^/;]+\/([^;]*\+)?json\s*(;.*)?$/i
 // The content a response is read from: JSON first, then any other JSON type,
 // then the any-type range unless it declares binary content.
 function jsonContent(content: any): any {
+  const type = jsonMediaType(content)
+  return null == type ? undefined : content[type]
+}
+
+
+function jsonMediaType(content: any): string | undefined {
   if (null == content || 'object' !== typeof content) {
     return undefined
   }
-  if (null != content['application/json']) {
-    return content['application/json']
-  }
-  const json = sortedKeys(content).find((media) => JSON_MEDIA_RE.test(media))
-  if (null != json) {
-    return content[json]
-  }
+  const type = null != content['application/json'] ? 'application/json' :
+    sortedKeys(content).find((media) => JSON_MEDIA_RE.test(media)) ?? '*/*'
   const schema = content['*/*']?.schema
-  return 'string' === schema?.type && 'binary' === schema?.format ? undefined : content['*/*']
+  const binary = '*/*' === type && 'string' === schema?.type && 'binary' === schema?.format
+  return null == content[type] || binary ? undefined : type
+}
+
+
+// The place, within a response, of its first example that is an object or a list.
+function examplePlace(response: any): string[] | undefined {
+  const type = jsonMediaType(response?.content)
+  const media = null == type ? [] : ['content', type]
+  const named = Object.keys(valueAt(response, [...media, 'examples']) ?? {})
+  return [
+    [...media, 'example'],
+    ...(null == type ? [] : named.map((name) => [...media, 'examples', name, 'value'])),
+    [...media, 'schema', 'example'],
+    ['example'],
+    ['examples', 'application/json'],
+    ['schema', 'example'],
+  ].find((place) => null != exampleNode(valueAt(response, place)))
+}
+
+
+// An object or a list, or the text of one as JSON.
+function exampleNode(value: any): any {
+  if ('string' !== typeof value) {
+    return null != value && 'object' === typeof value ? value : undefined
+  }
+  if (!/^\s*[[{]/.test(value)) {
+    return undefined
+  }
+  try {
+    return JSON.parse(value)
+  }
+  catch {
+    return undefined
+  }
+}
+
+
+function valueAt(node: any, place: string[]): any {
+  return place.reduce((held, name) => null == held || 'object' !== typeof held ||
+    !Object.prototype.hasOwnProperty.call(held, name) ? undefined : held[name], node)
 }
 
 
@@ -3187,32 +3228,34 @@ function holdsLink(schema: any): boolean {
 
 // Where a page keeps its total, the cursor or link to the next page, whether
 // there is one, how many pages there are and how many records each holds:
-// beside the records, else in the page's metadata.
-function pageTransform(props: any, records: string): Record<string, string> | undefined {
+// beside the records, else in the page's metadata, else around the envelope
+// the records stand in.
+function pageTransform(props: any, records: string, outer?: { key: string, body: any }):
+  Record<string, string> | undefined {
   if (null == props || 'object' !== typeof props) {
     return undefined
   }
-  const levels: [string, any][] = [['', props]]
-  for (const k of keysof(props)) {
-    const meta = k !== records && PAGE_HOLDER_RE.test(k.toLowerCase().replace(/[_-]/g, '')) ?
-      mergedProperties(props[k]) : undefined
-    if (null != meta) {
-      levels.push([k + '.', meta])
-    }
+  type Level = { at: string, props: any, records?: string, counts: boolean }
+  const around = (at: string, level: any, held: string): Level[] => {
+    // A `count` beside data of its own counts that data, as GitHub's traffic does.
+    const ownData = holdsOwnData(Object.fromEntries(Object.entries(level).filter(([k]) => !isPageRoleName(k))))
+    const metas = keysof(level).filter((k: string) => k !== held &&
+      PAGE_HOLDER_RE.test(k.toLowerCase().replace(/[_-]/g, '')) && null != mergedProperties(level[k]))
+    return [{ at, props: level, records: held, counts: !ownData },
+    ...metas.map((k: string) => ({ at: at + k + '.', props: mergedProperties(level[k]), counts: true }))]
   }
-  // A `count` beside data of its own counts that data, as GitHub's traffic does.
-  const ownData = holdsOwnData(Object.fromEntries(
-    Object.entries(props).filter(([k]) => !isPageRoleName(k))))
+  const levels = null == outer ? around('', props, records) :
+    [...around(outer.key + '.', props, records), ...around('', outer.body, outer.key)]
   const find = (name: string, role: string): string | undefined => {
-    for (const [prefix, level] of levels) {
-      if ('count' === name && '' === prefix && ownData) {
+    for (const { at, props: level, records: held, counts } of levels) {
+      if ('count' === name && !counts) {
         continue
       }
-      const key = keysof(level).find((k: string) => ('' !== prefix || k !== records) &&
+      const key = keysof(level).find((k: string) => k !== held &&
         name === k.toLowerCase().replace(/[_-]/g, '') && false === propIsList(level[k]) &&
         (!isObjectSchema(level[k]) || ('next' === role && holdsLink(level[k]))))
       if (null != key) {
-        return '`body.' + prefix + key + '`'
+        return '`body.' + at + key + '`'
       }
     }
     return undefined
@@ -3662,6 +3705,10 @@ export {
   sortedKeys,
   quoteKey,
   jsonContent,
+  jsonMediaType,
+  examplePlace,
+  exampleNode,
+  valueAt,
   responseSchema,
   rangeResponse,
   cmpNamespace,

@@ -12,6 +12,7 @@ import { decycle } from './decycle'
 
 import { paramKey, relativizePath } from './utility'
 
+import { describeByExample } from './parse/example'
 import { parseGraphQL } from './parse/graphql'
 
 
@@ -138,6 +139,7 @@ async function parseOpenAPI(source: any, _meta?: any) {
   const renamed = normalizeColonPathParams(parsed, _meta)
   dropIgnoredHeaders(parsed, resolved.ignored, renamed)
   dropDuplicateParams(parsed)
+  describeByExample(parsed)
 
   const def = decycle(parsed)
 

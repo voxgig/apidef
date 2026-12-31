@@ -1057,35 +1057,8 @@ function findExampleObject(opdef, envelope) {
         (0, utility_1.rangeResponse)(responses);
     if (null == resdef)
         return null;
-    // OpenAPI 3.x: content.application/json.example
-    const media = (0, utility_1.jsonContent)(resdef.content);
-    let example = media?.example;
-    if (null != example && 'object' === typeof example)
-        return unwrapExample(example, envelope);
-    // OpenAPI 3.x: content.application/json.examples (named examples — take first)
-    const examples = media?.examples;
-    if (null != examples && 'object' === typeof examples) {
-        for (const val of Object.values(examples)) {
-            const ex = val?.value;
-            if (null != ex && 'object' === typeof ex)
-                return unwrapExample(ex, envelope);
-        }
-    }
-    // OpenAPI 3.x: content.application/json.schema.example
-    example = media?.schema?.example;
-    if (null != example && 'object' === typeof example)
-        return unwrapExample(example, envelope);
-    // Swagger 2.0: response.example / response.examples.application/json
-    example = resdef.example;
-    if (null != example && 'object' === typeof example)
-        return unwrapExample(example, envelope);
-    example = (0, jostraca_1.getx)(resdef, 'examples "application/json"');
-    if (null != example && 'object' === typeof example)
-        return unwrapExample(example, envelope);
-    example = (0, jostraca_1.getx)(resdef, 'schema example');
-    if (null != example && 'object' === typeof example)
-        return unwrapExample(example, envelope);
-    return null;
+    const place = (0, utility_1.examplePlace)(resdef);
+    return null == place ? null : unwrapExample((0, utility_1.exampleNode)((0, utility_1.valueAt)(resdef, place)), envelope);
 }
 // Through the envelope, then to a list's first item. An envelope the example
 // lacks, or holds a scalar at, disagrees with it, so it is kept whole.

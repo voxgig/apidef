@@ -72,6 +72,7 @@ const jostraca_1 = require("jostraca");
 const struct_1 = require("@voxgig/struct");
 const utility_1 = require("../utility");
 const decycle_1 = require("../decycle");
+const example_1 = require("../parse/example");
 const body_1 = require("../transform/body");
 const field_1 = require("../transform/field");
 const utility_2 = require("../utility");
@@ -1299,8 +1300,13 @@ function ResolveOperation(spec) {
     }
     if ('load' === standard_opname) {
         const islist = true !== ment.view_on_parent && true !== ment.singleton &&
-            isListResponse(mdesc, ment.pm, pathStr, why_op, work.listed);
-        opname = islist ? 'list' : opname;
+            isListResponse(mdesc, ment.pm, pathStr, why_op, work.listed, utility_1.responseSchema);
+        const nested = islist || true === ment.view_on_parent || true === ment.singleton ? null :
+            nestedList(spec.data, mdesc, entdesc);
+        if (null != nested) {
+            why_op.push('nested-list:' + nested.key);
+        }
+        opname = islist || null != nested ? 'list' : opname;
         if (true === ment.view_on_parent) {
             why_op.push('view');
         }
@@ -1356,34 +1362,33 @@ function readWarning(ctx, method, path, subject, advice) {
 }
 // A list that drops lists of records beside the one it reads, or reads one
 // beside other data, is named, so guide.aontu can declare what it lists.
-function warnListBody(ctx, method, path, res, props, listed) {
+function warnListBody(ctx, method, path, read) {
+    const { res, key, props, listed } = read;
     if (null == props || null == res)
         return;
-    const where = 'list ' + method + ' ' + path;
-    const read = bodyKey(res);
+    const reads = 'list ' + method + ' ' + path + ' reads ' + res;
     const lists = (0, utility_1.recordLists)(props);
-    const dropped = null == read ? [] : lists.filter((k) => k !== read);
+    const dropped = null == key ? [] : lists.filter((k) => k !== key);
     if (0 < dropped.length) {
-        readWarning(ctx, method, path, where + ' reads `body.' + read + '` and drops ' +
+        readWarning(ctx, method, path, reads + ' and drops ' +
             dropped.map((k) => '`' + k + '`').join(', '), 'declare the one it reads in guide.aontu');
     }
-    else if (null != read && read !== listed && lists.includes(read) &&
-        read !== (0, utility_1.singleEnvelope)(props, 'list')) {
-        readWarning(ctx, method, path, where + ' reads `body.' + read + '`, beside data of the object' +
-            ' it is in', 'declare what it lists in guide.aontu');
+    else if (null != key && key !== listed && lists.includes(key) &&
+        key !== (0, utility_1.singleEnvelope)(props, 'list')) {
+        readWarning(ctx, method, path, reads + ', beside data of the object it is in', 'declare what it lists in guide.aontu');
     }
 }
 // What one record's read leaves out, such as the password of a new server.
-function warnRecordBody(ctx, opname, method, path, res, props) {
-    const read = bodyKey(res);
-    if (null == read || null == props)
+function warnRecordBody(ctx, opname, method, path, read) {
+    const { res, key, props } = read;
+    if (null == key || null == props)
         return;
     const lists = (0, utility_1.recordLists)(props);
-    const dropped = (0, struct_1.keysof)(props).filter((k) => k !== read && !(0, utility_1.isStatusWord)(k) &&
+    const dropped = (0, struct_1.keysof)(props).filter((k) => k !== key && !(0, utility_1.isStatusWord)(k) &&
         (lists.includes(k) || !(0, utility_1.describesAnswer)(props, k)));
     if (0 < dropped.length) {
-        readWarning(ctx, method, path, opname + ' ' + method + ' ' + path + ' reads `body.' + read +
-            '` and drops ' + dropped.map((k) => '`' + k + '`').join(', '), 'declare the one it reads in guide.aontu');
+        readWarning(ctx, method, path, opname + ' ' + method + ' ' + path + ' reads ' + res +
+            ' and drops ' + dropped.map((k) => '`' + k + '`').join(', '), 'declare the one it reads in guide.aontu');
     }
 }
 function bodyKey(res) {
@@ -1398,16 +1403,24 @@ function routeRecordList(props, path, rescmp) {
     if (lists.length < 2) {
         return null;
     }
-    const only = (found) => 1 === found.length ? found[0] : null;
-    const named = (word) => only(lists.filter((k) => (0, utility_2.canonize)(k) === word)) ??
-        only(lists.filter((k) => (0, utility_2.canonize)(k).endsWith('_' + word) || word.endsWith('_' + (0, utility_2.canonize)(k))));
-    const parts = path.split(/[/:]/).filter((part) => '' !== part);
-    const [last, ...earlier] = parts.slice(1 + parts.map((part) => isParam(part)).lastIndexOf(true)).map(utility_2.canonize)
-        .filter((word) => '' !== word && !READ_VERBS.includes(word)).reverse();
+    const [last, ...earlier] = routeWords(path);
     const common = (0, utility_1.holdsOwnData)(props) && !(0, utility_1.holdsPagePosition)(props) ? null :
-        only(lists.filter((k) => LIST_NAME_RE.test(k)));
-    return (null == last ? null : named(last)) ?? common ??
-        earlier.map(named).find((k) => null != k) ?? null;
+        onlyOne(lists.filter((k) => LIST_NAME_RE.test(k)));
+    return namedList(lists, last) ?? common ??
+        earlier.map((word) => namedList(lists, word)).find((k) => null != k) ?? null;
+}
+// What a route's literals after its last parameter name, the last first.
+function routeWords(path) {
+    const parts = path.split(/[/:]/).filter((part) => '' !== part);
+    return parts.slice(1 + parts.map((part) => isParam(part)).lastIndexOf(true)).map(utility_2.canonize)
+        .filter((word) => '' !== word && !READ_VERBS.includes(word)).reverse();
+}
+function namedList(lists, word) {
+    return null == word ? null : onlyOne(lists.filter((k) => (0, utility_2.canonize)(k) === word)) ??
+        onlyOne(lists.filter((k) => (0, utility_2.canonize)(k).endsWith('_' + word) || word.endsWith('_' + (0, utility_2.canonize)(k))));
+}
+function onlyOne(found) {
+    return 1 === found.length ? found[0] : null;
 }
 // Named for the entity, else for the last words of its name, else the one list
 // of the entity's component; a list of the response's own component is nested.
@@ -1428,12 +1441,76 @@ function entityRecordList(data, props, name, rescmp) {
     });
     return 1 === own.length ? own[0] : null;
 }
+function openEnvelope(mdesc) {
+    const body = (0, utility_2.mergedProperties)((0, utility_1.responseSchema)(successResponse(mdesc.responses)));
+    const key = (0, utility_1.singleEnvelope)((0, utility_1.lessRequestProps)(body), 'load');
+    const props = null == key || /[.`$]/.test(key) ? undefined : (0, utility_2.mergedProperties)(body?.[key]);
+    return null == key || null == props ? null : { key, props, body };
+}
+// Names that wrap an answer without naming what it is.
+const ENVELOPE_RE = /^(data|results?|body|payload|contents?|elements?|_?embedded)$|response$/i;
+// The list inside an envelope, such as `data.payees`: the one the route or the
+// entity is named for, else that of a page. Under a part of such a name, as the
+// `offers` of a hotel are, a list beside data of its record is a field of it.
+function nestedList(data, mdesc, entdesc) {
+    const outer = openEnvelope(mdesc);
+    const lists = (0, utility_1.recordLists)(outer?.props ?? {}).filter((k) => !(0, utility_1.isStatusWord)(k));
+    if (null == outer || 0 === lists.length) {
+        return null;
+    }
+    const word = routeWords(mdesc.path)[0];
+    const named = isParam((0, utility_2.guideParts)(mdesc.path).pop() ?? '') ? null :
+        namedList(lists, word) ?? entityRecordList(data, outer.props, entdesc.name);
+    const beside = (0, struct_1.keysof)(outer.props).filter((k) => k !== (named ?? lists[0]) && !(0, utility_1.describesAnswer)(outer.props, k));
+    const field = null != named && ![word, entdesc.name].includes((0, utility_2.canonize)(named)) &&
+        beside.some((k) => (0, utility_1.isEntityWrapperProp)(outer.props[k]));
+    const page = 0 === beside.length && 1 === lists.length &&
+        (ENVELOPE_RE.test(outer.key) || (0, utility_2.canonize)(outer.key) === (0, utility_2.canonize)(lists[0]));
+    return field || (null == named && !page) ? null : nestedRead(outer, named ?? lists[0], named);
+}
+// The record named for the entity inside an envelope, such as `data.payee`: all
+// the envelope holds, but for values beside it where the envelope names nothing.
+function nestedRecord(data, mdesc, entdesc) {
+    const outer = openEnvelope(mdesc);
+    const names = [entdesc.origname, entdesc.name];
+    if (null == outer || names.includes((0, jostraca_2.snakify)(outer.key))) {
+        return null;
+    }
+    const keys = (0, struct_1.keysof)(outer.props);
+    const single = keys.find((k) => {
+        const ref = outer.props[k]?.['x-ref'];
+        return names.includes(k) || names.includes((0, jostraca_2.snakify)(k)) ||
+            ('string' === typeof ref && cleanCmp(data, (0, utility_2.cmpRefName)(ref)) === entdesc.name);
+    });
+    const key = single ?? keys.find((k) => names.includes((0, utility_2.canonize)(k)));
+    const prop = null == key ? null : outer.props[key];
+    if (null == key || !(0, utility_1.isEntityWrapperProp)(prop) || (0, utility_1.mayBeScalar)(prop) || true === (0, utility_1.propIsList)(prop)) {
+        return null;
+    }
+    // Under a plural name an object of undeclared names is a map of records, and
+    // XML's container, `Tokens: { Token }`, is one more envelope.
+    const held = (0, struct_1.keysof)((0, utility_2.mergedProperties)(prop) ?? {});
+    if (0 === held.length ? null == single : 1 === held.length && (0, utility_2.canonize)(held[0]) === (0, utility_2.canonize)(key)) {
+        return null;
+    }
+    const beside = keys.filter((k) => k !== key && !(0, utility_1.describesAnswer)(outer.props, k));
+    const acts = 0 < (0, struct_1.keysof)(entdesc.path?.[mdesc.path]?.action).length;
+    const loose = null != single && !acts && ENVELOPE_RE.test(outer.key) && !beside.some((k) => (0, utility_1.isEntityWrapperProp)(outer.props[k]) || ['id', entdesc.name + '_id'].includes((0, jostraca_2.snakify)(k)));
+    return 0 === beside.length || loose ? nestedRead(outer, key, null) : null;
+}
+function nestedRead(outer, key, listed) {
+    return { res: '`body.' + outer.key + '.' + key + '`', key, props: outer.props, listed, outer };
+}
 function responseRead(data, mdesc, entdesc, opname) {
     const ment = mdesc.MethodEntity;
     const pathStr = mdesc.path;
     const methodName = mdesc.method;
+    const nested = 'list' === opname ? nestedList(data, mdesc, entdesc) : null;
+    if (null != nested) {
+        return nested;
+    }
     let res = undefined;
-    const resschema = getResponseSchema(successResponse(mdesc.responses));
+    const resschema = (0, utility_1.responseSchema)(successResponse(mdesc.responses));
     const resprops = resschema?.properties;
     (0, utility_2.debugpath)(pathStr, methodName, 'TRANSFORM-RES', (0, struct_1.keysof)(resprops));
     // A response that is the component the entity is named from is the record
@@ -1520,7 +1597,9 @@ function responseRead(data, mdesc, entdesc, opname) {
     if (true === ment.singleton) {
         res = undefined;
     }
-    return { res, props: partprops, listed: null == res ? null : listed };
+    const inner = 'list' === opname ? null : nestedRecord(data, mdesc, entdesc);
+    return null != inner && res === '`body.' + inner.outer?.key + '`' ? inner :
+        { res, key: bodyKey(res), props: partprops, listed: null == res ? null : listed };
 }
 // Whether a component is the record a route named for another entity reads,
 // as `GET /operations/{id}` reads Operation, known before any route is named.
@@ -1553,7 +1632,7 @@ function ResolveTransform(spec) {
     let read = responseRead(spec.data, mdesc, entdesc, opname);
     // A list that would find no records, but one object or the whole body, such
     // as a page of names, is a load; a load that finds a list of them is a list.
-    const place = read.props?.[bodyKey(read.res) ?? ''];
+    const place = read.props?.[read.key ?? ''];
     const last = pathStr.split('/').pop() ?? '';
     const lists = (0, utility_1.recordLists)(read.props ?? {});
     if ('list' === opname && (null == read.res ? 0 < (0, struct_1.keysof)(read.props ?? {}).length :
@@ -1571,18 +1650,17 @@ function ResolveTransform(spec) {
         res: read.res,
     };
     if ('list' === opname) {
-        warnListBody(spec.ctx, methodName, pathStr, transform.res, read.props, read.listed);
+        warnListBody(spec.ctx, methodName, pathStr, read);
         // Where a page keeps its metadata, and the parameters that ask for one.
-        const reads = bodyKey(transform.res);
-        const held = null != reads && true === (0, utility_1.propIsList)(read.props?.[reads]) ?
-            (0, utility_1.pageTransform)(read.props, reads) : undefined;
+        const held = null != read.key && true === (0, utility_1.propIsList)(read.props?.[read.key]) ?
+            (0, utility_1.pageTransform)(read.props, read.key, read.outer) : undefined;
         const page = { ...held, ...(0, utility_1.pageParams)(askedNames(spec.data.def, mdesc), held) };
         if (0 < (0, struct_1.keysof)(page).length) {
             transform.page = page;
         }
     }
     else {
-        warnRecordBody(spec.ctx, opname, methodName, pathStr, transform.res, read.props);
+        warnRecordBody(spec.ctx, opname, methodName, pathStr, read);
     }
     const opkey = ment.opkey ?? opname;
     if (!(0, struct_1.isempty)(transform) && null != op[opkey]) {
@@ -2973,8 +3051,10 @@ function namingRef(schema, envelope) {
     }
     return 'array' === schema?.type ? schema.items?.['x-ref'] : undefined;
 }
+// A shape that only an example shows names nothing.
 function getResponseSchema(response) {
-    return (0, utility_1.responseSchema)(response);
+    const schema = (0, utility_1.responseSchema)(response);
+    return (0, example_1.isShown)(schema) ? schema[example_1.DECLARED_KEY] ?? undefined : schema;
 }
 // The record a path answers with, read from its methods in the order they are
 // considered, so a read decides before a write.
@@ -3539,18 +3619,18 @@ function selectorRoute(parts, pathdef, entname) {
 // of records that the parameter filters; a component that some route lists
 // is a record, whatever it holds. Resources are named with every trailing
 // parameter read as a key, so the naming passes give no `listed`.
-function isListResponse(mdesc, pm, pathStr, why, listed) {
+function isListResponse(mdesc, pm, pathStr, why, listed, read = getResponseSchema) {
     let islist = false;
     let schema;
     const endParamAnchored = !!(pm && pm.expr.endsWith('p/'));
     const endParamBare = !!(pm && !endParamAnchored && pm.expr.endsWith('p'));
     if (endParamAnchored) {
-        schema = null == listed ? null : getResponseSchema(successResponse(mdesc.responses));
+        schema = null == listed ? null : read(successResponse(mdesc.responses));
         islist = (0, utility_1.answersPage)(schema) && true !== listed?.[schema['x-ref']];
         why.push(islist ? 'end-param-page' : 'end-param');
     }
     else {
-        schema = getResponseSchema(successResponse(mdesc.responses));
+        schema = read(successResponse(mdesc.responses));
         if (null == schema) {
             why.push('no-schema');
         }

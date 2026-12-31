@@ -23,7 +23,19 @@ declare function cleanCmp(data: {
     work: any;
 }, name: string): string;
 declare function collectionOwner(mdesc: MethodDesc, parts: string[], work: any): string | null;
-declare function warnListBody(ctx: any, method: string, path: string, res: any, props: any, listed?: string | null): void;
+declare function warnListBody(ctx: any, method: string, path: string, read: AnswerRead): void;
+type Envelope = {
+    key: string;
+    props: any;
+    body: any;
+};
+type AnswerRead = {
+    res: any;
+    key?: string;
+    props: any;
+    listed: string | null;
+    outer?: Envelope;
+};
 declare function genericCmp(name: string, refs: Record<string, number>, schema?: any): boolean;
 declare function cmpSchemaOf(def: any, origcmp: string | undefined): any;
 declare function actionWord(part: string | undefined): string;
@@ -176,6 +188,7 @@ declare function namingSchemas(method: string, responses: any, answered: Record<
 declare function answeredRefs(def: any, envelope: Record<string, string>): Record<string, boolean>;
 declare function listedRefs(def: any): Record<string, boolean>;
 declare function namingRef(schema: any, envelope: Record<string, string>): string | undefined;
+declare function getResponseSchema(response: any): any;
 declare function pathRecordRef(def: any, pathStr: string, methods: string[], collection: boolean, accepted?: boolean): string | null;
 declare function tagHolds(data: {
     def: any;
@@ -199,7 +212,7 @@ declare function pathAnswersPage(pathdef: any, pathStr: string, pm: PathMatch | 
 declare function pathAnswersRecordMap(pathdef: any): boolean;
 declare function randomRoute(parts: string[]): boolean;
 declare function selectorRoute(parts: string[], pathdef: any, entname: string): boolean;
-declare function isListResponse(mdesc: Record<string, any>, pm: PathMatch | null | undefined, pathStr: string, why: string[], listed?: Record<string, boolean>): boolean;
+declare function isListResponse(mdesc: Record<string, any>, pm: PathMatch | null | undefined, pathStr: string, why: string[], listed?: Record<string, boolean>, read?: typeof getResponseSchema): boolean;
 declare function isVerb(partStr: string): boolean;
 declare function verbParts(parts: string[]): string[];
 declare function isNameParam(param: string): boolean;

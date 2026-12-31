@@ -1,6 +1,6 @@
 
 
-import { each, getx } from 'jostraca'
+import { each } from 'jostraca'
 
 import type { TransformResult, Transform } from '../transform'
 
@@ -8,8 +8,8 @@ import {
   validator, fieldName, inferFieldType, envelopeProp,
   mergedProperties, propIsList, listItems, canonizeCmpName,
   scanUntaggedUnion, firstSentence, humanTitle, collapseScalarAllOf,
-  itemEnvelopeOf, isFileType, nonNullType, jsonContent, responseSchema, rangeResponse,
-  cmpNamespace, stripNamespace, isObjectSchema,
+  itemEnvelopeOf, isFileType, nonNullType, responseSchema, rangeResponse,
+  cmpNamespace, stripNamespace, isObjectSchema, examplePlace, exampleNode, valueAt,
 } from '../utility'
 
 import { copyNode, nodeKeys } from '../decycle'
@@ -1368,35 +1368,8 @@ function findExampleObject(opdef: any, envelope?: string | null): any {
     rangeResponse(responses)
   if (null == resdef) return null
 
-  // OpenAPI 3.x: content.application/json.example
-  const media = jsonContent(resdef.content)
-  let example = media?.example
-  if (null != example && 'object' === typeof example) return unwrapExample(example, envelope)
-
-  // OpenAPI 3.x: content.application/json.examples (named examples — take first)
-  const examples = media?.examples
-  if (null != examples && 'object' === typeof examples) {
-    for (const val of Object.values(examples)) {
-      const ex = (val as any)?.value
-      if (null != ex && 'object' === typeof ex) return unwrapExample(ex, envelope)
-    }
-  }
-
-  // OpenAPI 3.x: content.application/json.schema.example
-  example = media?.schema?.example
-  if (null != example && 'object' === typeof example) return unwrapExample(example, envelope)
-
-  // Swagger 2.0: response.example / response.examples.application/json
-  example = resdef.example
-  if (null != example && 'object' === typeof example) return unwrapExample(example, envelope)
-
-  example = getx(resdef, 'examples "application/json"')
-  if (null != example && 'object' === typeof example) return unwrapExample(example, envelope)
-
-  example = getx(resdef, 'schema example')
-  if (null != example && 'object' === typeof example) return unwrapExample(example, envelope)
-
-  return null
+  const place = examplePlace(resdef)
+  return null == place ? null : unwrapExample(exampleNode(valueAt(resdef, place)), envelope)
 }
 
 
