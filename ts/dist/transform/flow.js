@@ -4,6 +4,7 @@ exports.flowTransform = void 0;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const flowstep_1 = require("./flowstep");
+const parts_1 = require("./parts");
 const types_1 = require("../types");
 const flowTransform = async function (ctx) {
     const { apimodel, guide } = ctx;
@@ -22,7 +23,7 @@ const flowTransform = async function (ctx) {
         };
         kit.flow[basicflow.name] = basicflow;
         msg += basicflow.name + ' ';
-        if ((0, flowstep_1.hasFileSteps)(modelent)) {
+        if ((0, flowstep_1.hasFileSteps)((0, parts_1.withoutParts)(kit.entity, modelent))) {
             const fileflow = {
                 name: 'File' + (0, utility_1.nom)(modelent, 'Name') + 'Flow',
                 entity: entname,

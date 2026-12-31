@@ -207,12 +207,35 @@ type ModelLink = {
 };
 type ModelSession = {
     dialect: string;
-    append: string;
+    append?: string;
     offset?: string;
+    part?: ModelSessionOp & {
+        first?: number;
+    };
+    complete?: ModelSessionOp & {
+        list?: string;
+        item?: string | Record<string, string>;
+    };
+    abort?: ModelSessionOp;
+    held?: ModelSessionOp;
+    size?: {
+        part?: number | string;
+        total?: string;
+        min?: number;
+        max?: number;
+        multiple?: number;
+        count?: number;
+    };
     slot?: {
         entity: string;
         action: string;
     };
+};
+type ModelSessionOp = {
+    entity?: string;
+    op: string;
+    action?: string;
+    fields?: Record<string, string>;
 };
 type ModelOp = {
     name: OpName;
@@ -282,4 +305,4 @@ type ModelFlowFile = {
     size?: number;
     seed?: number;
 };
-export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelLink, ModelSession, ModelPoint, ModelServer, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };
+export type { OpName, ArgKind, PointKind, ModelGraphql, ModelGraphqlVar, ModelGraphqlPage, NamesCluster, Model, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelBinary, ModelLink, ModelSession, ModelSessionOp, ModelPoint, ModelServer, ModelPage, ModelPathSegment, BodyKind, ModelBodyField, ModelBody, ModelOp, ModelEntity, ModelEntityFlow, ModelEntityFlowStep, ModelEntityFlowStepInput, ModelEntityFlowStepValidator, ModelEntityFlowStepSpec, ModelFlowFile, };

@@ -1470,6 +1470,7 @@ export {
   answersOnlyAccepted,
   bodyKeys,
   bodyRequires,
+  composedFields,
   fieldTransform,
   findExampleObject,
   inferFieldsFromExamples,

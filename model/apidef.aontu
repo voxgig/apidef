@@ -51,10 +51,27 @@ main: kit: entity: &: { # Entities indexed by name.
     area?: refer() & # Area the entity sits in.
       re("^\\$\\.main\\.kit\\.area\\.[^.]+$")
   }
-  session?: { # A resumable upload session: an entity whose append moves bytes.
-    dialect: string # Wire dialect of the append: tus or ietf.
-    append: string # Operation that appends bytes.
+  session?: { # An upload session: an entity that takes a file in several requests.
+    dialect: string # How the session takes the file: tus, ietf, or parts.
+    append?: string # Operation that appends bytes; a session in parts has none.
     offset?: string # Operation that reads the offset a resumed upload continues from.
+    part?: %session-op & { # Operation that takes one part, or whose answer links to where the part goes.
+      first?: number # Number of the first part, where it is not 1.
+    }
+    complete?: %session-op & { # Operation that completes the upload; without one, the last part does.
+      list?: string # Body field that lists the parts.
+      item?: string | { &: string } # What one entry of the list holds; without it, the record that answered the part.
+    }
+    abort?: %session-op # Operation that abandons the upload.
+    held?: %session-op # Operation that lists the parts the API holds.
+    size?: { # Size of a part, and how many parts there can be.
+      part?: number | string # Bytes of each part but the last, or the path of that number in the session's record.
+      total?: string # Path of the file's size in the session's record.
+      min?: number # Fewest bytes the API takes as a part, but for the last.
+      max?: number # Most bytes the API takes as a part.
+      multiple?: number # Number of bytes a part's size is a multiple of.
+      count?: number # Most parts an upload can have.
+    }
     slot?: { # The file slot the session fills, set in the guide.
       entity: string # Entity holding the slot.
       action: string # Action naming the slot.
@@ -249,6 +266,13 @@ main: kit: type: type({ # Reusable model types.
         more: string # Path to the flag indicating more records.
       }
     }
+  }
+
+  %session-op: { # One operation of a session in parts.
+    entity?: string # Entity that has the operation, where that is not the session's own.
+    op: string # Operation to invoke.
+    action?: string # Action the operation takes.
+    fields?: { &: string } # Value of each argument, by its name in the model: a path in the session's record, or one in braces that is computed.
   }
 
   %body: { # One media type of a request body or a success response.

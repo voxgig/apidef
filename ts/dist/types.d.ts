@@ -724,6 +724,31 @@ type GuideSession = {
         entity: string;
         action: string;
     };
+    part?: GuideSessionOp & {
+        first?: number | false;
+    };
+    complete?: GuideSessionOp & {
+        list?: string | false;
+        item?: string | false | Record<string, string | false>;
+    };
+    abort?: GuideSessionOp;
+    held?: GuideSessionOp;
+    size?: {
+        part?: number | string | false;
+        total?: string | false;
+        min?: number | false;
+        max?: number | false;
+        multiple?: number | false;
+        count?: number | false;
+    };
+};
+type GuideSessionOp = {
+    active?: boolean;
+    why_inactive?: string;
+    entity?: string | false;
+    op?: string;
+    action?: string | false;
+    fields?: Record<string, string | false>;
 };
 type GuidePath = {
     why_path: string[];
@@ -796,6 +821,6 @@ type GuidePathOp = {
     };
 };
 export { KIT, OpenControlShape, OpenModelShape, OpenBuildShape, };
-export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuideRelation, GuidePath, GuidePathAction, GuideBinary, GuideLink, GuideSession, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
+export type { Guide, GuideMetrics, GuideSecurity, GuideHmac, GuideServer, GuideLeave, GuideEntity, GuideRelation, GuidePath, GuidePathAction, GuideBinary, GuideLink, GuideSession, GuideSessionOp, GuideRenameParam, GuidePathOp, NearMissEntry, ReadWarning, KitModel, MethodName, TypeName, Log, FsUtil, ApiDefOptions, DefKind, ApiDefAuthOption, ApiDefResult, Control, Model, Build, ApiModel, ApiDefContext, Warner, Metrics, };
 export type { CmpDesc, BasicMethodDesc, MethodDesc, MethodEntityDesc, EntityDesc, EntityPathDesc, PathDesc, OpDesc, } from './desc';
 export type { OpName, RelationKind, ModelRelationLink, ModelEntityRelations, ModelArea, ModelOpMap, ModelFieldOp, ModelField, ModelArg, ModelPoint, ModelOp, ModelEntity, } from './model';

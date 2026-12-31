@@ -301,9 +301,19 @@ function linkErrors(guide: any): string[] {
 }
 
 
+export type {
+  Held,
+}
+
+
 export {
   answerLinks,
+  flat,
+  heldObjects,
+  isText,
   linkErrors,
   markLinks,
+  objectProps,
   pointLinks,
+  wordsOf,
 }

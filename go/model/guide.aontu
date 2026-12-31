@@ -24,6 +24,27 @@ guide: entity: &: {
       entity: string
       action: string
     }
+
+    # A session in parts names what takes a part, completes the upload, abandons it, and lists the parts held.
+    part?: %session-op & {
+      first?: number | false
+    }
+    complete?: %session-op & {
+      list?: string | false
+      item?: string | false | { &: string | false }
+    }
+    abort?: %session-op
+    held?: %session-op
+
+    # Bytes, or a path in the session's record; count is how many parts there can be.
+    size?: {
+      part?: number | string | false
+      total?: string | false
+      min?: number | false
+      max?: number | false
+      multiple?: number | false
+      count?: number | false
+    }
   }
 
   # Links to other entities, keyed by the other entity's name: switches off one that was read, or declares one that was not.
@@ -145,6 +166,18 @@ guide: entity: &: {
     }
   }
 }
+
+guide: type: type({
+
+  # An operation of a session in parts, and the value of each argument by its name.
+  %session-op: {
+    active?: boolean
+    entity?: string | false
+    op?: 'load' | 'list' | 'create' | 'update' | 'remove' | 'patch'
+    action?: string | false
+    fields?: { &: string | false }
+  }
+})
 
 
 # Security schemes the definition does not declare, by name. Each hmac default is PayConex's.

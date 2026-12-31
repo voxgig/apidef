@@ -36,7 +36,7 @@ func FlowTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		flowMap[flowName] = basicflow
 		msg += flowName + " "
 
-		if hasFileSteps(modelent) {
+		if hasFileSteps(withoutParts(entityMap, modelent)) {
 			fileName := "File" + Nom(entNameMap, "Name") + "Flow"
 			flowMap[fileName] = map[string]any{
 				"name":   fileName,
@@ -76,7 +76,8 @@ func FlowstepTransform(ctx *ApiDefContext) (*TransformResult, error) {
 		mark01 := "Mark01-" + ref01
 
 		if flowData["kind"] == "file" {
-			flowData["step"] = fileSteps(opmap, entname, ent, ref01)
+			files := withoutParts(entityMap, ent)
+			flowData["step"] = fileSteps(mapAt(files, "op"), entname, files, ref01)
 			msg += flowname + " "
 			continue
 		}
@@ -718,7 +719,7 @@ func plainCreate(opmap map[string]any) map[string]any {
 // hasFileSteps mirrors ts/src/transform/flowstep.ts: a session's append is
 // its dialect's.
 func hasFileSteps(ent map[string]any) bool {
-	if ent["session"] != nil {
+	if session := mapAt(ent, "session"); session != nil && session["dialect"] != partsDialect {
 		return false
 	}
 	opmap, _ := ent["op"].(map[string]any)

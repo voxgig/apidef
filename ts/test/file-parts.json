@@ -1,0 +1,605 @@
+{
+  "defs": {
+    "byhand": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/recordings": {
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Recording"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "title"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "delete": {
+            "responses": {
+              "204": {
+                "description": "gone"
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/cover": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "image/png": {
+                    "schema": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "requestBody": {
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/audio": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "put": {
+            "parameters": [
+              {
+                "name": "Piece-Position",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Piece"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/seal": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "piece-tags"
+                    ],
+                    "properties": {
+                      "piece-tags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/transcript_upload_url": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "upload_url": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "upload_ref": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/transcript_done": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "parameters": [
+              {
+                "name": "X-Desk",
+                "in": "header",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "upload-ref"
+                    ],
+                    "properties": {
+                      "upload-ref": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Recording": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "piece_bytes": {
+                "type": "integer"
+              }
+            }
+          },
+          "Piece": {
+            "type": "object",
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "no session",
+      "def": "byhand",
+      "guide": "",
+      "sessions": {},
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null
+        ],
+        [
+          "update",
+          [
+            {
+              "via": "slot",
+              "action": "audio",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "update",
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 2
+            }
+          ]
+        ],
+        [
+          "load",
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "get",
+              "content": "bytes",
+              "size": 512,
+              "seed": 2
+            }
+          ]
+        ],
+        [
+          "remove",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "a session written by hand",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "Piece-Position": "{offset}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "seal",
+            "list": "piecetags",
+            "item": "tag"
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null
+        ],
+        [
+          "update",
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "load",
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "get",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "remove",
+          null
+        ]
+      ]
+    },
+    {
+      "name": "a value for the key, by either name",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\nguide: entity: recording: session: abort: { op: \"remove\", fields: \"recording_id\": \"id\" }\nguide: entity: recording: session: held: { op: \"load\", fields: \"id\": \"title\" }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "Piece-Position": "{offset}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "seal",
+            "list": "piecetags",
+            "item": "tag"
+          },
+          "abort": {
+            "op": "remove",
+            "fields": {
+              "id": "id"
+            }
+          },
+          "held": {
+            "op": "load",
+            "fields": {
+              "id": "title"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "what the model lacks",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"x-crc\": \"{md5}\" } }, complete: { op: \"update\", action: \"seal\" }, abort: { entity: \"take\", op: \"remove\" } }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "x-crc": "{md5}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "seal"
+          },
+          "abort": {
+            "entity": "take",
+            "op": "remove"
+          }
+        }
+      },
+      "notes": [
+        "Session in parts on entity=recording: part gives `x-crc` a value, which PUT /recordings/{recording_id}/audio has no argument or body field for.",
+        "Session in parts on entity=recording: complete is op=update $action=seal on entity=recording, which the model does not have. Name another in guide.aontu.",
+        "Session in parts on entity=recording: abort is op=remove on entity=take, which the model does not have. Name another in guide.aontu.",
+        "Session in parts on entity=recording: part gives no value to `Piece-Position`, which PUT /recordings/{recording_id}/audio requires. Give it one in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link, its arguments by the definition's names",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { \"upload-ref\": \"upload_ref\", \"x-desk\": \"desk\", \"recording_id\": \"id\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "uploadref": "upload_ref",
+          "X-Desk": "desk",
+          "id": "id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link, its arguments by the model's names",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { uploadref: \"upload_ref\", id: \"id\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "uploadref": "upload_ref",
+          "id": "id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link with a value for no argument",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { ref: \"upload_ref\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "ref": "upload_ref"
+        }
+      },
+      "notes": [
+        "Link upload_url of POST /recordings/{recording_id}/transcript_upload_url on entity=recording op=create is completed by op=create $action=transcript_done, which has no argument or body field for `ref`. Name another in guide.aontu."
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "a session with no part",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", complete: { op: \"create\", action: \"seal\" } }\n",
+      "errors": [
+        "@voxgig/apidef: guide: session of recording: no part, so nothing says which operation takes a part of the file"
+      ]
+    },
+    {
+      "name": "a value in braces that is none",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\nguide: entity: recording: session: part: fields: \"x-crc\": \"{crc32}\"\n",
+      "errors": [
+        "@voxgig/apidef: guide: session of recording: part gives `x-crc` the value `{crc32}`, and what stands in braces is one of number, range, offset, size, md5, sha1, sha256, sha512"
+      ]
+    }
+  ]
+}

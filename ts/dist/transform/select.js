@@ -11,6 +11,7 @@ const entity_1 = require("./entity");
 const graphql_1 = require("./graphql");
 const file_1 = require("./file");
 const link_1 = require("./link");
+const parts_1 = require("./parts");
 const selectTransform = async function (ctx) {
     const { apimodel, def, guide } = ctx;
     const kit = apimodel.main[types_1.KIT];
@@ -31,9 +32,10 @@ const selectTransform = async function (ctx) {
                 warnSharedSelectors(ctx, ment, mop);
             }
         });
-        warnCompletions(ctx, ment);
+        resolveCompletions(ctx, ment);
         msg += ment.name + ' ';
     });
+    (0, parts_1.applyParts)(ctx);
     return { ok: true, msg };
 };
 exports.selectTransform = selectTransform;
@@ -220,24 +222,37 @@ function warnSharedSelectors(ctx, ment, mop) {
         });
     }
 }
-// The operation a link's guide entry says completes an upload, where the entity has no such one.
-function warnCompletions(ctx, ment) {
+// The operation a link's guide entry says completes an upload, with its
+// arguments under the model's names.
+function resolveCompletions(ctx, ment) {
     (0, jostraca_1.each)(ment.op, (mop) => {
         (0, jostraca_1.each)(mop.points, (mpoint) => {
-            for (const { url, complete } of mpoint.bn?.link ?? []) {
-                const points = ment.op[complete?.op]?.points ?? [];
-                if (null == complete || points.some((other) => complete.action === other.q.$action))
+            for (const link of mpoint.bn?.link ?? []) {
+                const { url, complete } = link;
+                if (null == complete)
                     continue;
-                ctx.warn?.({
+                const points = (ment.op[complete.op]?.points ?? [])
+                    .filter((other) => complete.action === other.q.$action);
+                const warn = (text) => ctx.warn?.({
                     note: `Link ${url} of ${mpoint.m} ${mpoint.o} on entity=${ment.name} op=${mop.name}` +
                         ` is completed by op=${complete.op}` +
-                        (null == complete.action ? '' : ` $action=${complete.action}`) +
-                        ', which the entity does not have, so nothing tells the API that the file has arrived.' +
-                        ' Name another in guide.aontu.',
+                        (null == complete.action ? '' : ` $action=${complete.action}`) + ', which ' + text,
                     entity: ment.name,
                     op: mop.name,
                     link: url,
                 });
+                if (0 === points.length) {
+                    warn('the entity does not have, so nothing tells the API that the file has arrived.' +
+                        ' Name another in guide.aontu.');
+                    continue;
+                }
+                const { fields, unknown } = (0, parts_1.modelFields)(points, complete.fields);
+                if (null != complete.fields) {
+                    link.complete = { ...complete, fields };
+                }
+                for (const name of unknown) {
+                    warn(`has no argument or body field for \`${name}\`. Name another in guide.aontu.`);
+                }
             }
         });
     });

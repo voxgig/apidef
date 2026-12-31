@@ -270,9 +270,31 @@ type ModelLink = {
 
 type ModelSession = {
   dialect: string
-  append: string
+  append?: string
   offset?: string
+  part?: ModelSessionOp & { first?: number }
+  complete?: ModelSessionOp & { list?: string, item?: string | Record<string, string> }
+  abort?: ModelSessionOp
+  held?: ModelSessionOp
+  size?: {
+    part?: number | string
+    total?: string
+    min?: number
+    max?: number
+    multiple?: number
+    count?: number
+  }
   slot?: { entity: string, action: string }
+}
+
+
+// One operation of a session in parts. A value is a path in the session's
+// record, or stands in braces and is computed for each request.
+type ModelSessionOp = {
+  entity?: string
+  op: string
+  action?: string
+  fields?: Record<string, string>
 }
 
 
@@ -384,6 +406,7 @@ export type {
   ModelBinary,
   ModelLink,
   ModelSession,
+  ModelSessionOp,
   ModelPoint,
   ModelServer,
   ModelPage,
