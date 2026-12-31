@@ -1558,8 +1558,10 @@ Each operation is a map:
 | `action` | `string?` | the action the operation takes |
 | `fields` | map | the value of each argument and body field, by its name in the definition or in the model |
 
-A value in `fields` is the path of one in the session's record, such as `id`,
-or is computed for each request, and then stands in braces:
+A value in `fields` is the path of one in the session's record, such as `id`.
+The record is what opening the session answers and, for a path that is not
+there, what loading the session does. A value in braces is computed for each
+request:
 
 | value | what it is |
 |-------|------------|
@@ -1574,14 +1576,15 @@ and `{number}`, `{offset}`, or `{size}` alone is sent as a number. On
 `complete`, `{size}` and the hashes are those of the whole file, and the other
 three have no value. What the caller gave to find the session goes to each
 operation that has an argument of the same name, so `fields` need not repeat
-it.
+it. A name that a path and a body share gives its value to both.
 
 `list` is the body field of `complete` that lists the parts, and `item` is
 what one entry of the list holds: a value, or a map with a value for each key.
 A path in `item` is one in the record that answers the part, `header:etag` is
 a header of the answer to the part's bytes, and a value in braces is that of
 the entry's part. Without an `item`, each entry is the whole record that
-answered the part.
+answered the part. Where the heuristic wrote a map, `guide.aontu` replaces or
+takes away its keys one by one, and cannot put a single value in its place.
 
 The numbers in `size` are bytes, but for `count`:
 
@@ -1599,23 +1602,31 @@ Two signs together make a session:
   are a part: by an argument that numbers it, as `part_number` and the last
   variable of `/uploads/{id}/chunks/{index}` do, or by a `Content-Range`
   header.
-- An action completes the upload: its body lists the parts, as `parts`,
+- An operation completes the upload: its body lists the parts, as `parts`,
   `part_ids`, and `etags` do, or its name is `complete`, `commit`, `finish`,
-  or `finalize`.
+  or `finalize`, also with a word such as `upload` beside it. Where it answers
+  the finished file, it can belong to the file's entity. Without an action it
+  needs such a name at the end of its path, as `/uploads/{id}/complete` has.
+
+The session goes to the entity that has the completion as an action or, where
+that is the file's, to the one whose item path both operations extend.
 
 Weaker names count for the first sign where the second is there: a path that
 ends in `parts` or `chunks` and, beside a body that lists the parts, an
 argument such as `part_id`, `index`, or `block`. One sign alone gets a session
 written `active: *false`, after a comment that gives the reason as
-`parts-weak`. A weaker name alone, or the name of an action alone, gets none.
+`parts-weak`. Some say too little by themselves, and get none: a weaker name,
+the name of a completion that has no list, and a list without such a name
+whose entries hold neither an `ETag` nor a part's number.
 
 The heuristic writes each value it can prove: the session's id, the part's
 number, the range, a `Content-MD5`, a `Digest` whose example shows the
 algorithm, and what the session's record holds under the argument's own name.
 An argument that opening the session requires as well is the caller's to give,
-and needs no value here. Any other required argument that is left without one
-switches the session off as `parts-fill`, and a required key of the list's
-entries as `parts-item`. The comment names each one, and an entry in
+and needs no value here. Any other required argument of `part` or `complete`
+that is left without one switches the session off as `parts-fill`, and a
+required key of the list's entries as `parts-item`. One of `abort` or `held`
+switches off that operation alone. The comment names each one, and an entry in
 `guide.aontu` gives it a value:
 
 ```jsonic
@@ -1634,10 +1645,11 @@ guide: entity: import: session: {
 }
 ```
 
-The build fails, naming the session, where an active one has no `part`, a
-value in braces is none of these, or an `item` has no `list`. It warns
-where the entity has no such operation or action, the operation has no such
-argument, or a required argument has no value. The model's
+The build fails, naming the session, where an active one has no `part`, an
+operation has no `op`, `first` is not a whole number, a value in braces is none
+of these, or an `item` has no `list`. It warns where the entity has no such
+operation or action, the operation has no such argument, or a required argument
+has no value. The model's
 [`ModelSession`](./model.md#modelsession) is what an entity carries, and
 [`test/parts.tsv`](../../test/parts.tsv) pins each case in both builds.
 

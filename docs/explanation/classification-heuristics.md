@@ -1056,9 +1056,10 @@ caller's arguments, since the runtime that speaks the dialect sends them.
 
 Other APIs take a file in parts, by operations of their own design: one
 that takes a part, or answers with a link that does, and one that completes
-the upload. No two agree on the names, so the heuristic looks for both kinds
-at once, and for how they fit: which argument is the part's number, and
-where the completion's list of parts gets each value from. It writes the
+the upload, which can be the `create` of the file that it answers. No two
+agree on the names, so the heuristic looks for both kinds at once, and for how
+they fit: which upload both belong to, which argument is the part's number,
+and where the completion's list of parts gets each value from. It writes the
 session switched off where one of the two is missing, or where nothing in the
 definition says what a required argument holds, and names what is missing. The
 [guide reference](../reference/guide.md#uploads-in-parts) lists the signs and

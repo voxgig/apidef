@@ -1293,12 +1293,18 @@ completes it with another. In place of `append` and `offset` it has:
 
 A `ModelSessionOp` is `{ entity?, op, action?, fields? }`: the entity that has
 the operation, where that is not the session's own; the operation, and its
-`$action`; and the value of each argument, by the argument's name in the
-model. A value is a path or, in braces, one that is computed for each request,
-and [Uploads in parts](./guide.md#uploads-in-parts) lists them with what
-`list`, `item`, and each key of `size` mean. The arguments that have such a
-value stay in the point's `g` and `q.exist`, so the operation can also be
+`$action`; and the value of each argument. The names are the model's, which can
+differ from the guide's: an entity without a plain `update` has its `patch`
+under that name. A value is a path or, in braces, one that is computed for each
+request, and [Uploads in parts](./guide.md#uploads-in-parts) lists them with
+what `list`, `item`, and each key of `size` mean. The arguments that have such
+a value stay in the point's `g` and `q.exist`, so the operation can also be
 called by itself.
+
+A path in `fields` or `size` is one in the record that opening the session
+answers. Where a path is not in it, a runtime loads the session, once, and
+reads the path from that record. Where `complete` names another entity, what it
+answers is a record of that entity, not of the session's.
 
 ```jsonic
 # PUT /files/upload_sessions/{upload_session_id}, and POST .../commit
@@ -1317,11 +1323,15 @@ session: {
   complete: { op: "create", action: "complete", list: "part_ids", item: "id" }
   abort: { op: "create", action: "cancel" }
 }
-# POST /multipart/{multipart_id}/part/{part_number}, which hands out a link
+# POST /multipart/{multipart_id}/part/{part_number}, which hands out a link, and
+# POST .../complete, which answers the episode that the file belongs to
 session: {
   dialect: "parts"
   part: { entity: "part", op: "create", fields: { multipart_id: "id", id: "{number}" } }
-  complete: { op: "create", action: "complete", list: "parts", item: { part_number: "{number}", etag: "header:etag" } }
+  complete: {
+    entity: "episode", op: "create", fields: { multipart_id: "id" }
+    list: "parts", item: { part_number: "{number}", etag: "header:etag" }
+  }
   abort: { op: "remove" }
   held: { entity: "part", op: "list", fields: { multipart_id: "id" } }
   size: { part: "part_size" }
