@@ -5005,6 +5005,7 @@ export {
   verbAfterNoun,
   warnListBody,
   arrayBodyField,
+  verbActionName,
   commandBodyName,
   commandTwin,
   itemAbove,

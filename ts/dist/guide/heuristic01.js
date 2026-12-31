@@ -16,6 +16,7 @@ exports.namedRecord = namedRecord;
 exports.verbAfterNoun = verbAfterNoun;
 exports.warnListBody = warnListBody;
 exports.arrayBodyField = arrayBodyField;
+exports.verbActionName = verbActionName;
 exports.commandBodyName = commandBodyName;
 exports.commandTwin = commandTwin;
 exports.itemAbove = itemAbove;

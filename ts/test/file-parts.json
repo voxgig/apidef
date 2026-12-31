@@ -753,6 +753,282 @@
         }
       }
     },
+    "answered": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/broadcasts": {
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Broadcast"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "title"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "made",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/broadcasts/{broadcast_id}": {
+          "parameters": [
+            {
+              "name": "broadcast_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers": {
+          "post": {
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Transfer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Transfer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "delete": {
+            "responses": {
+              "204": {
+                "description": "gone"
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}/parts/{part_number}": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "part_number",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "headers": {
+                  "ETag": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}/complete": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "parts"
+                    ],
+                    "properties": {
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "part_number",
+                            "etag"
+                          ],
+                          "properties": {
+                            "part_number": {
+                              "type": "integer"
+                            },
+                            "etag": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Broadcast": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "Transfer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_size": {
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
     "odd": {
       "openapi": "3.0.3",
       "info": {
@@ -1152,6 +1428,58 @@
       ]
     },
     {
+      "name": "a found session whose completion answers the finished file",
+      "def": "answered",
+      "guide": "",
+      "sessions": {
+        "transfer": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "fields": {
+              "transfer_id": "id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "entity": "broadcast",
+            "op": "create",
+            "fields": {
+              "transfer_id": "id"
+            },
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "header:etag"
+            }
+          },
+          "abort": {
+            "op": "remove"
+          },
+          "size": {
+            "part": "part_size"
+          }
+        }
+      },
+      "notes": [],
+      "lines": [
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: entity: *\"part\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"part_number\": *\"{number}\"|top",
+        "    session: part: fields: \"transfer_id\": *\"id\"|top",
+        "    session: complete: entity: *\"broadcast\"|top",
+        "    session: complete: op: *\"create\"|top",
+        "    session: complete: fields: \"transfer_id\": *\"id\"|top",
+        "    session: complete: list: *\"parts\"|top",
+        "    session: complete: item: \"etag\": *\"header:etag\"|top",
+        "    session: complete: item: \"part_number\": *\"{number}\"|top",
+        "    session: abort: op: *\"remove\"|top",
+        "    session: size: part: *\"part_size\"|top"
+      ]
+    },
+    {
       "name": "a found session that names an argument with a line break",
       "def": "odd",
       "guide": "",
@@ -1345,6 +1673,56 @@
       "notes": [
         "Session in parts on entity=scan: part gives no value to `X-Crc`, which PUT /scans/{scan_id} requires. Give it one in guide.aontu."
       ]
+    },
+    {
+      "name": "a found session whose argument is a credential that the guide declares",
+      "def": "found",
+      "guide": "guide: security: seal: { type: \"apiKey\", in: \"header\", name: \"X-Crc\" }\nguide: require: [{ seal: [] }]\nguide: entity: scan: session: active: true\n",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "first": 0,
+            "fields": {
+              "reel_id": "id",
+              "id": "{number}",
+              "Digest": "sha={sha1}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "etag"
+            }
+          },
+          "held": {
+            "entity": "part",
+            "op": "list",
+            "fields": {
+              "reel_id": "id"
+            }
+          },
+          "size": {
+            "part": "part_size",
+            "count": 500
+          }
+        },
+        "scan": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "Content-Range": "{range}"
+            }
+          }
+        }
+      },
+      "notes": []
     },
     {
       "name": "leaves of a found session that the guide replaces or refuses",

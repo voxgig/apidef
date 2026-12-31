@@ -32,6 +32,9 @@ const (
 	partWeak
 )
 
+// The rank of operations whose paths are not those of the same upload.
+const partsApart = 2
+
 var partsOpeningWords = []string{"create", "start", "init", "initiate", "begin", "open"}
 var partsDoneWords = []string{"complete", "commit", "finish", "finalize", "finalise"}
 var partsAbortWords = []string{"cancel", "abort"}
@@ -299,7 +302,7 @@ func renamesOf(gpath map[string]any, kind string) map[string]any {
 // itemPaths mirrors ts/src/transform/parts.ts: where an entity's records are,
 // a plain path that ends in the record's key, or the path of an action, cut
 // after it. A part's number is no such key.
-func itemPaths(gent map[string]any) [][]string {
+func itemPaths(gent map[string]any, plainOnly bool) [][]string {
 	out := [][]string{}
 	paths := mapAt(gent, "path")
 	for _, path := range sortedKeys(paths) {
@@ -319,7 +322,7 @@ func itemPaths(gent map[string]any) [][]string {
 		}
 		key := vars[at]
 		plain := len(activeActions(gpath["action"])) == 0
-		if (plain && key != len(segments)-1) || (vars[0] < key &&
+		if (plain && key != len(segments)-1) || (!plain && plainOnly) || (vars[0] < key &&
 			(containsString(partLiterals, flatName(segments[key-1])) || partNumberRE.MatchString(flatName(segments[key])))) {
 			continue
 		}
@@ -339,6 +342,33 @@ func deepestPath(items [][]string, path []string) []string {
 		}
 	}
 	return found
+}
+
+// shapeOf mirrors ts/src/transform/parts.ts: a path with its variables unnamed,
+// the same for each entity that has it.
+func shapeOf(path []string) string {
+	out := slices.Clone(path)
+	for _, i := range varsOf(out) {
+		out[i] = "{}"
+	}
+	return strings.Join(out, "/")
+}
+
+// itemOwners mirrors ts/src/transform/parts.ts: the entities that each item path
+// belongs to. One that an entity has by an action alone is another's, where that
+// has an operation on it.
+func itemOwners(entities map[string]any) map[string][]string {
+	owners := map[string][]string{}
+	for _, plainOnly := range []bool{false, true} {
+		found := map[string][]string{}
+		for _, ename := range sortedKeys(entities) {
+			for _, item := range itemPaths(mapAt(entities, ename), plainOnly) {
+				found[shapeOf(item)] = append(found[shapeOf(item)], ename)
+			}
+		}
+		maps.Copy(owners, found)
+	}
+	return owners
 }
 
 func routesOf(gent map[string]any, entity string) []partsRoute {
@@ -553,7 +583,7 @@ func firstRoute(routes []partsRoute, wanted func(partsRoute) bool) *partsRoute {
 // session whose operations are on these routes, the ones that say best where it
 // is first.
 func partsAroundOf(def map[string]any, gent map[string]any, ename string, taken []partsRoute) partsAround {
-	items := itemPaths(gent)
+	items := itemPaths(gent, false)
 	var item []string
 	for _, route := range taken {
 		if item = deepestPath(items, segmentsOf(route.path)); item != nil {
@@ -577,16 +607,14 @@ func partsAroundOf(def map[string]any, gent map[string]any, ename string, taken 
 			continue
 		}
 		creates = append(creates, route)
+		// What needs a key does not open the session.
 		if route.action == "" && !slices.ContainsFunc(items, func(one []string) bool {
-			return samePath(one, segmentsOf(route.path))
+			return beneathPath(segmentsOf(route.path), one)
 		}) {
 			plain = append(plain, route)
 		}
 	}
 	opening := firstRoute(plain, above)
-	if opening == nil {
-		opening = firstRoute(plain, any)
-	}
 	if opening == nil {
 		opening = firstRoute(creates, func(route partsRoute) bool {
 			words := wordsOf(route.action)
@@ -595,6 +623,9 @@ func partsAroundOf(def map[string]any, gent map[string]any, ename string, taken 
 	}
 	if opening == nil {
 		opening = firstRoute(creates, above)
+	}
+	if opening == nil {
+		opening = firstRoute(plain, any)
 	}
 	load := firstRoute(loads, atItem)
 	if load == nil {
@@ -740,9 +771,6 @@ func partOp(def map[string]any, route partsRoute) *partTaker {
 	args := routeArgs(def, route)
 	strong, weak := []partsArg{}, []partsArg{}
 	for _, arg := range args {
-		if arg.bytes {
-			continue
-		}
 		follows := false
 		for i, segment := range segments {
 			follows = follows || (arg.at == "path" && isParam(segment) && arg.name == ParamOf(segment) &&
@@ -755,9 +783,9 @@ func partOp(def map[string]any, route partsRoute) *partTaker {
 			weak = append(weak, arg)
 		}
 	}
-	found := &partTaker{route: route, numbers: weak, way: way}
-	if 0 < len(strong) {
-		found.numbers = strong
+	found := &partTaker{route: route, numbers: strong, way: way}
+	if len(strong) == 0 {
+		found.numbers = slices.DeleteFunc(slices.Clone(weak), func(arg partsArg) bool { return arg.bytes })
 	}
 	switch {
 	case 0 < len(strong) || headerNamed(args, "contentrange"):
@@ -809,12 +837,16 @@ func holdsReceipts(list partsArg) bool {
 }
 
 // completionOp mirrors ts/src/transform/parts.ts: the action that completes an
-// upload, by the parts that its body lists or by its name.
-func completionOp(def map[string]any, route partsRoute) *partsCompletion {
-	if route.action == "" {
+// upload, by the parts that its body lists or by its name. An operation that is
+// no action has the end of its path for a name.
+func completionOp(def map[string]any, route partsRoute, ending string) *partsCompletion {
+	if route.action != "" {
+		ending = route.action
+	}
+	found := &partsCompletion{route: route, done: actionVerb(ending, partsDoneWords)}
+	if route.action == "" && found.done < 0 {
 		return nil
 	}
-	found := &partsCompletion{route: route, done: actionVerb(route.action, partsDoneWords)}
 	for _, arg := range bodyArgs(def, route) {
 		name := flatName(arg.name)
 		if islist, _ := propIsList(arg.schema); islist && (slices.Contains(partLists, name) ||
@@ -833,28 +865,23 @@ func completionOp(def map[string]any, route partsRoute) *partsCompletion {
 }
 
 // bestPair mirrors ts/src/transform/parts.ts: the operations that say best that
-// they belong to one upload.
-func bestPair(items [][]string, completions []*partsCompletion, parts []*partTaker) (*partsCompletion, *partTaker) {
+// they belong to one upload, where near says how their paths fit together.
+func bestPair(completions []*partsCompletion, parts []*partTaker,
+	near func(*partsCompletion, *partTaker) int) (*partsCompletion, *partTaker) {
 	var completion *partsCompletion
 	var part *partTaker
 	var best []int
-	order := func(differs bool) int {
-		if differs {
-			return 1
-		}
-		return 0
-	}
 	for _, one := range completions {
-		under := deepestPath(items, segmentsOf(one.route.path))
+		unlisted := 0
+		if one.list == nil {
+			unlisted = 1
+		}
 		for _, other := range parts {
 			if other.strength == partWeak && one.list == nil {
 				continue
 			}
-			rank := []int{
-				order(!slices.Equal(under, deepestPath(items, segmentsOf(other.route.path)))), order(one.list == nil),
-				one.done, other.strength, other.way,
-			}
-			if best == nil || slices.Compare(rank, best) < 0 {
+			rank := []int{near(one, other), unlisted, one.done, other.strength, other.way}
+			if rank[0] != partsApart && (best == nil || slices.Compare(rank, best) < 0) {
 				completion, part, best = one, other, rank
 			}
 		}
@@ -1172,19 +1199,47 @@ func sizePath(records []heldProps) string {
 }
 
 // markParts mirrors ts/src/transform/parts.ts: an entity whose upload arrives
-// in parts, by an operation that takes a part and an action that completes it,
-// is a session. Either without the other leaves the session switched off, where
-// it says enough by itself.
+// in parts, by an operation that takes a part and one that completes it, is a
+// session. Either without the other leaves the session switched off, where it
+// says enough by itself.
 func markParts(guide map[string]any, def map[string]any) {
 	if def["paths"] == nil {
 		return
 	}
 	entities := mapAt(guide, "entity")
 	names := sortedKeys(entities)
-	routes, items := []partsRoute{}, map[string][][]string{}
+	owners := itemOwners(entities)
+	hasSession := func(ename string) bool { return mapAt(entities, ename)["session"] != nil }
+	free := func(item []string) string {
+		owning := owners[shapeOf(item)]
+		if len(owning) == 0 || slices.ContainsFunc(owning, hasSession) {
+			return ""
+		}
+		return owning[0]
+	}
+	// The item paths that an operation's path extends, the longest first, and the
+	// longest of one entity's.
+	above := func(route partsRoute) [][]string {
+		out, path := [][]string{}, segmentsOf(route.path)
+		for n := len(path); 0 < n; n-- {
+			if 0 < len(owners[shapeOf(path[:n])]) {
+				out = append(out, path[:n])
+			}
+		}
+		return out
+	}
+	itemFor := func(ename string, route partsRoute) []string {
+		for _, item := range above(route) {
+			if slices.Contains(owners[shapeOf(item)], ename) {
+				return item
+			}
+		}
+		return nil
+	}
+
+	routes := []partsRoute{}
 	for _, ename := range names {
 		routes = append(routes, routesOf(mapAt(entities, ename), ename)...)
-		items[ename] = itemPaths(mapAt(entities, ename))
 	}
 	slices.SortStableFunc(routes, func(a, b partsRoute) int { return strings.Compare(a.path, b.path) })
 	parts, completions := []*partTaker{}, []*partsCompletion{}
@@ -1195,45 +1250,106 @@ func markParts(guide map[string]any, def map[string]any) {
 		if part := partOp(def, route); part != nil {
 			parts = append(parts, part)
 		}
-		if completion := completionOp(def, route); completion != nil {
+		ending := ""
+		if items := above(route); 0 < len(items) {
+			if end := segmentsOf(route.path)[len(items[0]):]; 0 < len(end) && !slices.ContainsFunc(end, isParam) {
+				ending = verbActionName(end)
+			}
+		}
+		if completion := completionOp(def, route, ending); completion != nil {
 			completions = append(completions, completion)
 		}
 	}
+
+	// Each operation of a pair, with the length of the item path that the pair is at.
+	pairedParts, paired := map[*partTaker]int{}, map[*partsCompletion]bool{}
 	mark := func(ename string, completion *partsCompletion, part *partTaker) {
 		gent := mapAt(entities, ename)
 		gent["session"] = partsOf(def, gent, ename, routes, completion, part)
 	}
-
-	paired := map[*partTaker]bool{}
-	for _, ename := range names {
-		if mapAt(entities, ename)["session"] != nil {
-			continue
-		}
-		own := slices.DeleteFunc(slices.Clone(completions), func(one *partsCompletion) bool {
-			return ename != one.route.entity
-		})
-		completion, part := bestPair(items[ename], own, slices.DeleteFunc(slices.Clone(parts), func(one *partTaker) bool {
-			return ename != one.route.entity && deepestPath(items[ename], segmentsOf(one.route.path)) == nil
-		}))
-		if part != nil {
-			paired[part] = true
+	pair := func(ename string, own []*partsCompletion, near func(*partsCompletion, *partTaker) int) {
+		if completion, part := bestPair(own, parts, near); part != nil {
+			pairedParts[part], paired[completion] = len(itemFor(ename, part.route)), true
 			mark(ename, completion, part)
 		}
 	}
 
+	for _, ename := range names {
+		if hasSession(ename) {
+			continue
+		}
+		own := slices.DeleteFunc(slices.Clone(completions), func(one *partsCompletion) bool {
+			return one.route.action == "" || ename != one.route.entity
+		})
+		pair(ename, own, func(completion *partsCompletion, part *partTaker) int {
+			item := itemFor(ename, part.route)
+			if ename != part.route.entity && len(item) == 0 {
+				return partsApart
+			}
+			if samePath(item, itemFor(ename, completion.route)) {
+				return 0
+			}
+			return 1
+		})
+	}
+
+	// What completes the upload can answer the file that it became, and is then an
+	// operation of the file's entity. The upload is what both paths are beneath.
+	type other struct {
+		completion *partsCompletion
+		item       []string
+		ename      string
+	}
+	others := []other{}
+	for _, completion := range completions {
+		if paired[completion] {
+			continue
+		}
+		for _, item := range above(completion.route) {
+			if slices.ContainsFunc(parts, func(part *partTaker) bool {
+				return beneathPath(segmentsOf(part.route.path), item)
+			}) {
+				if ename := free(item); ename != "" {
+					others = append(others, other{completion, item, ename})
+				}
+				break
+			}
+		}
+	}
+	slices.SortStableFunc(others, func(a, b other) int { return len(b.item) - len(a.item) })
+	tried := map[string]bool{}
+	for _, one := range others {
+		if tried[one.ename] {
+			continue
+		}
+		tried[one.ename] = true
+		own, items := []*partsCompletion{}, map[*partsCompletion][]string{}
+		for _, another := range others {
+			if one.ename == another.ename {
+				own, items[another.completion] = append(own, another.completion), another.item
+			}
+		}
+		pair(one.ename, own, func(completion *partsCompletion, part *partTaker) int {
+			item := items[completion]
+			if beneathPath(segmentsOf(part.route.path), item) && pairedParts[part] < len(item) {
+				return 0
+			}
+			return partsApart
+		})
+	}
+
 	for way := partRaw; way <= partLink; way++ {
 		for _, part := range parts {
-			if part.way != way || part.strength != partStrong || paired[part] {
+			if _, taken := pairedParts[part]; taken || part.way != way || part.strength != partStrong {
 				continue
 			}
-			path := segmentsOf(part.route.path)
-			owner, depth := part.route.entity, len(deepestPath(items[part.route.entity], path))
+			owner, depth := part.route.entity, len(itemFor(part.route.entity, part.route))
 			for _, ename := range names {
-				if under := len(deepestPath(items[ename], path)); depth < under {
+				if under := len(itemFor(ename, part.route)); depth < under {
 					owner, depth = ename, under
 				}
 			}
-			if mapAt(entities, owner)["session"] == nil {
+			if !hasSession(owner) {
 				mark(owner, nil, part)
 			}
 		}
@@ -1241,9 +1357,16 @@ func markParts(guide map[string]any, def map[string]any) {
 
 	for done := 0; done <= len(partsDoneWords); done++ {
 		for _, one := range completions {
-			if one.done == done && one.list != nil && (done < len(partsDoneWords) || holdsReceipts(*one.list)) &&
-				mapAt(entities, one.route.entity)["session"] == nil {
-				mark(one.route.entity, one, nil)
+			if paired[one] || one.done != done || one.list == nil ||
+				(done == len(partsDoneWords) && !holdsReceipts(*one.list)) {
+				continue
+			}
+			owner := one.route.entity
+			if one.route.action == "" {
+				owner = free(above(one.route)[0])
+			}
+			if owner != "" && !hasSession(owner) {
+				mark(owner, one, nil)
 			}
 		}
 	}

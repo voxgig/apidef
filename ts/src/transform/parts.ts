@@ -7,7 +7,7 @@ import {
   isParam, listItems, opsNamed, paramName, paramOf, propIsList, renameTarget, routeParams, sortedKeys,
 } from '../utility'
 
-import { arrayBodyField } from '../guide/heuristic01'
+import { arrayBodyField, verbActionName } from '../guide/heuristic01'
 
 import { credentialHeaders } from '../credential'
 
@@ -49,6 +49,9 @@ const LINK = 2
 const STRONG = 0
 const MEDIUM = 1
 const WEAK = 2
+
+// The rank of operations whose paths are not those of the same upload.
+const APART = 2
 
 const OPENING_WORDS = ['create', 'start', 'init', 'initiate', 'begin', 'open']
 const DONE_WORDS = ['complete', 'commit', 'finish', 'finalize', 'finalise']
@@ -231,7 +234,7 @@ function renamesOf(gpath: any, kind: string): Record<string, any> {
 
 // Where an entity's records are: a plain path that ends in the record's key,
 // or the path of an action, cut after it. A part's number is no such key.
-function itemPaths(gent: any): string[][] {
+function itemPaths(gent: any, plainOnly?: boolean): string[][] {
   const out: string[][] = []
   for (const path of sortedKeys(gent?.path ?? {}).filter((one) => guideActive(gent.path[one]))) {
     const segments = segmentsOf(path)
@@ -239,7 +242,7 @@ function itemPaths(gent: any): string[][] {
     const vars = segments.map((segment, i) => isParam(segment) ? i : -1).filter((i) => 0 <= i)
     const key = vars.find((i) => 'id' === paramName(paramOf(segments[i]), renames)) ?? vars[vars.length - 1]
     const plain = 0 === Object.keys(activeActions(gent.path[path].action)).length
-    if (null == key || (plain && key !== segments.length - 1) || (vars[0] < key &&
+    if (null == key || (plain ? key !== segments.length - 1 : plainOnly) || (vars[0] < key &&
       (PART_LITERALS.includes(flat(segments[key - 1])) || PART_NUMBER_RE.test(flat(segments[key]))))) {
       continue
     }
@@ -254,6 +257,28 @@ function itemPaths(gent: any): string[][] {
 
 function deepest(items: string[][], path: string[]): string[] | undefined {
   return items.filter((item) => beneath(path, item)).sort((a, b) => b.length - a.length)[0]
+}
+
+
+// A path with its variables unnamed, the same for each entity that has it.
+function shapeOf(path: string[]): string {
+  return path.map((segment) => isParam(segment) ? '{}' : segment).join('/')
+}
+
+
+// The entities that each item path belongs to. One that an entity has by an
+// action alone is another's, where that has an operation on it.
+function itemOwners(entities: any): Map<string, string[]> {
+  const [all, plain] = [false, true].map((plainOnly) => {
+    const owners = new Map<string, string[]>()
+    for (const ename of sortedKeys(entities)) {
+      for (const shape of itemPaths(entities[ename], plainOnly).map(shapeOf)) {
+        owners.set(shape, [...owners.get(shape) ?? [], ename])
+      }
+    }
+    return owners
+  })
+  return new Map([...all, ...plain])
 }
 
 
@@ -381,10 +406,12 @@ function around(def: any, gent: any, ename: string, taken: Route[]): Around {
   const routes = routesOf(gent, ename)
   const creates = routes.filter((route) => 'create' === route.op && ![RAW, FORM].includes(wayOf(def, route)) &&
     !taken.some((one) => null != one.action && route.path === one.path && route.method === one.method))
+  // What needs a key does not open the session.
   const plain = creates.filter((route) => null == route.action &&
-    !items.some((one) => samePath(one, segmentsOf(route.path))))
-  const opening = plain.find(above) ?? plain[0] ??
-    creates.find((route) => OPENING_WORDS.includes(wordsOf(route.action ?? '')[0])) ?? creates.find(above)
+    !items.some((one) => beneath(segmentsOf(route.path), one)))
+  const opening = plain.find(above) ??
+    creates.find((route) => OPENING_WORDS.includes(wordsOf(route.action ?? '')[0])) ??
+    creates.find(above) ?? plain[0]
   const loads = routes.filter((route) => 'load' === route.op && null == route.action)
   const load = loads.find((route) => samePath(segmentsOf(route.path), item)) ?? loads[0]
   const keys = 0 < item.length ? [paramOf(item[item.length - 1])] :
@@ -482,15 +509,15 @@ function partOp(def: any, route: Route): PartOp | undefined {
   const under = (i: number, literals: string[]) =>
     0 < i && literals.includes(flat(segments[i])) && segments.slice(0, i).some(isParam)
   const args = routeArgs(def, route)
-  const strong = args.filter((arg) => !arg.bytes && (PART_NUMBER_RE.test(flat(arg.name)) ||
-    countsParts(arg.name, arg.schema) ||
+  const strong = args.filter((arg) => PART_NUMBER_RE.test(flat(arg.name)) || countsParts(arg.name, arg.schema) ||
     ('path' === arg.at && segments.some((segment, i) => isParam(segment) && arg.name === paramOf(segment) &&
-      under(i - 1, PART_LITERALS) && (last === i || handsOut(route))))))
-  const weak = args.filter((arg) => !arg.bytes && PART_LIKE_RE.test(flat(arg.name)))
+      under(i - 1, PART_LITERALS) && (last === i || handsOut(route)))))
+  const weak = args.filter((arg) => PART_LIKE_RE.test(flat(arg.name)))
   const strength = 0 < strong.length || headerNamed(args, 'contentrange') ? STRONG :
     under(last, ['parts', 'chunks']) ? MEDIUM :
       0 < weak.length || ['blocks', 'segments'].includes(flat(segments[last] ?? '')) ? WEAK : undefined
-  return null == strength ? undefined : { route, numbers: 0 < strong.length ? strong : weak, strength, way }
+  return null == strength ? undefined :
+    { route, numbers: 0 < strong.length ? strong : weak.filter((arg) => !arg.bytes), strength, way }
 }
 
 
@@ -516,14 +543,15 @@ function holdsReceipts(list: Arg): boolean {
 }
 
 
-// The action that completes an upload, by the parts that its body lists or by its name.
-function completionOp(def: any, route: Route): Completion | undefined {
-  if (null == route.action) {
+// The action that completes an upload, by the parts that its body lists or by
+// its name. An operation that is no action has the end of its path for a name.
+function completionOp(def: any, route: Route, ending: string): Completion | undefined {
+  const verb = actionVerb(route.action ?? ending, DONE_WORDS)
+  if (null == route.action && 0 > verb) {
     return undefined
   }
   const list = bodyArgs(def, route).find((arg) => true === propIsList(arg.schema) &&
     (PART_LISTS.includes(flat(arg.name)) || ('manifest' === flat(arg.name) && holdsReceipts(arg))))
-  const verb = actionVerb(route.action, DONE_WORDS)
   return null == list && 0 > verb ? undefined : { route, list, done: 0 > verb ? DONE_WORDS.length : verb }
 }
 
@@ -534,18 +562,19 @@ function byRank(a: number[], b: number[]): number {
 }
 
 
-// The operations that say best that they belong to one upload.
-function bestPair(items: string[][], completions: Completion[], parts: PartOp[]): [Completion, PartOp] | undefined {
-  const under = (route: Route) => deepest(items, segmentsOf(route.path))
+// The operations that say best that they belong to one upload, where `near` says
+// how their paths fit together.
+function bestPair(
+  completions: Completion[], parts: PartOp[], near: (completion: Completion, part: PartOp) => number,
+): [Completion, PartOp] | undefined {
   return completions.flatMap((completion) => parts
     .filter((part) => WEAK !== part.strength || null != completion.list)
     .map((part) => ({
       pair: [completion, part] as [Completion, PartOp],
       rank: [
-        under(completion.route) === under(part.route) ? 0 : 1, null == completion.list ? 1 : 0,
-        completion.done, part.strength, part.way,
+        near(completion, part), null == completion.list ? 1 : 0, completion.done, part.strength, part.way,
       ],
-    }))).sort((a, b) => byRank(a.rank, b.rank))[0]?.pair
+    }))).filter(({ rank }) => APART !== rank[0]).sort((a, b) => byRank(a.rank, b.rank))[0]?.pair
 }
 
 
@@ -725,50 +754,86 @@ function partsOf(
 
 
 // Guide stage: an entity whose upload arrives in parts, by an operation that
-// takes a part and an action that completes it, is a session. Either without the
-// other leaves the session switched off, where it says enough by itself.
+// takes a part and one that completes it, is a session. Either without the other
+// leaves the session switched off, where it says enough by itself.
 function markParts(guide: any, def: any) {
   if (null == def?.paths) {
     return
   }
   const entities = guide?.entity ?? {}
   const names = sortedKeys(entities)
+  const owners = itemOwners(entities)
+  const owning = (item: string[]) => owners.get(shapeOf(item)) ?? []
+  const free = (item: string[]) =>
+    owning(item).some((ename) => null != entities[ename].session) ? undefined : owning(item)[0]
+  // The item paths that an operation's path extends, the longest first, and the
+  // longest of one entity's.
+  const above = (route: Route) => segmentsOf(route.path).map((_, i, path) => path.slice(0, path.length - i))
+    .filter((item) => 0 < owning(item).length)
+  const itemFor = (ename: string, route: Route) => above(route).find((item) => owning(item).includes(ename)) ?? []
+
   const routes = names.flatMap((ename) => routesOf(entities[ename], ename))
     .sort((a, b) => byCodePoint(a.path, b.path))
   const writes = routes.filter((route) => WRITES.includes(route.method))
   const parts = writes.map((route) => partOp(def, route)).filter((one) => null != one)
-  const completions = writes.map((route) => completionOp(def, route)).filter((one) => null != one)
-  const items = new Map(names.map((ename) => [ename, itemPaths(entities[ename])]))
+  const completions = writes.map((route) => {
+    const path = segmentsOf(route.path)
+    const ending = path.slice(above(route)[0]?.length ?? path.length)
+    return completionOp(def, route, ending.some(isParam) ? '' : verbActionName(ending))
+  }).filter((one) => null != one)
+
+  // Each operation of a pair, with the length of the item path that the pair is at.
+  const paired = new Map<PartOp | Completion, number>()
   const mark = (ename: string, completion?: Completion, part?: PartOp) => {
     entities[ename].session = partsOf(def, entities[ename], ename, routes, completion, part)
   }
-
-  const paired = new Set<PartOp>()
-  for (const ename of names.filter((one) => null == entities[one].session)) {
-    const own = completions.filter((completion) => ename === completion.route.entity)
-    const pair = bestPair(items.get(ename)!, own, parts.filter((part) => ename === part.route.entity ||
-      null != deepest(items.get(ename)!, segmentsOf(part.route.path))))
-    if (null != pair) {
-      paired.add(pair[1])
-      mark(ename, ...pair)
+  const pair = (ename: string, own: Completion[], near: (completion: Completion, part: PartOp) => number) => {
+    const best = bestPair(own, parts, near)
+    if (null != best) {
+      best.forEach((one) => paired.set(one, itemFor(ename, one.route).length))
+      mark(ename, ...best)
     }
+  }
+
+  for (const ename of names.filter((one) => null == entities[one].session)) {
+    pair(ename, completions.filter(({ route }) => null != route.action && ename === route.entity),
+      ({ route }, part) => {
+        const item = itemFor(ename, part.route)
+        return ename !== part.route.entity && 0 === item.length ? APART : samePath(item, itemFor(ename, route)) ? 0 : 1
+      })
+  }
+
+  // What completes the upload can answer the file that it became, and is then an
+  // operation of the file's entity. The upload is what both paths are beneath.
+  const others = completions.filter((one) => !paired.has(one)).flatMap((completion) => {
+    const item = above(completion.route).find((one) => parts.some((part) =>
+      beneath(segmentsOf(part.route.path), one)))
+    const ename = null == item ? undefined : free(item)
+    return null == item || null == ename ? [] : [{ completion, item, ename }]
+  }).sort((a, b) => b.item.length - a.item.length)
+  for (const ename of new Set(others.map((one) => one.ename))) {
+    const own = new Map(others.filter((one) => ename === one.ename).map(({ completion, item }) => [completion, item]))
+    pair(ename, [...own.keys()], (completion, part) => {
+      const item = own.get(completion)!
+      return beneath(segmentsOf(part.route.path), item) && (paired.get(part) ?? 0) < item.length ? 0 : APART
+    })
   }
 
   for (const part of parts.filter((one) => STRONG === one.strength && !paired.has(one))
     .sort((a, b) => a.way - b.way)) {
-    const path = segmentsOf(part.route.path)
-    const owner = [part.route.entity, ...names].map((ename) => ({
-      ename, depth: deepest(items.get(ename)!, path)?.length ?? 0,
-    })).sort((a, b) => b.depth - a.depth)[0].ename
+    const owner = [part.route.entity, ...names].map((ename) => ({ ename, depth: itemFor(ename, part.route).length }))
+      .sort((a, b) => b.depth - a.depth)[0].ename
     if (null == entities[owner].session) {
       mark(owner, undefined, part)
     }
   }
 
-  for (const completion of completions.filter(({ list, done }) => null != list &&
-    (DONE_WORDS.length > done || holdsReceipts(list))).sort((a, b) => a.done - b.done)) {
-    if (null == entities[completion.route.entity].session) {
-      mark(completion.route.entity, completion)
+  for (const completion of completions.filter((one) => !paired.has(one) && null != one.list &&
+    (DONE_WORDS.length > one.done || holdsReceipts(one.list))).sort((a, b) => a.done - b.done)) {
+    const { route } = completion
+    const owner = null == route.action ? free(above(route)[0]) : route.entity
+    if (null != owner && null == entities[owner].session) {
+      mark(owner, completion)
     }
   }
 }
