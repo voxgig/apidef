@@ -1529,6 +1529,118 @@ guide: entity: upload: session: slot: { entity: "episode", action: "audio" }
 
 The model's `session` lists the dialects and the headers each one sends.
 
+### Uploads in parts
+
+An API can take a file as several requests, and wait to be told that the last
+one has arrived. The entity that stands for such an upload has a `session` of
+the dialect `parts`, which names operations and says what each one is given.
+It has no `path`, `append`, or `offset`. Each value is an aontu default, so one
+in `guide.aontu` replaces it, and `false` takes it away:
+
+| field | type | meaning |
+|-------|------|---------|
+| `active` | `boolean?` | `false` makes the entity an ordinary one again |
+| `dialect` | `string` | `parts` |
+| `part` | operation, with `first?` | the operation that takes one part, or whose answer hands out a [link](#links-to-a-file) that takes it |
+| `complete` | operation, with `list?` and `item?` | the operation that completes the upload; without one, the last part does |
+| `abort` | operation | the operation that abandons the upload |
+| `held` | operation | the operation that lists the parts the API holds |
+| `size` | map | the size of a part, and how many parts there can be |
+| `slot` | `{ entity, action }?` | the file slot the session fills; never written by the heuristic |
+
+Each operation is a map:
+
+| field | type | meaning |
+|-------|------|---------|
+| `active` | `boolean?` | `false` leaves the session without this operation |
+| `entity` | `string?` | the entity that has the operation, where the session's own does not |
+| `op` | `string` | `load`, `list`, `create`, `update`, `patch`, or `remove` |
+| `action` | `string?` | the action the operation takes |
+| `fields` | map | the value of each argument and body field, by its name in the definition or in the model |
+
+A value in `fields` is the path of one in the session's record, such as `id`,
+or is computed for each request, and then stands in braces:
+
+| value | what it is |
+|-------|------------|
+| `{number}` | the part's number, counted from `first`, or from 1 where `part` has no `first` |
+| `{range}` | the bytes the part holds and the size of the file, as `bytes 0-999/3980` |
+| `{offset}` | the position of the part's first byte in the file |
+| `{size}` | how many bytes the part holds |
+| `{md5}`, `{sha1}`, `{sha256}`, `{sha512}` | a hash of the part's bytes, in Base64; `{md5:hex}` gives it in hexadecimal |
+
+Text around the braces is sent as it is, so `sha={sha1}` is a `Digest` header,
+and `{number}`, `{offset}`, or `{size}` alone is sent as a number. On
+`complete`, `{size}` and the hashes are those of the whole file, and the other
+three have no value. What the caller gave to find the session goes to each
+operation that has an argument of the same name, so `fields` need not repeat
+it.
+
+`list` is the body field of `complete` that lists the parts, and `item` is
+what one entry of the list holds: a value, or a map with a value for each key.
+A path in `item` is one in the record that answers the part, `header:etag` is
+a header of the answer to the part's bytes, and a value in braces is that of
+the entry's part. Without an `item`, each entry is the whole record that
+answered the part.
+
+The numbers in `size` are bytes, but for `count`:
+
+| field | type | meaning |
+|-------|------|---------|
+| `part` | `number` or `string` | the size of each part but the last, or the path of that size in the session's record |
+| `total` | `string` | the path of the file's size in the session's record |
+| `min`, `max` | `number` | the smallest and the largest part the API takes; the last one can be smaller |
+| `multiple` | `number` | what a part's size is a multiple of |
+| `count` | `number` | how many parts an upload can have |
+
+Two signs together make a session:
+
+- An operation takes bytes, or hands out a link that does, and says that they
+  are a part: by an argument that numbers it, as `part_number` and the last
+  variable of `/uploads/{id}/chunks/{index}` do, or by a `Content-Range`
+  header.
+- An action completes the upload: its body lists the parts, as `parts`,
+  `part_ids`, and `etags` do, or its name is `complete`, `commit`, `finish`,
+  or `finalize`.
+
+Weaker names count for the first sign where the second is there: a path that
+ends in `parts` or `chunks` and, beside a body that lists the parts, an
+argument such as `part_id`, `index`, or `block`. One sign alone gets a session
+written `active: *false`, after a comment that gives the reason as
+`parts-weak`. A weaker name alone, or the name of an action alone, gets none.
+
+The heuristic writes each value it can prove: the session's id, the part's
+number, the range, a `Content-MD5`, a `Digest` whose example shows the
+algorithm, and what the session's record holds under the argument's own name.
+An argument that opening the session requires as well is the caller's to give,
+and needs no value here. Any other required argument that is left without one
+switches the session off as `parts-fill`, and a required key of the list's
+entries as `parts-item`. The comment names each one, and an entry in
+`guide.aontu` gives it a value:
+
+```jsonic
+# The API wants a hash of each part, and does not show which.
+guide: entity: upload: session: {
+  active: true
+  part: fields: "x-checksum": "{sha256:hex}"
+}
+
+# A PUT on the upload itself completes it, and the storage behind the part
+# links answers the receipt as an ETag.
+guide: entity: import: session: {
+  active: true
+  complete: { op: "update", list: "chunks", item: { index: "{number}", receipt: "header:etag" } }
+  size: { min: 5242880, count: 10000 }
+}
+```
+
+The build fails, naming the session, where an active one has no `part`, a
+value in braces is none of these, or an `item` has no `list`. It warns
+where the entity has no such operation or action, the operation has no such
+argument, or a required argument has no value. The model's
+[`ModelSession`](./model.md#modelsession) is what an entity carries, and
+[`test/parts.tsv`](../../test/parts.tsv) pins each case in both builds.
+
 ### Relations and areas
 
 The model's [links between entities](./model.md#relations) and its
