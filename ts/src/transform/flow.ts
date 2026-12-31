@@ -11,6 +11,8 @@ import {
 
 import { hasFileSteps } from './flowstep'
 
+import { withoutParts } from './parts'
+
 import { KIT } from '../types'
 
 import type { KitModel } from '../types'
@@ -53,7 +55,7 @@ const flowTransform: Transform = async function(
 
     msg += basicflow.name + ' '
 
-    if (hasFileSteps(modelent)) {
+    if (hasFileSteps(withoutParts(kit.entity, modelent))) {
       const fileflow: ModelEntityFlow = {
         name: 'File' + nom(modelent, 'Name') + 'Flow',
         entity: entname,

@@ -362,6 +362,31 @@ type GuideSession = {
   append?: string
   offset?: string
   slot?: { entity: string, action: string }
+  part?: GuideSessionOp & { first?: number | false }
+  complete?: GuideSessionOp & {
+    list?: string | false
+    item?: string | false | Record<string, string | false>
+  }
+  abort?: GuideSessionOp
+  held?: GuideSessionOp
+  size?: {
+    part?: number | string | false
+    total?: string | false
+    min?: number | false
+    max?: number | false
+    multiple?: number | false
+    count?: number | false
+  }
+}
+
+// One operation of a session in parts, with the value of each argument by its name.
+type GuideSessionOp = {
+  active?: boolean
+  why_inactive?: string
+  entity?: string | false
+  op?: string
+  action?: string | false
+  fields?: Record<string, string | false>
 }
 
 type GuidePath = {
@@ -460,6 +485,7 @@ export type {
   GuideBinary,
   GuideLink,
   GuideSession,
+  GuideSessionOp,
   GuideRenameParam,
   GuidePathOp,
   NearMissEntry,

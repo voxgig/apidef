@@ -1176,7 +1176,8 @@ and those `origins` lists, and to no other.
 The guide sets or refuses each fact, as
 [Links to a file](./guide.md#links-to-a-file) describes, and a link it
 leaves switched off is not listed. A definition says nothing of the last
-four, so a link has them only where the guide states them.
+four, so a link has them only where the guide states them. `complete` has the
+model's names, which can differ from the guide's.
 
 ```jsonic
 # GET /reports/{report_id}
@@ -1257,8 +1258,8 @@ headers, so they leave the arguments of its point (`a: false`) and its `q.exist`
 
 | field | type | meaning |
 |-------|------|---------|
-| `dialect` | `string` | the wire dialect: `tus` for tus 1.0.0, `ietf` for the IETF draft "Resumable Uploads for HTTP" |
-| `append` | `string` | the operation whose point appends bytes |
+| `dialect` | `string` | the wire dialect: `tus` for tus 1.0.0, `ietf` for the IETF draft "Resumable Uploads for HTTP", `parts` for an [upload in parts](#sessions-in-parts) |
+| `append` | `string` | the operation whose point appends bytes; a session in parts has none |
 | `offset` | `string?` | the operation that reads the session's record, and with it the offset to resume from |
 | `slot` | `{ entity, action }?` | the file slot the session fills; only the guide says this |
 
@@ -1276,6 +1277,66 @@ draft, `Upload-Complete`, `Upload-Incomplete`, `Upload-Offset`,
 ```jsonic
 # PATCH /uploads/{upload_id}: application/offset+octet-stream, Upload-Offset
 session: { dialect: "tus", append: "update", offset: "load" }
+```
+
+#### Sessions in parts
+
+A session of the dialect `parts` sends a file as several operations and then
+completes it with another. In place of `append` and `offset` it has:
+
+| field | type | meaning |
+|-------|------|---------|
+| `part` | `ModelSessionOp`, with `first?` | the operation that takes one part, or whose point has a `write` [link](#modellink) that takes it; `first` is the number of the first part where that is not 1 |
+| `complete` | `ModelSessionOp?`, with `list?` and `item?` | the operation that completes the upload; without one, the last part does |
+| `abort` | `ModelSessionOp?` | the operation that abandons the upload |
+| `held` | `ModelSessionOp?` | the operation that lists the parts the API holds |
+| `size` | `{ part?, total?, min?, max?, multiple?, count? }` | the size of a part, and how many parts there can be |
+
+A `ModelSessionOp` is `{ entity?, op, action?, fields? }`: the entity that has
+the operation, where that is not the session's own; the operation, and its
+`$action`; and the value of each argument. The names are the model's, which can
+differ from the guide's: an entity without a plain `update` has its `patch`
+under that name. A value is a path or, in braces, one that is computed for each
+request, and [Uploads in parts](./guide.md#uploads-in-parts) lists them with
+what `list`, `item`, and each key of `size` mean. The arguments that have such
+a value stay in the point's `g` and `q.exist`, so the operation can also be
+called by itself.
+
+A path in `fields` or `size` is one in the record that opening the session
+answers. Where a path is not in it, a runtime loads the session, once, and
+reads the path from that record. Where `complete` names another entity, what it
+answers is a record of that entity, not of the session's.
+
+```jsonic
+# PUT /files/upload_sessions/{upload_session_id}, and POST .../commit
+session: {
+  dialect: "parts"
+  part: { op: "update", fields: { "content-range": "{range}", digest: "sha={sha1}" } }
+  complete: { op: "create", action: "commit", fields: { digest: "sha={sha1}" }, list: "parts" }
+  abort: { op: "remove" }
+  held: { entity: "part", op: "list", fields: { upload_session_id: "id" } }
+  size: { part: "part_size" }
+}
+# POST /uploads/{upload_id}/parts, which answers an id, and POST .../complete
+session: {
+  dialect: "parts"
+  part: { entity: "upload_part", op: "create", fields: { upload_id: "id" } }
+  complete: { op: "create", action: "complete", list: "part_ids", item: "id" }
+  abort: { op: "create", action: "cancel" }
+}
+# POST /multipart/{multipart_id}/part/{part_number}, which hands out a link, and
+# POST .../complete, which answers the episode that the file belongs to
+session: {
+  dialect: "parts"
+  part: { entity: "part", op: "create", fields: { multipart_id: "id", id: "{number}" } }
+  complete: {
+    entity: "episode", op: "create", fields: { multipart_id: "id" }
+    list: "parts", item: { part_number: "{number}", etag: "header:etag" }
+  }
+  abort: { op: "remove" }
+  held: { entity: "part", op: "list", fields: { multipart_id: "id" } }
+  size: { part: "part_size" }
+}
 ```
 
 ## `ModelArea`
@@ -1414,7 +1475,8 @@ An entity whose operations move bytes or a text body gets a second flow,
 keeps its steps as they were, so a generator that reads only
 `Basic<Name>Flow` produces the same tests from a model with file flows as from
 one without. A session entity, one with `session`, gets no file flow: its
-append belongs to its dialect.
+append belongs to its dialect. For a session in parts, the flows leave out only
+the operation that takes a part, so an entity's other files keep theirs.
 
 Content travels three ways:
 

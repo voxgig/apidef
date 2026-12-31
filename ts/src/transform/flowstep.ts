@@ -31,6 +31,8 @@ function isEntityIdParam(point: any, param: any, opname?: string): boolean {
   return false
 }
 
+import { withoutParts } from './parts'
+
 import { KIT } from '../types'
 
 import type { KitModel } from '../types'
@@ -69,7 +71,8 @@ const flowstepTransform: Transform = async function(
     const ref01 = ent.name + '_ref01'
 
     if ('file' === flow.kind) {
-      fileSteps(opmap, flow, ent, ref01)
+      const files = withoutParts(kit.entity, ent)
+      fileSteps(files.op, flow, files, ref01)
       msg += flowname + ' '
       return
     }
@@ -545,7 +548,7 @@ function fieldPoints(opmap: any, create: any): { opname: OpName, point: any }[] 
 
 // A file flow exercises what moves bytes or text; a session's append is its dialect's.
 function hasFileSteps(ent: ModelEntity): boolean {
-  if (null != ent.session) return false
+  if (null != ent.session && 'parts' !== ent.session.dialect) return false
   const opmap: any = ent.op ?? {}
   const create = null == opmap.create ? undefined : plainPoint(opmap.create.points)
   return 0 < fileWays(ent).length || 0 < fieldPoints(opmap, create).length ||

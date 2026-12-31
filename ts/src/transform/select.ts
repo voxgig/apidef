@@ -19,6 +19,8 @@ import { applySession, pointBinary } from './file'
 
 import { pointLinks } from './link'
 
+import { applyParts, modelFields, modelPoints } from './parts'
+
 import type {
   KitModel,
   Guide,
@@ -62,10 +64,12 @@ const selectTransform: Transform = async function(
         warnSharedSelectors(ctx, ment, mop)
       }
     })
-    warnCompletions(ctx, ment)
+    resolveCompletions(ctx, ment)
 
     msg += ment.name + ' '
   })
+
+  applyParts(ctx)
 
   return { ok: true, msg }
 }
@@ -296,23 +300,36 @@ function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
 }
 
 
-// The operation a link's guide entry says completes an upload, where the entity has no such one.
-function warnCompletions(ctx: any, ment: ModelEntity) {
+// The operation a link's guide entry says completes an upload, and its
+// arguments, under the model's names.
+function resolveCompletions(ctx: any, ment: ModelEntity) {
+  const entities = ctx.apimodel.main[KIT].entity
   each(ment.op, (mop: ModelOp) => {
     each(mop.points, (mpoint: ModelPoint) => {
-      for (const { url, complete } of mpoint.bn?.link ?? []) {
-        const points = ment.op[complete?.op as OpName]?.points ?? []
-        if (null == complete || points.some((other) => complete.action === other.q.$action)) continue
-        ctx.warn?.({
+      for (const link of mpoint.bn?.link ?? []) {
+        const { url, complete } = link
+        if (null == complete) continue
+        const { op, action, points } = modelPoints(ctx.guide, entities, ment.name, complete, true)
+        const warn = (text: string) => ctx.warn?.({
           note: `Link ${url} of ${mpoint.m} ${mpoint.o} on entity=${ment.name} op=${mop.name}` +
             ` is completed by op=${complete.op}` +
-            (null == complete.action ? '' : ` $action=${complete.action}`) +
-            ', which the entity does not have, so nothing tells the API that the file has arrived.' +
-            ' Name another in guide.aontu.',
+            (null == complete.action ? '' : ` $action=${complete.action}`) + ', which ' + text,
           entity: ment.name,
           op: mop.name,
           link: url,
         })
+        if (0 === points.length) {
+          warn('the entity does not have, so nothing tells the API that the file has arrived.' +
+            ' Name another in guide.aontu.')
+          continue
+        }
+        const { fields, unknown } = modelFields(points, complete.fields)
+        link.complete = {
+          ...complete, op, ...(null == action ? {} : { action }), ...(null == complete.fields ? {} : { fields }),
+        }
+        for (const name of unknown) {
+          warn(`has no argument or body field for \`${name}\`. Name another in guide.aontu.`)
+        }
       }
     })
   })

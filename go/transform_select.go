@@ -4,6 +4,7 @@ package apidef
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -53,9 +54,10 @@ func SelectTransform(ctx *ApiDefContext) (*TransformResult, error) {
 				warnSharedSelectors(ctx, mentMap, mopMap)
 			}
 		}
-		warnCompletions(ctx, mentMap)
+		resolveCompletions(ctx, mentMap)
 		msg += entname + " "
 	}
+	applyParts(ctx)
 
 	return &TransformResult{OK: true, Msg: msg}, nil
 }
@@ -448,21 +450,17 @@ func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string
 	}
 }
 
-// warnCompletions mirrors ts/src/transform/select.ts: the operation a link's
-// guide entry says completes an upload, where the entity has no such one.
-func warnCompletions(ctx *ApiDefContext, ment map[string]any) {
-	if ctx.Warn == nil {
-		return
-	}
+// resolveCompletions mirrors ts/src/transform/select.ts: the operation a
+// link's guide entry says completes an upload, and its arguments, under the
+// model's names.
+func resolveCompletions(ctx *ApiDefContext, ment map[string]any) {
 	entname, _ := ment["name"].(string)
+	entities := mapAt(getKit(ctx), "entity")
 	ops, _ := ment["op"].(map[string]any)
-	pointsOf := func(opname string) []any {
+	for _, opname := range sortedKeys(ops) {
 		mop, _ := ops[opname].(map[string]any)
 		points, _ := mop["points"].([]any)
-		return points
-	}
-	for _, opname := range sortedKeys(ops) {
-		for _, pt := range pointsOf(opname) {
+		for _, pt := range points {
 			mpoint, _ := pt.(map[string]any)
 			bn, _ := mpoint["bn"].(map[string]any)
 			links, _ := bn["link"].([]any)
@@ -472,26 +470,43 @@ func warnCompletions(ctx *ApiDefContext, ment map[string]any) {
 				if complete == nil {
 					continue
 				}
-				op := safeStr(complete["op"])
-				if slices.ContainsFunc(pointsOf(op), func(other any) bool {
-					q, _ := other.(map[string]any)["q"].(map[string]any)
-					return complete["action"] == q["$action"]
-				}) {
+				op, action := safeStr(complete["op"]), safeStr(complete["action"])
+				warn := func(text string) {
+					if ctx.Warn == nil {
+						return
+					}
+					actionText := ""
+					if action != "" {
+						actionText = " $action=" + action
+					}
+					ctx.Warn.Warn(map[string]any{
+						"note": "Link " + safeStr(link["url"]) + " of " + pointLabel(mpoint) +
+							" on entity=" + entname + " op=" + opname + " is completed by op=" + op + actionText +
+							", which " + text,
+						"entity": entname,
+						"op":     opname,
+						"link":   safeStr(link["url"]),
+					})
+				}
+				modelOp, modelAction, completing := modelPoints(ctx.Guide, entities, entname, complete, true)
+				if len(completing) == 0 {
+					warn("the entity does not have, so nothing tells the API that the file has arrived." +
+						" Name another in guide.aontu.")
 					continue
 				}
-				actionText := ""
-				if action, ok := complete["action"].(string); ok {
-					actionText = " $action=" + action
+				fields, unknown := modelFields(completing, mapAt(complete, "fields"))
+				complete = maps.Clone(complete)
+				complete["op"] = modelOp
+				if modelAction != "" {
+					complete["action"] = modelAction
 				}
-				ctx.Warn.Warn(map[string]any{
-					"note": "Link " + safeStr(link["url"]) + " of " + pointLabel(mpoint) +
-						" on entity=" + entname + " op=" + opname + " is completed by op=" + op + actionText +
-						", which the entity does not have, so nothing tells the API that the file has arrived." +
-						" Name another in guide.aontu.",
-					"entity": entname,
-					"op":     opname,
-					"link":   safeStr(link["url"]),
-				})
+				if complete["fields"] != nil {
+					complete["fields"] = fields
+				}
+				link["complete"] = complete
+				for _, name := range unknown {
+					warn("has no argument or body field for `" + name + "`. Name another in guide.aontu.")
+				}
 			}
 		}
 	}

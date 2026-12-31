@@ -27,6 +27,7 @@ function isEntityIdParam(point, param, opname) {
     }
     return false;
 }
+const parts_1 = require("./parts");
 const types_1 = require("../types");
 const flowstepTransform = async function (ctx) {
     const { apimodel, guide } = ctx;
@@ -38,7 +39,8 @@ const flowstepTransform = async function (ctx) {
         const opmap = ent.op;
         const ref01 = ent.name + '_ref01';
         if ('file' === flow.kind) {
-            fileSteps(opmap, flow, ent, ref01);
+            const files = (0, parts_1.withoutParts)(kit.entity, ent);
+            fileSteps(files.op, flow, files, ref01);
             msg += flowname + ' ';
             return;
         }
@@ -391,7 +393,7 @@ function fieldPoints(opmap, create) {
 }
 // A file flow exercises what moves bytes or text; a session's append is its dialect's.
 function hasFileSteps(ent) {
-    if (null != ent.session)
+    if (null != ent.session && 'parts' !== ent.session.dialect)
         return false;
     const opmap = ent.op ?? {};
     const create = null == opmap.create ? undefined : plainPoint(opmap.create.points);

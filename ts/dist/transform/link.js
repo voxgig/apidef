@@ -2,9 +2,14 @@
 /* Copyright (c) 2026 Voxgig Ltd, MIT License */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.answerLinks = answerLinks;
+exports.flat = flat;
+exports.heldObjects = heldObjects;
+exports.isText = isText;
 exports.linkErrors = linkErrors;
 exports.markLinks = markLinks;
+exports.objectProps = objectProps;
 exports.pointLinks = pointLinks;
+exports.wordsOf = wordsOf;
 const utility_1 = require("../utility");
 const field_1 = require("./field");
 const URL_WORDS = ['url', 'uri', 'link'];

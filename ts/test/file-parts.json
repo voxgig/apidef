@@ -1,0 +1,2777 @@
+{
+  "defs": {
+    "byhand": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/recordings": {
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Recording"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "title"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "delete": {
+            "responses": {
+              "204": {
+                "description": "gone"
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/cover": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "image/png": {
+                    "schema": {
+                      "type": "string",
+                      "format": "binary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "requestBody": {
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/audio": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "put": {
+            "parameters": [
+              {
+                "name": "Piece-Position",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Piece"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/seal": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "piece-tags"
+                    ],
+                    "properties": {
+                      "piece-tags": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/transcript_upload_url": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "upload_url": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        },
+                        "upload_ref": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/recordings/{recording_id}/transcript_done": {
+          "parameters": [
+            {
+              "name": "recording_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "parameters": [
+              {
+                "name": "X-Desk",
+                "in": "header",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "upload-ref"
+                    ],
+                    "properties": {
+                      "upload-ref": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Recording"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Recording": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "piece_bytes": {
+                "type": "integer"
+              }
+            }
+          },
+          "Piece": {
+            "type": "object",
+            "properties": {
+              "tag": {
+                "type": "string"
+              },
+              "position": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    "found": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Archive",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://archive.example.com"
+        }
+      ],
+      "security": [
+        {
+          "desk": []
+        }
+      ],
+      "paths": {
+        "/reels": {
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "title"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Reel"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/reels/{reel_id}": {
+          "parameters": [
+            {
+              "name": "reel_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Reel"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "delete": {
+            "parameters": [
+              {
+                "name": "reason",
+                "in": "query",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "responses": {
+              "204": {
+                "description": "gone"
+              }
+            }
+          }
+        },
+        "/reels/{reel_id}/poster": {
+          "parameters": [
+            {
+              "name": "reel_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        },
+        "/reels/{reel_id}/parts": {
+          "parameters": [
+            {
+              "name": "reel_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Part"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/reels/{reel_id}/parts/{part_number}": {
+          "parameters": [
+            {
+              "name": "reel_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "part_number",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 499
+              }
+            }
+          ],
+          "put": {
+            "parameters": [
+              {
+                "name": "Digest",
+                "in": "header",
+                "example": "sha=2jmj7l5rSw0yVb/vlWAYkK/YBwk=",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "X-Desk-Key",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Part"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/reels/{reel_id}/complete": {
+          "parameters": [
+            {
+              "name": "reel_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "parts"
+                    ],
+                    "properties": {
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "part_number",
+                            "etag"
+                          ],
+                          "properties": {
+                            "part_number": {
+                              "type": "integer"
+                            },
+                            "etag": {
+                              "type": "string"
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Reel"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/scans": {
+          "post": {
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Scan"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/scans/{scan_id}": {
+          "parameters": [
+            {
+              "name": "scan_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Scan"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "parameters": [
+              {
+                "name": "Content-Range",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "X-Crc",
+                "in": "header",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "securitySchemes": {
+          "desk": {
+            "type": "apiKey",
+            "in": "header",
+            "name": "X-Desk-Key"
+          }
+        },
+        "schemas": {
+          "Reel": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "part_size": {
+                "type": "integer"
+              }
+            }
+          },
+          "Part": {
+            "type": "object",
+            "properties": {
+              "part_number": {
+                "type": "integer"
+              },
+              "etag": {
+                "type": "string"
+              },
+              "bytes": {
+                "type": "integer"
+              }
+            }
+          },
+          "Scan": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "answered": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/broadcasts": {
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Broadcast"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "title"
+                    ],
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "made",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/broadcasts/{broadcast_id}": {
+          "parameters": [
+            {
+              "name": "broadcast_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers": {
+          "post": {
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Transfer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Transfer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "delete": {
+            "responses": {
+              "204": {
+                "description": "gone"
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}/parts/{part_number}": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "part_number",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "headers": {
+                  "ETag": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/transfers/{transfer_id}/complete": {
+          "parameters": [
+            {
+              "name": "transfer_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "parts"
+                    ],
+                    "properties": {
+                      "parts": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "part_number",
+                            "etag"
+                          ],
+                          "properties": {
+                            "part_number": {
+                              "type": "integer"
+                            },
+                            "etag": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Broadcast"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Broadcast": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "seconds": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "Transfer": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "part_size": {
+                "type": "integer"
+              },
+              "expires_at": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "joined": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Crates",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://crates.example.com"
+        }
+      ],
+      "paths": {
+        "/crates/{crate_id}": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "patch": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/chunks/{chunk_no}": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "chunk_no",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken",
+                "headers": {
+                  "ETag": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/label_upload_url": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "upload_url": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/label_done": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "note": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "responses": {
+              "204": {
+                "description": "marked"
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/finish": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "crate_id": {
+                        "type": "string"
+                      },
+                      "chunks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "chunk_no": {
+                              "type": "integer"
+                            },
+                            "etag": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "chunk_no",
+                            "etag"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "crate_id",
+                      "chunks"
+                    ]
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "odd": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Odd",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://odd.example.com"
+        }
+      ],
+      "paths": {
+        "/scans/{id}": {
+          "put": {
+            "parameters": [
+              {
+                "name": "id",
+                "in": "path",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "Content-Range",
+                "in": "header",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              {
+                "name": "seal\n\"kind\"\r\n: {",
+                "in": "query",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            ],
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        }
+      }
+    },
+    "whole": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/takes": {
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}/parts/{part_number}": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "part_number",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}/complete": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Take": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "joint": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Darkroom",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://darkroom.example.com"
+        }
+      ],
+      "paths": {
+        "/rolls": {
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/rolls/{roll_id}": {
+          "parameters": [
+            {
+              "name": "roll_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/rolls/{roll_id}/cover": {
+          "parameters": [
+            {
+              "name": "roll_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Roll": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "no session",
+      "def": "byhand",
+      "guide": "",
+      "sessions": {},
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "recording01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "audio",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "update",
+          {
+            "id": "recording01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 2
+            }
+          ]
+        ],
+        [
+          "load",
+          {
+            "id": "recording01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "get",
+              "content": "bytes",
+              "size": 512,
+              "seed": 2
+            }
+          ]
+        ],
+        [
+          "remove",
+          {
+            "id": "recording01"
+          },
+          null
+        ]
+      ]
+    },
+    {
+      "name": "a session written by hand",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "Piece-Position": "{offset}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "seal",
+            "list": "piecetags",
+            "item": "tag"
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "recording01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "load",
+          {
+            "id": "recording01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "get",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "remove",
+          {
+            "id": "recording01"
+          },
+          null
+        ]
+      ]
+    },
+    {
+      "name": "a value for the key, by either name",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\nguide: entity: recording: session: abort: { op: \"remove\", fields: \"recording_id\": \"id\" }\nguide: entity: recording: session: held: { op: \"load\", fields: \"id\": \"title\" }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "Piece-Position": "{offset}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "seal",
+            "list": "piecetags",
+            "item": "tag"
+          },
+          "abort": {
+            "op": "remove",
+            "fields": {
+              "id": "id"
+            }
+          },
+          "held": {
+            "op": "load",
+            "fields": {
+              "id": "title"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "what the model lacks",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"x-crc\": \"{md5}\" } }, complete: { op: \"update\", action: \"seal\" }, abort: { entity: \"take\", op: \"remove\" } }\n",
+      "sessions": {
+        "recording": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "action": "audio",
+            "fields": {
+              "x-crc": "{md5}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "seal"
+          },
+          "abort": {
+            "entity": "take",
+            "op": "remove"
+          }
+        }
+      },
+      "notes": [
+        "Session in parts on entity=recording: part gives `x-crc` a value, which PUT /recordings/{recording_id}/audio has no argument or body field for.",
+        "Session in parts on entity=recording: complete is op=update $action=seal on entity=recording, which the model does not have. Name another in guide.aontu.",
+        "Session in parts on entity=recording: abort is op=remove on entity=take, which the model does not have. Name another in guide.aontu.",
+        "Session in parts on entity=recording: part gives no value to `Piece-Position`, which PUT /recordings/{recording_id}/audio requires. Give it one in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link, its arguments by the definition's names",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { \"upload-ref\": \"upload_ref\", \"x-desk\": \"desk\", \"recording_id\": \"id\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "uploadref": "upload_ref",
+          "X-Desk": "desk",
+          "id": "id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link, its arguments by the model's names",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { uploadref: \"upload_ref\", id: \"id\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "uploadref": "upload_ref",
+          "id": "id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link with a value for no argument",
+      "def": "byhand",
+      "sessions": {},
+      "guide": "guide: entity: recording: path: \"/recordings/{recording_id}/transcript_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"transcript_done\", fields: { ref: \"upload_ref\" } }\n",
+      "link": {
+        "op": "create",
+        "action": "transcript_done",
+        "fields": {
+          "ref": "upload_ref"
+        }
+      },
+      "notes": [
+        "Link upload_url of POST /recordings/{recording_id}/transcript_upload_url on entity=recording op=create is completed by op=create $action=transcript_done, which has no argument or body field for `ref`. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link that the model has as an update",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_done\", fields: { crate_id: \"crate_id\" } }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done",
+        "fields": {
+          "id": "crate_id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link by the model's own name for it",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"update\", action: \"post_label_done\" }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done"
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link that lacks an argument it is given",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_done\", fields: { label: \"crate_id\" } }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done",
+        "fields": {
+          "label": "crate_id"
+        }
+      },
+      "notes": [
+        "Link upload_url of POST /crates/{crate_id}/label_upload_url on entity=crate op=update is completed by op=create $action=label_done, which has no argument or body field for `label`. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link that the entity does not have",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_sent\" }\n",
+      "link": {
+        "op": "create",
+        "action": "label_sent"
+      },
+      "notes": [
+        "Link upload_url of POST /crates/{crate_id}/label_upload_url on entity=crate op=update is completed by op=create $action=label_sent, which the entity does not have, so nothing tells the API that the file has arrived. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "sessions that the heuristic finds",
+      "def": "found",
+      "guide": "",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "first": 0,
+            "fields": {
+              "reel_id": "id",
+              "id": "{number}",
+              "Digest": "sha={sha1}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "etag"
+            }
+          },
+          "held": {
+            "entity": "part",
+            "op": "list",
+            "fields": {
+              "reel_id": "id"
+            }
+          },
+          "size": {
+            "part": "part_size",
+            "count": 500
+          }
+        }
+      },
+      "notes": [],
+      "lines": [
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: entity: *\"part\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: first: *0|top",
+        "    session: part: fields: \"Digest\": *\"sha={sha1}\"|top",
+        "    session: part: fields: \"part_number\": *\"{number}\"|top",
+        "    session: part: fields: \"reel_id\": *\"id\"|top",
+        "    session: complete: op: *\"create\"|top",
+        "    session: complete: action: *\"complete\"|top",
+        "    session: complete: list: *\"parts\"|top",
+        "    session: complete: item: \"etag\": *\"etag\"|top",
+        "    session: complete: item: \"part_number\": *\"{number}\"|top",
+        "    # Not an operation of the session by the heuristic (abort: parts-fill: reason). Set `session: abort: active: true` here in guide.aontu, with a value in `fields` for each one named, to make it one.",
+        "    session: abort: active: *false",
+        "    session: abort: op: *\"remove\"|top",
+        "    session: held: entity: *\"part\"|top",
+        "    session: held: op: *\"list\"|top",
+        "    session: held: fields: \"reel_id\": *\"id\"|top",
+        "    session: size: part: *\"part_size\"|top",
+        "    session: size: count: *500|top",
+        "    # Not a transfer session by the heuristic (parts-weak; parts-fill: X-Crc). Set `session: active: true` here in guide.aontu, with `complete` where an operation completes the upload, and a value in `fields` for each one named, to make it one.",
+        "    session: active: *false",
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"Content-Range\": *\"{range}\"|top"
+      ],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "reel01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "poster",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "remove",
+          {
+            "id": "reel01"
+          },
+          null
+        ],
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "scan01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a found session whose completion answers the finished file",
+      "def": "answered",
+      "guide": "",
+      "sessions": {
+        "transfer": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "fields": {
+              "transfer_id": "id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "entity": "broadcast",
+            "op": "create",
+            "fields": {
+              "transfer_id": "id"
+            },
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "header:etag"
+            }
+          },
+          "abort": {
+            "op": "remove"
+          },
+          "size": {
+            "part": "part_size"
+          }
+        }
+      },
+      "notes": [],
+      "lines": [
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: entity: *\"part\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"part_number\": *\"{number}\"|top",
+        "    session: part: fields: \"transfer_id\": *\"id\"|top",
+        "    session: complete: entity: *\"broadcast\"|top",
+        "    session: complete: op: *\"create\"|top",
+        "    session: complete: fields: \"transfer_id\": *\"id\"|top",
+        "    session: complete: list: *\"parts\"|top",
+        "    session: complete: item: \"etag\": *\"header:etag\"|top",
+        "    session: complete: item: \"part_number\": *\"{number}\"|top",
+        "    session: abort: op: *\"remove\"|top",
+        "    session: size: part: *\"part_size\"|top"
+      ]
+    },
+    {
+      "name": "a found session whose completion the model has as an update",
+      "def": "joined",
+      "guide": "",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "notes": [],
+      "lines": [
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: entity: *\"chunk\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"chunk_no\": *\"{number}\"|top",
+        "    session: part: fields: \"crate_id\": *\"crate_id\"|top",
+        "    session: complete: op: *\"create\"|top",
+        "    session: complete: action: *\"finish\"|top",
+        "    session: complete: fields: \"crate_id\": *\"crate_id\"|top",
+        "    session: complete: list: *\"chunks\"|top",
+        "    session: complete: item: \"chunk_no\": *\"{number}\"|top",
+        "    session: complete: item: \"etag\": *\"header:etag\"|top"
+      ]
+    },
+    {
+      "name": "a found session that names an argument with a line break",
+      "def": "odd",
+      "guide": "",
+      "sessions": {},
+      "notes": [],
+      "lines": [
+        "    # Not a transfer session by the heuristic (parts-weak; parts-fill: seal \"kind\" : {). Set `session: active: true` here in guide.aontu, with `complete` where an operation completes the upload, and a value in `fields` for each one named, to make it one.",
+        "    session: active: *false",
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"Content-Range\": *\"{range}\"|top"
+      ]
+    },
+    {
+      "name": "a found session whose odd argument the guide gives a value",
+      "def": "odd",
+      "notes": [],
+      "guide": "guide: entity: scan: session: { active: true, part: fields: \"seal\\n\\\"kind\\\"\\r\\n: {\": \"id\" }\n",
+      "sessions": {
+        "scan": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "Content-Range": "{range}",
+              "seal\n\"kind\"\r\n: {": "id"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "a found session that the guide switches off",
+      "def": "found",
+      "guide": "guide: entity: reel: session: active: false\n",
+      "sessions": {},
+      "notes": [],
+      "files": [
+        [
+          "update",
+          {
+            "id": "part01",
+            "reel_id": "reel01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "reel01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "poster",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ],
+        [
+          "remove",
+          {
+            "id": "reel01"
+          },
+          null
+        ],
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "scan01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a found session that the guide switches on",
+      "def": "found",
+      "guide": "guide: entity: scan: session: { active: true, part: fields: \"X-Crc\": \"{md5:hex}\" }\n",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "first": 0,
+            "fields": {
+              "reel_id": "id",
+              "id": "{number}",
+              "Digest": "sha={sha1}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "etag"
+            }
+          },
+          "held": {
+            "entity": "part",
+            "op": "list",
+            "fields": {
+              "reel_id": "id"
+            }
+          },
+          "size": {
+            "part": "part_size",
+            "count": 500
+          }
+        },
+        "scan": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "Content-Range": "{range}",
+              "X-Crc": "{md5:hex}"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a found session that still lacks a value",
+      "def": "found",
+      "guide": "guide: entity: scan: session: active: true\n",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "first": 0,
+            "fields": {
+              "reel_id": "id",
+              "id": "{number}",
+              "Digest": "sha={sha1}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "etag"
+            }
+          },
+          "held": {
+            "entity": "part",
+            "op": "list",
+            "fields": {
+              "reel_id": "id"
+            }
+          },
+          "size": {
+            "part": "part_size",
+            "count": 500
+          }
+        },
+        "scan": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "Content-Range": "{range}"
+            }
+          }
+        }
+      },
+      "notes": [
+        "Session in parts on entity=scan: part gives no value to `X-Crc`, which PUT /scans/{scan_id} requires. Give it one in guide.aontu."
+      ]
+    },
+    {
+      "name": "a found session whose argument is a credential that the guide declares",
+      "def": "found",
+      "guide": "guide: security: seal: { type: \"apiKey\", in: \"header\", name: \"X-Crc\" }\nguide: require: [{ seal: [] }]\nguide: entity: scan: session: active: true\n",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "first": 0,
+            "fields": {
+              "reel_id": "id",
+              "id": "{number}",
+              "Digest": "sha={sha1}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "part_number": "{number}",
+              "etag": "etag"
+            }
+          },
+          "held": {
+            "entity": "part",
+            "op": "list",
+            "fields": {
+              "reel_id": "id"
+            }
+          },
+          "size": {
+            "part": "part_size",
+            "count": 500
+          }
+        },
+        "scan": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "Content-Range": "{range}"
+            }
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "leaves of a found session that the guide replaces or refuses",
+      "def": "found",
+      "guide": "guide: entity: reel: session: {\n  part: { first: false, fields: { digest: false, id: \"{offset}\" } }\n  complete: item: { etag: \"header:etag\", part_number: false }\n  abort: { active: true, fields: reason: \"title\" }\n  held: active: false\n  size: { part: 5242880, count: false }\n}\n",
+      "sessions": {
+        "reel": {
+          "dialect": "parts",
+          "part": {
+            "entity": "part",
+            "op": "update",
+            "fields": {
+              "reel_id": "id",
+              "id": "{offset}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete",
+            "list": "parts",
+            "item": {
+              "etag": "header:etag"
+            }
+          },
+          "abort": {
+            "op": "remove",
+            "fields": {
+              "reason": "title"
+            }
+          },
+          "size": {
+            "part": 5242880
+          }
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a file that goes whole or in parts by one operation",
+      "def": "whole",
+      "guide": "",
+      "sessions": {
+        "take": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "part_number": "{number}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete"
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "take01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a part that is given a value nothing takes",
+      "def": "whole",
+      "guide": "guide: entity: take: session: part: fields: \"X-Note\": \"title\"\n",
+      "sessions": {
+        "take": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "X-Note": "title",
+              "part_number": "{number}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete"
+          }
+        }
+      },
+      "notes": [
+        "Session in parts on entity=take: part gives `X-Note` a value, which PUT /takes/{take_id}/parts/{part_number} or PUT /takes/{take_id} has no argument or body field for."
+      ],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "take01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a part that shares an operation with the record's create",
+      "def": "joint",
+      "guide": "guide: entity: roll: session: {\n  dialect: \"parts\"\n  part: { op: \"create\", fields: title: \"title\" }\n  complete: active: false\n}\n",
+      "sessions": {
+        "roll": {
+          "dialect": "parts",
+          "part": {
+            "op": "create",
+            "fields": {
+              "title": "title"
+            }
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "roll01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    }
+  ],
+  "refused": [
+    {
+      "name": "a session with no part",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", complete: { op: \"create\", action: \"seal\" } }\n",
+      "errors": [
+        "@voxgig/apidef: guide: session of recording: no part, so nothing says which operation takes a part of the file"
+      ]
+    },
+    {
+      "name": "a value in braces that is none",
+      "def": "byhand",
+      "guide": "guide: entity: recording: session: { dialect: \"parts\", part: { op: \"update\", action: \"audio\", fields: { \"piece-position\": \"{offset}\" } }, complete: { op: \"create\", action: \"seal\", list: \"piece-tags\", item: \"tag\" } }\nguide: entity: recording: session: part: fields: \"x-crc\": \"{crc32}\"\n",
+      "errors": [
+        "@voxgig/apidef: guide: session of recording: part gives `x-crc` the value `{crc32}`, and what stands in braces is one of number, range, offset, size, md5, sha1, sha256, sha512"
+      ]
+    }
+  ]
+}

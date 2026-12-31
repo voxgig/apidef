@@ -56,6 +56,8 @@ const args_1 = require("../dist/transform/args");
 const file_1 = require("../dist/transform/file");
 const link_1 = require("../dist/transform/link");
 const entity_1 = require("../dist/transform/entity");
+const operation_1 = require("../dist/transform/operation");
+const parts_1 = require("../dist/transform/parts");
 const relation_1 = require("../dist/transform/relation");
 const top_2 = require("../dist/transform/top");
 const leave_1 = require("../dist/leave");
@@ -1838,6 +1840,50 @@ function movedList(row, def) {
             }
             const bn = (0, link_1.pointLinks)({ op: { load: { method: row.method, link } } }, { m: row.method, o: row.path }) ?? null;
             node_assert_1.default.deepStrictEqual({ guide, bn }, JSON.parse(row.expected));
+        });
+    }
+});
+// What guide.aontu adds: a map joins the heuristic's, any other value replaces it.
+function authored(base, own) {
+    const isMap = (one) => null != one && 'object' === typeof one && !Array.isArray(one);
+    return !isMap(base) || !isMap(own) ? own :
+        { ...base, ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, authored(base[key], value)])) };
+}
+// Each entity's session, in the guide as the heuristic writes it and in the
+// model, with what is said about it.
+(0, node_test_1.describe)('tsv-parts', () => {
+    const rows = loadTsv('parts');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    const sessions = (entities) => Object.fromEntries(Object.entries(entities)
+        .filter(([, one]) => null != one.session).map(([name, one]) => [name, one.session]));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, async () => {
+            const def = JSON.parse(row.def);
+            const entity = JSON.parse(row.guide);
+            for (const name of Object.keys(entity))
+                entity[name].name = name;
+            (0, link_1.markLinks)({ entity }, def);
+            (0, parts_1.markParts)({ entity }, def);
+            const found = { guide: sessions(entity) };
+            const guide = { entity: authored(entity, JSON.parse(row.author)) };
+            const errors = (0, parts_1.partsErrors)(guide);
+            if (0 < errors.length) {
+                found.errors = errors;
+            }
+            else {
+                const notes = [];
+                const log = { debug: () => { }, info: () => { }, warn: () => { } };
+                const ctx = {
+                    def, guide, log, warn: (warning) => notes.push(warning.note),
+                    apimodel: { main: { kit: { info: {}, entity: {}, flow: {} } } },
+                };
+                for (const step of [entity_1.entityTransform, operation_1.operationTransform, args_1.argsTransform, body_1.bodyTransform, select_2.selectTransform]) {
+                    await step(ctx);
+                }
+                found.model = sessions(ctx.apimodel.main.kit.entity);
+                found.notes = notes.filter((note) => note.startsWith('Session '));
+            }
+            node_assert_1.default.deepStrictEqual(JSON.parse(JSON.stringify(found)), JSON.parse(row.expected));
         });
     }
 });

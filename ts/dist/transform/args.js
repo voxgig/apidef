@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.argsTransform = void 0;
+exports.paramSchema = paramSchema;
 exports.pointCredential = pointCredential;
 exports.resolveArgExample = resolveArgExample;
 exports.routeArgNames = routeArgNames;

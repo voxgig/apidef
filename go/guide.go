@@ -1003,10 +1003,78 @@ func linkLines(prefix string, link map[string]any) []string {
 	return lines
 }
 
+var controlCharsRE = regexp.MustCompile(`[\x00-\x1f]+`)
+var lacksFieldRE = regexp.MustCompile(`(^|; )parts-fill: `)
+var lacksItemRE = regexp.MustCompile(`(^|; )parts-item: `)
+
+// partsOff mirrors ts/src/guide/guide.ts: a name in the reason is the
+// definition's own, so it can hold a line break.
+func partsOff(about string, why any, lack ...string) string {
+	reason := controlCharsRE.ReplaceAllString(safeStr(why), " ")
+	what, with := "a transfer session", ""
+	if about != "" {
+		what = "an operation of the session"
+	}
+	if lacksFieldRE.MatchString(reason) {
+		lack = append(lack, "a value in `fields` for each one named")
+	}
+	if lacksItemRE.MatchString(reason) {
+		lack = append(lack, "a value in `item` for each one named")
+	}
+	if 0 < len(lack) {
+		with = ", with " + strings.Join(lack, ", and ") + ","
+	}
+	return "    # Not " + what + " by the heuristic (" + about + reason + "). Set `session: " + about +
+		"active: true` here in guide.aontu" + with + " to make it one."
+}
+
+// partsLines mirrors ts/src/guide/guide.ts: a leaf that guide.aontu can
+// replace, or take away with `false`, at a time.
+func partsLines(session map[string]any) []string {
+	lines := []string{}
+	var leaf func(at string, value any)
+	leaf = func(at string, value any) {
+		if held, isMap := value.(map[string]any); isMap {
+			for _, key := range sortedKeys(held) {
+				leaf(at+": "+guideJSON(key), held[key])
+			}
+		} else if value != nil {
+			lines = append(lines, "    session: "+at+": *"+guideJSON(value)+"|top")
+		}
+	}
+	if session["active"] == false {
+		lack := []string{}
+		if session["part"] == nil {
+			lack = append(lack, "`part` for the operation that takes a part")
+		}
+		if session["complete"] == nil {
+			lack = append(lack, "`complete` where an operation completes the upload")
+		}
+		lines = append(lines, partsOff("", session["why_inactive"], lack...), "    session: active: *false")
+	}
+	leaf("dialect", session["dialect"])
+	for _, name := range partsSessionOps {
+		op := mapAt(session, name)
+		if op["active"] == false {
+			lines = append(lines, partsOff(name+": ", op["why_inactive"]), "    session: "+name+": active: *false")
+		}
+		for _, key := range []string{"entity", "op", "action", "first", "fields", "list", "item"} {
+			leaf(name+": "+key, op[key])
+		}
+	}
+	for _, key := range []string{"part", "count"} {
+		leaf("size: "+key, mapAt(session, "size")[key])
+	}
+	return lines
+}
+
 // sessionLines mirrors ts/src/guide/guide.ts.
 func sessionLines(session map[string]any) []string {
 	if session == nil {
 		return nil
+	}
+	if session["dialect"] == partsDialect {
+		return partsLines(session)
 	}
 	lines := []string{}
 	if session["active"] == false {
@@ -1243,6 +1311,7 @@ func heuristic01(ctx *ApiDefContext) (map[string]any, error) {
 	})
 	markSessions(guide, def)
 	markLinks(guide, def)
+	markParts(guide, def)
 
 	ctx.NearMiss = nearMisses(data, guide)
 

@@ -3288,6 +3288,86 @@ func TestTsvLink(t *testing.T) {
 	}
 }
 
+// authoredGuide mirrors ts/test/tsv.test.ts: a map joins the heuristic's, any
+// other value replaces it.
+func authoredGuide(base any, own any) any {
+	from, isMap := base.(map[string]any)
+	with, ownMap := own.(map[string]any)
+	if !isMap || !ownMap {
+		return own
+	}
+	out := maps.Clone(from)
+	for key, value := range with {
+		out[key] = authoredGuide(from[key], value)
+	}
+	return out
+}
+
+func partsSessions(entities map[string]any) map[string]any {
+	out := map[string]any{}
+	for name, one := range entities {
+		if session := mapAt(one, "session"); session != nil {
+			out[name] = session
+		}
+	}
+	return out
+}
+
+func TestTsvParts(t *testing.T) {
+	rows := loadTsv(t, "parts")
+	if len(rows) == 0 {
+		t.Fatal("no parts rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var def, entity, author map[string]any
+			var want any
+			unmarshalCol(t, row, "def", &def)
+			unmarshalCol(t, row, "guide", &entity)
+			unmarshalCol(t, row, "author", &author)
+			unmarshalCol(t, row, "expected", &want)
+			for name := range entity {
+				mapAt(entity, name)["name"] = name
+			}
+			heuristic := map[string]any{"entity": entity}
+			markLinks(heuristic, def)
+			markParts(heuristic, def)
+			got := map[string]any{"guide": partsSessions(entity)}
+
+			guide := map[string]any{"entity": authoredGuide(entity, author)}
+			if errs := partsErrors(guide); 0 < len(errs) {
+				got["errors"] = errs
+			} else {
+				entities := map[string]any{}
+				warn := MakeWarner("warning", nil)
+				ctx := &ApiDefContext{
+					ApiModel: map[string]any{"main": map[string]any{KIT: map[string]any{
+						"info": map[string]any{}, "entity": entities, "flow": map[string]any{},
+					}}},
+					Def: def, Guide: guide, Warn: warn,
+				}
+				for _, step := range []func(*ApiDefContext) (*TransformResult, error){
+					EntityTransform, OperationTransform, ArgsTransform, BodyTransform, SelectTransform,
+				} {
+					if _, err := step(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+				notes := []string{}
+				for _, entry := range warn.History() {
+					if note := safeStr(entry["note"]); strings.HasPrefix(note, "Session ") {
+						notes = append(notes, note)
+					}
+				}
+				got["model"], got["notes"] = partsSessions(entities), notes
+			}
+			if !jsonEqual(got, want) {
+				t.Errorf("session\ngot  %s\nwant %s", asJSON(got), asJSON(want))
+			}
+		})
+	}
+}
+
 func TestTsvGuideDeclarationErrors(t *testing.T) {
 	rows := loadTsv(t, "guide-declaration-errors")
 	if len(rows) == 0 {

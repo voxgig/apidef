@@ -4,6 +4,7 @@ exports.fieldTransform = void 0;
 exports.answersOnlyAccepted = answersOnlyAccepted;
 exports.bodyKeys = bodyKeys;
 exports.bodyRequires = bodyRequires;
+exports.composedFields = composedFields;
 exports.findExampleObject = findExampleObject;
 exports.inferFieldsFromExamples = inferFieldsFromExamples;
 exports.inferTypeFromValue = inferTypeFromValue;

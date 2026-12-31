@@ -88,8 +88,10 @@ import type { PathSegment } from '../dist/desc'
 import { Aontu } from 'aontu'
 import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
-import { answerLinks, pointLinks } from '../dist/transform/link'
-import { resolvePathList } from '../dist/transform/entity'
+import { answerLinks, markLinks, pointLinks } from '../dist/transform/link'
+import { entityTransform, resolvePathList } from '../dist/transform/entity'
+import { operationTransform } from '../dist/transform/operation'
+import { markParts, partsErrors } from '../dist/transform/parts'
 import {
   areaCandidates, areaPath, entityArea, entityChains, idTarget, leadingRun, pathChains, readAreas,
   versionLiteral,
@@ -2263,6 +2265,55 @@ describe('tsv-link', () => {
       const bn = pointLinks({ op: { load: { method: row.method, link } } },
         { m: row.method, o: row.path } as ModelPoint) ?? null
       assert.deepStrictEqual({ guide, bn }, JSON.parse(row.expected))
+    })
+  }
+})
+
+
+// What guide.aontu adds: a map joins the heuristic's, any other value replaces it.
+function authored(base: any, own: any): any {
+  const isMap = (one: any) => null != one && 'object' === typeof one && !Array.isArray(one)
+  return !isMap(base) || !isMap(own) ? own :
+    { ...base, ...Object.fromEntries(Object.entries(own).map(([key, value]) => [key, authored(base[key], value)])) }
+}
+
+
+// Each entity's session, in the guide as the heuristic writes it and in the
+// model, with what is said about it.
+describe('tsv-parts', () => {
+  const rows = loadTsv('parts')
+  test('has rows', () => assert.ok(0 < rows.length))
+  const sessions = (entities: any) => Object.fromEntries(Object.entries<any>(entities)
+    .filter(([, one]) => null != one.session).map(([name, one]) => [name, one.session]))
+
+  for (const row of rows) {
+    test(row.name, async () => {
+      const def = JSON.parse(row.def)
+      const entity = JSON.parse(row.guide)
+      for (const name of Object.keys(entity)) entity[name].name = name
+      markLinks({ entity }, def)
+      markParts({ entity }, def)
+      const found: any = { guide: sessions(entity) }
+
+      const guide = { entity: authored(entity, JSON.parse(row.author)) }
+      const errors = partsErrors(guide)
+      if (0 < errors.length) {
+        found.errors = errors
+      }
+      else {
+        const notes: string[] = []
+        const log = { debug: () => {}, info: () => {}, warn: () => {} }
+        const ctx: any = {
+          def, guide, log, warn: (warning: any) => notes.push(warning.note),
+          apimodel: { main: { kit: { info: {}, entity: {}, flow: {} } } },
+        }
+        for (const step of [entityTransform, operationTransform, argsTransform, bodyTransform, selectTransform]) {
+          await step(ctx)
+        }
+        found.model = sessions(ctx.apimodel.main.kit.entity)
+        found.notes = notes.filter((note) => note.startsWith('Session '))
+      }
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(found)), JSON.parse(row.expected))
     })
   }
 })

@@ -96,6 +96,7 @@ import {
 
 import { markFileSlots, markSessions } from '../transform/file'
 import { markLinks } from '../transform/link'
+import { markParts } from '../transform/parts'
 
 import { byCodePoint, countRefs, satAdd } from '../refcount'
 
@@ -290,6 +291,7 @@ async function heuristic01(ctx: ApiDefContext): Promise<Guide> {
   markFileSlots(guide, ctx.def, (entity: GuideEntity) => cmpSchemaOf(ctx.def, entity.orig))
   markSessions(guide, ctx.def)
   markLinks(guide, ctx.def)
+  markParts(guide, ctx.def)
 
   ctx.nearmiss = nearMisses(result.data, guide)
 
@@ -5003,6 +5005,7 @@ export {
   verbAfterNoun,
   warnListBody,
   arrayBodyField,
+  verbActionName,
   commandBodyName,
   commandTwin,
   itemAbove,

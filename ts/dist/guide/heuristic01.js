@@ -16,6 +16,7 @@ exports.namedRecord = namedRecord;
 exports.verbAfterNoun = verbAfterNoun;
 exports.warnListBody = warnListBody;
 exports.arrayBodyField = arrayBodyField;
+exports.verbActionName = verbActionName;
 exports.commandBodyName = commandBodyName;
 exports.commandTwin = commandTwin;
 exports.itemAbove = itemAbove;
@@ -79,6 +80,7 @@ const jostraca_2 = require("jostraca");
 const entity_1 = require("../transform/entity");
 const file_1 = require("../transform/file");
 const link_1 = require("../transform/link");
+const parts_1 = require("../transform/parts");
 const refcount_1 = require("../refcount");
 const KONSOLE_LOG = console['log'];
 // Log non - fatal wierdness.
@@ -221,6 +223,7 @@ async function heuristic01(ctx) {
     (0, file_1.markFileSlots)(guide, ctx.def, (entity) => cmpSchemaOf(ctx.def, entity.orig));
     (0, file_1.markSessions)(guide, ctx.def);
     (0, link_1.markLinks)(guide, ctx.def);
+    (0, parts_1.markParts)(guide, ctx.def);
     ctx.nearmiss = nearMisses(result.data, guide);
     const metrics = guide.metrics;
     const entities = Object.values(guide.entity);
