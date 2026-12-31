@@ -88,10 +88,10 @@ import type { PathSegment } from '../dist/desc'
 import { Aontu } from 'aontu'
 import { argsTransform, resolveArgExample } from '../dist/transform/args'
 import { binarySlot, pointBinary, sessionDialect } from '../dist/transform/file'
-import { answerLinks, pointLinks } from '../dist/transform/link'
+import { answerLinks, markLinks, pointLinks } from '../dist/transform/link'
 import { entityTransform, resolvePathList } from '../dist/transform/entity'
 import { operationTransform } from '../dist/transform/operation'
-import { partsErrors } from '../dist/transform/parts'
+import { markParts, partsErrors } from '../dist/transform/parts'
 import {
   areaCandidates, areaPath, entityArea, entityChains, idTarget, leadingRun, pathChains, readAreas,
   versionLiteral,
@@ -2291,6 +2291,8 @@ describe('tsv-parts', () => {
       const def = JSON.parse(row.def)
       const entity = JSON.parse(row.guide)
       for (const name of Object.keys(entity)) entity[name].name = name
+      markLinks({ entity }, def)
+      markParts({ entity }, def)
       const found: any = { guide: sessions(entity) }
 
       const guide = { entity: authored(entity, JSON.parse(row.author)) }

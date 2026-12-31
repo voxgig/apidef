@@ -41,6 +41,7 @@ import {
   relativizePath,
   removeLegacyAon,
   PAGE_ROLES,
+  sortedKeys,
 } from '../utility'
 
 
@@ -648,9 +649,62 @@ function linkLines(prefix: string, link: GuideLink): string[] {
 }
 
 
+// A name in the reason is the definition's own, so it can hold a line break.
+function partsOff(about: string, why: string | undefined, lack: string[] = []): string {
+  const reason = String(why).replace(/[\x00-\x1f]+/g, ' ')
+  const wants = [
+    ...lack,
+    ...(/(^|; )parts-fill: /.test(reason) ? ['a value in `fields` for each one named'] : []),
+    ...(/(^|; )parts-item: /.test(reason) ? ['a value in `item` for each one named'] : []),
+  ]
+  return `    # Not ${'' === about ? 'a transfer session' : 'an operation of the session'} by the heuristic` +
+    ` (${about}${reason}). Set \`session: ${about}active: true\` here in guide.aontu` +
+    (0 === wants.length ? '' : `, with ${wants.join(', and ')},`) + ' to make it one.'
+}
+
+
+// A leaf that guide.aontu can replace, or take away with `false`, at a time.
+function partsLines(session: GuideSession): string[] {
+  const lines: string[] = []
+  const leaf = (at: string, value: unknown) => {
+    if (null != value && 'object' === typeof value) {
+      for (const key of sortedKeys(value)) {
+        leaf(`${at}: ${JSON.stringify(key)}`, (value as Record<string, unknown>)[key])
+      }
+    }
+    else if (null != value) {
+      lines.push(`    session: ${at}: *${JSON.stringify(value)}|top`)
+    }
+  }
+  if (false === session.active) {
+    lines.push(partsOff('', session.why_inactive, [
+      ...(null == session.part ? ['`part` for the operation that takes a part'] : []),
+      ...(null == session.complete ? ['`complete` where an operation completes the upload'] : []),
+    ]), '    session: active: *false')
+  }
+  leaf('dialect', session.dialect)
+  for (const name of ['part', 'complete', 'abort', 'held'] as const) {
+    const op: any = session[name] ?? {}
+    if (false === op.active) {
+      lines.push(partsOff(name + ': ', op.why_inactive), `    session: ${name}: active: *false`)
+    }
+    for (const key of ['entity', 'op', 'action', 'first', 'fields', 'list', 'item']) {
+      leaf(`${name}: ${key}`, op[key])
+    }
+  }
+  for (const key of ['part', 'count'] as const) {
+    leaf(`size: ${key}`, session.size?.[key])
+  }
+  return lines
+}
+
+
 function sessionLines(session: GuideSession | undefined): string[] {
   if (null == session) {
     return []
+  }
+  if ('parts' === session.dialect) {
+    return partsLines(session)
   }
   const lines: string[] = []
   if (false === session.active) {

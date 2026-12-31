@@ -96,6 +96,10 @@ function completions(entities) {
             if (null != one.link) {
                 node_assert_1.default.deepStrictEqual(completions(kit.entity), [one.link]);
             }
+            if (null != one.lines) {
+                const guide = Fs.readFileSync(Path.join(bres.folder, 'guide', 'base-guide.aontu'), 'utf8');
+                node_assert_1.default.deepStrictEqual(guide.split('\n').filter((line) => /^    (session: |# Not .*session)/.test(line)), one.lines);
+            }
             if (null != one.files) {
                 const flows = Object.values(kit.flow).filter((flow) => 'file' === flow.kind);
                 node_assert_1.default.deepStrictEqual(flows.flatMap((flow) => flow.step).map((step) => [step.o, step.f ?? null]), one.files);
@@ -112,11 +116,9 @@ function completions(entities) {
     (0, node_test_1.test)('the written model reads back the same sessions', async () => {
         for (const one of EXPECTED.cases) {
             const bres = await build(one.def, one.guide, true);
-            const read = {};
-            for (const ename of Object.keys(bres.apimodel.main.kit.entity)) {
-                const text = Fs.readFileSync(Path.join(bres.folder, 'entity', ename + '.aontu'), 'utf8');
-                read[ename] = new aontu_1.Aontu().generate(SCHEMA + '\n' + text).main.kit.entity[ename];
-            }
+            const texts = Object.keys(bres.apimodel.main.kit.entity)
+                .map((ename) => Fs.readFileSync(Path.join(bres.folder, 'entity', ename + '.aontu'), 'utf8'));
+            const read = new aontu_1.Aontu().generate([SCHEMA, ...texts].join('\n')).main.kit.entity;
             node_assert_1.default.deepStrictEqual(sessions(read), one.sessions, one.name);
         }
     });

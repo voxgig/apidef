@@ -3329,6 +3329,9 @@ func TestTsvParts(t *testing.T) {
 			for name := range entity {
 				mapAt(entity, name)["name"] = name
 			}
+			heuristic := map[string]any{"entity": entity}
+			markLinks(heuristic, def)
+			markParts(heuristic, def)
 			got := map[string]any{"guide": partsSessions(entity)}
 
 			guide := map[string]any{"entity": authoredGuide(entity, author)}

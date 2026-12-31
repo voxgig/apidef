@@ -16,10 +16,57 @@ var partsSessionOps = []string{"part", "complete", "abort", "held"}
 var partsComputed = []string{"number", "range", "offset", "size", "md5", "sha1", "sha256", "sha512"}
 var partsComputedRE = regexp.MustCompile(`\{(?:number|range|offset|size|(?:md5|sha1|sha256|sha512)(?::hex)?)\}`)
 
-var partsOpeningWords = []string{"create", "start", "init", "initiate", "begin", "open"}
+var partsWrites = []string{"POST", "PUT", "PATCH"}
 
-// Literals that a part's own variable follows.
+// How the bytes get to an operation: as its body, in a form, or by a link it answers.
+const (
+	partNoBytes = iota - 1
+	partRaw
+	partForm
+	partLink
+)
+
+const (
+	partStrong = iota
+	partMedium
+	partWeak
+)
+
+var partsOpeningWords = []string{"create", "start", "init", "initiate", "begin", "open"}
+var partsDoneWords = []string{"complete", "commit", "finish", "finalize", "finalise"}
+var partsAbortWords = []string{"cancel", "abort"}
+var partsUploadWords = []string{
+	"upload", "uploads", "multipart", "file", "part", "parts", "chunk", "chunks", "session",
+}
+
+// Literals that a part's own variable follows, and those a list of parts is at.
 var partLiterals = []string{"parts", "part", "chunks", "chunk", "blocks", "block", "segments", "segment"}
+var heldLiterals = []string{"parts", "part", "chunks", "blocks", "segments"}
+
+var partLists = []string{
+	"parts", "partids", "etags", "blocks", "blockids", "blocklist", "chunks", "chunkids", "segments",
+	"segmentids",
+}
+var partSizes = []string{"partsize", "chunksize", "blocksize", "segmentsize"}
+
+var partNumberRE = regexp.MustCompile(`^(part|chunk)(number|num|no|nr|index|idx|seq|sequence)$`)
+var partLikeRE = regexp.MustCompile(
+	`^((part|chunk)(id)?|index|(block|segment)(number|num|no|nr|index|idx|seq|sequence|id)?)$`)
+var entryNumberRE = regexp.MustCompile(`^(part|chunk|block|segment)(number|num|no|nr|index|idx|seq|sequence)$`)
+var entryCountRE = regexp.MustCompile(`^(part|chunk|block|segment|number|num|no|nr|index|idx|seq|sequence)$`)
+var entityTagRE = regexp.MustCompile(`(^| )(e ?|(part|chunk|block|segment)e)tag$`)
+
+var digestHeaders = []string{"digest", "contentdigest", "reprdigest"}
+var digestExampleRE = regexp.MustCompile(`^([\w-]+)=(:?)([A-Za-z0-9+/]+=*)(:?)$`)
+
+// The hash of each algorithm that a digest header names, and its length in Base64.
+var partsDigests = map[string]struct {
+	hash string
+	size int
+}{
+	"md5": {"md5", 24}, "sha": {"sha1", 28}, "sha-1": {"sha1", 28}, "sha-256": {"sha256", 44},
+	"sha-512": {"sha512", 88},
+}
 
 // Headers that HTTP itself, or the credential, gives a value.
 var partsOwnHeaders = []string{"accept", "contenttype", "authorization"}
@@ -56,6 +103,19 @@ type partsAround struct {
 	item    []string
 	records []heldProps
 	opens   map[string]bool
+}
+
+type partTaker struct {
+	route    partsRoute
+	numbers  []partsArg
+	strength int
+	way      int
+}
+
+type partsCompletion struct {
+	route partsRoute
+	list  *partsArg
+	done  int
 }
 
 func mapAt(node any, keys ...string) map[string]any {
@@ -223,9 +283,22 @@ func varsOf(segments []string) []int {
 	return out
 }
 
+// renamesOf mirrors ts/src/transform/parts.ts: the heuristic can keep a rename
+// with its reason, guide.aontu as the name alone.
+func renamesOf(gpath map[string]any, kind string) map[string]any {
+	out := map[string]any{}
+	for name, value := range mapAt(gpath, "rename", kind) {
+		if held, isMap := value.(map[string]any); isMap && held["target"] != nil {
+			value = held["target"]
+		}
+		out[name] = value
+	}
+	return out
+}
+
 // itemPaths mirrors ts/src/transform/parts.ts: where an entity's records are,
 // a plain path that ends in the record's key, or the path of an action, cut
-// after it.
+// after it. A part's number is no such key.
 func itemPaths(gent map[string]any) [][]string {
 	out := [][]string{}
 	paths := mapAt(gent, "path")
@@ -239,16 +312,15 @@ func itemPaths(gent map[string]any) [][]string {
 		if len(vars) == 0 {
 			continue
 		}
-		at := slices.IndexFunc(vars, func(i int) bool {
-			return ParamName(ParamOf(segments[i]), mapAt(gpath, "rename", "param")) == "id"
-		})
+		renames := renamesOf(gpath, "param")
+		at := slices.IndexFunc(vars, func(i int) bool { return ParamName(ParamOf(segments[i]), renames) == "id" })
 		if at < 0 {
 			at = len(vars) - 1
 		}
 		key := vars[at]
 		plain := len(activeActions(gpath["action"])) == 0
-		if (plain && key != len(segments)-1) ||
-			(vars[0] < key && containsString(partLiterals, flatName(segments[key-1]))) {
+		if (plain && key != len(segments)-1) || (vars[0] < key &&
+			(containsString(partLiterals, flatName(segments[key-1])) || partNumberRE.MatchString(flatName(segments[key])))) {
 			continue
 		}
 		item := segments[:key+1]
@@ -294,8 +366,18 @@ func routesOf(gent map[string]any, entity string) []partsRoute {
 	return out
 }
 
-func pathArgs(route partsRoute, params []map[string]any) []partsArg {
-	out := []partsArg{}
+// namedArgs mirrors ts/src/transform/parts.ts: the arguments of a route's path,
+// then its others.
+func namedArgs(def map[string]any, route partsRoute) []partsArg {
+	pathdef := mapAt(def, "paths", route.path)
+	params := []map[string]any{}
+	for _, one := range routeParams(pathdef, mapAt(pathdef, strings.ToLower(route.method))) {
+		param, _ := one.(map[string]any)
+		if _, named := param["name"].(string); named {
+			params = append(params, param)
+		}
+	}
+	args := []partsArg{}
 	for _, m := range pathVarRE.FindAllStringSubmatch(route.path, -1) {
 		var param map[string]any
 		if i := slices.IndexFunc(params, func(one map[string]any) bool {
@@ -303,12 +385,26 @@ func pathArgs(route partsRoute, params []map[string]any) []partsArg {
 		}); 0 <= i {
 			param = params[i]
 		}
-		out = append(out, partsArg{
-			name: m[1], as: ParamName(m[1], mapAt(route.gpath, "rename", "param")), at: "path", required: true,
+		args = append(args, partsArg{
+			name: m[1], as: ParamName(m[1], renamesOf(route.gpath, "param")), at: "path", required: true,
 			schema: paramSchema(param), param: param,
 		})
 	}
-	return out
+	for _, param := range params {
+		at := safeStr(param["in"])
+		if !slices.Contains([]string{"query", "header", "cookie"}, at) {
+			continue
+		}
+		name := safeStr(param["name"])
+		as, renamed := RenameTarget(name, renamesOf(route.gpath, at))
+		if !renamed {
+			as = name
+		}
+		args = append(args, partsArg{
+			name: name, as: as, at: at, required: param["required"] == true, schema: paramSchema(param), param: param,
+		})
+	}
+	return args
 }
 
 func (route partsRoute) media() string {
@@ -364,30 +460,11 @@ func bodyArgs(def map[string]any, route partsRoute) []partsArg {
 }
 
 func routeArgs(def map[string]any, route partsRoute) []partsArg {
-	pathdef := mapAt(def, "paths", route.path)
-	params := []map[string]any{}
-	for _, one := range routeParams(pathdef, mapAt(pathdef, strings.ToLower(route.method))) {
-		param, _ := one.(map[string]any)
-		if _, named := param["name"].(string); named {
-			params = append(params, param)
-		}
-	}
-	args := pathArgs(route, params)
-	for _, param := range params {
-		at := safeStr(param["in"])
-		if !slices.Contains([]string{"query", "header", "cookie"}, at) {
-			continue
-		}
-		name := safeStr(param["name"])
-		as, renamed := RenameTarget(name, mapAt(route.gpath, "rename", at))
-		if !renamed {
-			as = name
-		}
-		args = append(args, partsArg{
-			name: name, as: as, at: at, required: param["required"] == true, schema: paramSchema(param), param: param,
-		})
-	}
-	return append(args, bodyArgs(def, route)...)
+	return append(namedArgs(def, route), bodyArgs(def, route)...)
+}
+
+func headerNamed(args []partsArg, name string) bool {
+	return slices.ContainsFunc(args, func(arg partsArg) bool { return arg.at == "header" && name == flatName(arg.name) })
 }
 
 func hasBinaryField(body map[string]any) bool {
@@ -395,14 +472,29 @@ func hasBinaryField(body map[string]any) bool {
 	return slices.ContainsFunc(fields, func(field any) bool { return mapAt(field)["binary"] == true })
 }
 
-// takesBytes mirrors ts/src/transform/parts.ts: a request that is bytes, or
-// says which of a file's bytes it holds.
-func takesBytes(def map[string]any, route partsRoute) bool {
+func handsOut(route partsRoute) bool {
+	links := mapAt(route.gop, "link")
+	return slices.ContainsFunc(sortedKeys(links), func(url string) bool {
+		link := mapAt(links, url)
+		return link["dir"] == "write" && guideActive(link)
+	})
+}
+
+// wayOf mirrors ts/src/transform/parts.ts: how an operation takes bytes, if it
+// does. A request that says which of a file's bytes it holds need not declare a
+// body.
+func wayOf(def map[string]any, route partsRoute) int {
 	body := requestBody(def, route.method, route.path, route.media())
-	return body["binary"] == true || hasBinaryField(body) ||
-		slices.ContainsFunc(routeArgs(def, route), func(arg partsArg) bool {
-			return arg.at == "header" && flatName(arg.name) == "contentrange"
-		})
+	form := hasBinaryField(body)
+	switch {
+	case body["binary"] == true || (!form && headerNamed(namedArgs(def, route), "contentrange")):
+		return partRaw
+	case form:
+		return partForm
+	case handsOut(route):
+		return partLink
+	}
+	return partNoBytes
 }
 
 func propNamed(props map[string]any, name string) (string, bool) {
@@ -478,9 +570,10 @@ func partsAroundOf(def map[string]any, gent map[string]any, ename string, taken 
 		if route.op == "load" && route.action == "" {
 			loads = append(loads, route)
 		}
-		if route.op != "create" || takesBytes(def, route) || slices.ContainsFunc(taken, func(one partsRoute) bool {
-			return one.action != "" && route.path == one.path && route.method == one.method
-		}) {
+		if route.op != "create" || slices.Contains([]int{partRaw, partForm}, wayOf(def, route)) ||
+			slices.ContainsFunc(taken, func(one partsRoute) bool {
+				return one.action != "" && route.path == one.path && route.method == one.method
+			}) {
 			continue
 		}
 		creates = append(creates, route)
@@ -531,6 +624,19 @@ func partsAroundOf(def map[string]any, gent map[string]any, ename string, taken 
 	}
 }
 
+// recordPath mirrors ts/src/transform/parts.ts: the path of the first of these
+// properties in what opening the session answers, then in what loading it does.
+func recordPath(records []heldProps, names ...string) string {
+	for _, record := range records {
+		for _, name := range names {
+			if key, has := propNamed(record.props, name); has {
+				return record.at + key
+			}
+		}
+	}
+	return ""
+}
+
 // placeOf mirrors ts/src/transform/parts.ts: whether a path argument is the
 // session's key, or one of the others that lead to it.
 func placeOf(arg partsArg, route partsRoute, places partsAround) string {
@@ -571,13 +677,576 @@ func ownKeyPath(arg partsArg, places partsAround) string {
 	return ""
 }
 
-// needlessArg mirrors needless in ts/src/transform/parts.ts: an argument that
-// no value of the session's is for.
-func needlessArg(arg partsArg, route partsRoute, places partsAround, own bool) bool {
+// outsideArg mirrors outside in ts/src/transform/parts.ts: an argument that is
+// not the session's to give a value. A request's length is a part's size only
+// where the part is what it sends.
+func outsideArg(def map[string]any, arg partsArg, route partsRoute, places partsAround, own bool, sends bool) bool {
+	if arg.at == "header" {
+		opdef := mapAt(def, "paths", route.path, strings.ToLower(route.method))
+		security := opdef["security"]
+		if security == nil {
+			security = def["security"]
+		}
+		schemes := mapAt(def, "components")["securitySchemes"]
+		if schemes == nil {
+			schemes = def["securityDefinitions"]
+		}
+		_, credential := credentialHeaders(schemes, security)[strings.ToLower(arg.name)]
+		return containsString(partsOwnHeaders, flatName(arg.name)) ||
+			(!sends && flatName(arg.name) == "contentlength") || credential
+	}
 	place := placeOf(arg, route, places)
-	return arg.bytes || place == "shared" || (place == "key" && own && ownKeyPath(arg, places) == "") ||
-		(place != "key" && places.opens[flatName(arg.name)]) ||
-		(arg.at == "header" && containsString(partsOwnHeaders, flatName(arg.name)))
+	return arg.bytes || place == "shared" || (place == "key" && own && ownKeyPath(arg, places) == "")
+}
+
+// callersArg mirrors callers in ts/src/transform/parts.ts: one that opening the
+// session requires as well, so its caller has it.
+func callersArg(arg partsArg, route partsRoute, places partsAround) bool {
+	return placeOf(arg, route, places) != "key" && places.opens[flatName(arg.name)]
+}
+
+func isNumericSchema(schema any) bool {
+	kinds, isList := mapAt(throughNull(schema))["type"].([]any)
+	if !isList {
+		kinds = []any{mapAt(throughNull(schema))["type"]}
+	}
+	return slices.Contains(kinds, any("integer")) || slices.Contains(kinds, any("number"))
+}
+
+// countsParts mirrors ts/src/transform/parts.ts: a product's part number is
+// text, so the type decides with the name.
+func countsParts(name string, schema any) bool {
+	flat := flatName(name)
+	return isNumericSchema(schema) && (flat == "part" || flat == "chunk" || partNumberRE.MatchString(flat))
+}
+
+func isTagName(name string) bool {
+	return entityTagRE.MatchString(strings.Join(wordsOf(name), " "))
+}
+
+// partOp mirrors ts/src/transform/parts.ts: the operation that takes a part, by
+// what numbers the part or by its path. The weaker names say so only beside an
+// operation that completes the upload.
+func partOp(def map[string]any, route partsRoute) *partTaker {
+	way := wayOf(def, route)
+	if way < 0 {
+		return nil
+	}
+	segments := segmentsOf(route.path)
+	last := len(segments) - 1
+	under := func(i int, literals ...string) bool {
+		return 0 < i && slices.Contains(literals, flatName(segments[i])) && slices.ContainsFunc(segments[:i], isParam)
+	}
+	args := routeArgs(def, route)
+	strong, weak := []partsArg{}, []partsArg{}
+	for _, arg := range args {
+		if arg.bytes {
+			continue
+		}
+		follows := false
+		for i, segment := range segments {
+			follows = follows || (arg.at == "path" && isParam(segment) && arg.name == ParamOf(segment) &&
+				under(i-1, partLiterals...) && (last == i || handsOut(route)))
+		}
+		if follows || partNumberRE.MatchString(flatName(arg.name)) || countsParts(arg.name, arg.schema) {
+			strong = append(strong, arg)
+		}
+		if partLikeRE.MatchString(flatName(arg.name)) {
+			weak = append(weak, arg)
+		}
+	}
+	found := &partTaker{route: route, numbers: weak, way: way}
+	if 0 < len(strong) {
+		found.numbers = strong
+	}
+	switch {
+	case 0 < len(strong) || headerNamed(args, "contentrange"):
+		found.strength = partStrong
+	case under(last, "parts", "chunks"):
+		found.strength = partMedium
+	case 0 < len(weak) || (0 <= last && slices.Contains([]string{"blocks", "segments"}, flatName(segments[last]))):
+		found.strength = partWeak
+	default:
+		return nil
+	}
+	return found
+}
+
+// actionVerb mirrors ts/src/transform/parts.ts: where an action is named by one
+// of these verbs, at its start or its end, and by an upload in its other words,
+// which verb it is.
+func actionVerb(action string, verbs []string) int {
+	words := wordsOf(action)
+	if len(words) == 0 {
+		return -1
+	}
+	for _, i := range []int{0, len(words) - 1} {
+		others := slices.Delete(slices.Clone(words), i, i+1)
+		if slices.Contains(verbs, words[i]) && !slices.ContainsFunc(others, func(word string) bool {
+			return !slices.Contains(partsUploadWords, word)
+		}) {
+			return slices.Index(verbs, words[i])
+		}
+	}
+	return -1
+}
+
+func entryFields(list partsArg) []map[string]any {
+	fields := composedFields(listItems(list.schema))
+	slices.SortStableFunc(fields, func(a, b map[string]any) int {
+		return strings.Compare(safeStr(a["key$"]), safeStr(b["key$"]))
+	})
+	return fields
+}
+
+// holdsReceipts mirrors ts/src/transform/parts.ts: a list whose entries show
+// what only the parts of an upload have.
+func holdsReceipts(list partsArg) bool {
+	return flatName(list.name) == "etags" || slices.ContainsFunc(entryFields(list), func(field map[string]any) bool {
+		name := safeStr(field["key$"])
+		return isTagName(name) || countsParts(name, field)
+	})
+}
+
+// completionOp mirrors ts/src/transform/parts.ts: the action that completes an
+// upload, by the parts that its body lists or by its name.
+func completionOp(def map[string]any, route partsRoute) *partsCompletion {
+	if route.action == "" {
+		return nil
+	}
+	found := &partsCompletion{route: route, done: actionVerb(route.action, partsDoneWords)}
+	for _, arg := range bodyArgs(def, route) {
+		name := flatName(arg.name)
+		if islist, _ := propIsList(arg.schema); islist && (slices.Contains(partLists, name) ||
+			(name == "manifest" && holdsReceipts(arg))) {
+			found.list = &arg
+			break
+		}
+	}
+	if found.done < 0 && found.list == nil {
+		return nil
+	}
+	if found.done < 0 {
+		found.done = len(partsDoneWords)
+	}
+	return found
+}
+
+// bestPair mirrors ts/src/transform/parts.ts: the operations that say best that
+// they belong to one upload.
+func bestPair(items [][]string, completions []*partsCompletion, parts []*partTaker) (*partsCompletion, *partTaker) {
+	var completion *partsCompletion
+	var part *partTaker
+	var best []int
+	order := func(differs bool) int {
+		if differs {
+			return 1
+		}
+		return 0
+	}
+	for _, one := range completions {
+		under := deepestPath(items, segmentsOf(one.route.path))
+		for _, other := range parts {
+			if other.strength == partWeak && one.list == nil {
+				continue
+			}
+			rank := []int{
+				order(!slices.Equal(under, deepestPath(items, segmentsOf(other.route.path)))), order(one.list == nil),
+				one.done, other.strength, other.way,
+			}
+			if best == nil || slices.Compare(rank, best) < 0 {
+				completion, part, best = one, other, rank
+			}
+		}
+	}
+	return completion, part
+}
+
+func examplesOf(node map[string]any) []any {
+	out := []any{node["example"]}
+	add := func(one any) {
+		if value := mapAt(one)["value"]; value != nil {
+			one = value
+		}
+		out = append(out, one)
+	}
+	examples := mapAt(node, "examples")
+	for _, key := range sortedKeys(examples) {
+		add(examples[key])
+	}
+	listed, _ := node["examples"].([]any)
+	for _, one := range listed {
+		add(one)
+	}
+	return append(out, node["default"], node["x-example"])
+}
+
+// digestOf mirrors ts/src/transform/parts.ts: a digest header, with the hash in
+// place of the one its example shows.
+func digestOf(arg partsArg) string {
+	if arg.at != "header" || !slices.Contains(digestHeaders, flatName(arg.name)) {
+		return ""
+	}
+	for _, example := range append(examplesOf(arg.param), examplesOf(mapAt(arg.schema))...) {
+		text, _ := example.(string)
+		m := digestExampleRE.FindStringSubmatch(text)
+		if m == nil || m[2] != m[4] {
+			continue
+		}
+		if digest, known := partsDigests[strings.ToLower(m[1])]; known && len(m[3]) == digest.size {
+			return m[1] + "=" + m[2] + "{" + digest.hash + "}" + m[4]
+		}
+	}
+	return ""
+}
+
+// fillArgs mirrors fill in ts/src/transform/parts.ts: the value of each argument
+// of one operation, by the definition's name for it, and the required ones that
+// nothing gives a value.
+func fillArgs(def map[string]any, key string, route partsRoute, places partsAround, own bool,
+	part *partTaker, list *partsArg) (map[string]any, []string) {
+	fields, lacking := map[string]any{}, []string{}
+	sends := key == "part" && (part == nil || part.way != partLink)
+	for _, arg := range routeArgs(def, route) {
+		name, place := flatName(arg.name), placeOf(arg, route, places)
+		if outsideArg(def, arg, route, places, own, sends) ||
+			(key == "complete" && arg.at == "body" && list != nil && list.name == arg.name) {
+			continue
+		}
+		value := ""
+		if key == "part" && place == "" {
+			value = map[string]string{"contentrange": "{range}", "contentmd5": "{md5}", "contentlength": "{size}"}[name]
+			if part != nil && slices.ContainsFunc(part.numbers, func(one partsArg) bool {
+				return one.at == arg.at && one.name == arg.name
+			}) {
+				value = "{number}"
+			}
+		}
+		if value == "" && (key == "part" || key == "complete") {
+			value = digestOf(arg)
+		}
+		if value == "" && arg.required {
+			switch {
+			case place != "key":
+				value = recordPath(places.records, arg.name)
+			case own:
+				value = ownKeyPath(arg, places)
+			default:
+				if value = recordPath(places.records, arg.name, "id"); value == "" {
+					value = "id"
+				}
+			}
+		}
+		if value != "" {
+			fields[arg.name] = value
+		} else if arg.required && !callersArg(arg, route, places) {
+			lacking = append(lacking, arg.name)
+		}
+	}
+	return fields, lacking
+}
+
+func answersTag(def map[string]any, route partsRoute) bool {
+	responses := mapAt(def, "paths", route.path, strings.ToLower(route.method), "responses")
+	return slices.ContainsFunc(sortedKeys(responses), func(status string) bool {
+		return strings.HasPrefix(status, "2") &&
+			slices.ContainsFunc(sortedKeys(mapAt(responses, status, "headers")), func(name string) bool {
+				return flatName(name) == "etag"
+			})
+	})
+}
+
+// entryItem mirrors ts/src/transform/parts.ts: what an entry of the
+// completion's list holds, and the names in it that nothing gives a value. It
+// holds nothing named where it is the part's record.
+func entryItem(def map[string]any, list partsArg, part *partTaker) (any, []string) {
+	var records []heldProps
+	if part != nil {
+		records = heldObjects(linkOpdef(def, part.route.method, part.route.path),
+			mapAt(part.route.gop, "transform")["res"])
+	}
+	fields := entryFields(list)
+	if len(fields) == 0 {
+		item := ""
+		if flatName(list.name) != "etags" {
+			item = recordPath(records, Depluralize(Snakify(list.name)), "id")
+		} else if item = recordPath(records, "etag"); item == "" {
+			item = "header:etag"
+		}
+		if item == "" {
+			return nil, []string{list.name}
+		}
+		return item, nil
+	}
+
+	names := []string{}
+	for _, field := range fields {
+		names = append(names, safeStr(field["key$"]))
+	}
+	if 0 < len(records) && slices.Equal(sortedKeys(records[0].props), names) {
+		return nil, nil
+	}
+	item, lacking := map[string]any{}, []string{}
+	for i, field := range fields {
+		if field["readOnly"] == true {
+			continue
+		}
+		name := flatName(names[i])
+		numbers := entryNumberRE.MatchString(name) || (entryCountRE.MatchString(name) && isNumericSchema(field)) ||
+			(part != nil && slices.ContainsFunc(part.numbers, func(arg partsArg) bool {
+				return name == flatName(arg.name)
+			}))
+		value := "{number}"
+		if !numbers {
+			value = recordPath(records, names[i])
+		}
+		if value == "" && isTagName(names[i]) {
+			value = tagPath(records)
+			if value == "" && part != nil && (part.way == partLink || answersTag(def, part.route)) {
+				value = "header:etag"
+			}
+		} else if value == "" {
+			value = map[string]string{"size": "{size}", "offset": "{offset}"}[name]
+		}
+		if value != "" {
+			item[names[i]] = value
+		} else if field["required"] == true || isTagName(names[i]) {
+			lacking = append(lacking, names[i])
+		}
+	}
+	if len(item) == 0 && len(lacking) == 0 {
+		return nil, []string{list.name}
+	}
+	if len(item) == 0 {
+		return nil, lacking
+	}
+	return item, lacking
+}
+
+func tagPath(records []heldProps) string {
+	for _, record := range records {
+		for _, key := range sortedKeys(record.props) {
+			if isTagName(key) && !strings.Contains(key, ".") {
+				return record.at + key
+			}
+		}
+	}
+	return ""
+}
+
+// partsOf mirrors ts/src/transform/parts.ts: the session of an entity whose
+// upload these operations take part in. One of the two alone, or a value that is
+// missing, leaves it off with the reason.
+func partsOf(def map[string]any, gent map[string]any, ename string, routes []partsRoute,
+	completion *partsCompletion, part *partTaker) map[string]any {
+	taken := []partsRoute{}
+	var list *partsArg
+	if completion != nil {
+		taken, list = append(taken, completion.route), completion.list
+	}
+	if part != nil {
+		taken = append(taken, part.route)
+	}
+	places := partsAroundOf(def, gent, ename, taken)
+	item := places.item
+	unfilled, unsourced := []string{}, []string{}
+
+	session := map[string]any{"dialect": partsDialect}
+	operation := func(key string, route *partsRoute) map[string]any {
+		if route == nil {
+			return nil
+		}
+		fields, lacking := fillArgs(def, key, *route, places, ename == route.entity, part, list)
+		sop := map[string]any{"op": route.op}
+		if key == "part" || key == "complete" {
+			unfilled = append(unfilled, lacking...)
+		} else if 0 < len(lacking) {
+			sop["active"], sop["why_inactive"] = false, "parts-fill: "+strings.Join(lacking, ", ")
+		}
+		if ename != route.entity {
+			sop["entity"] = route.entity
+		}
+		if route.action != "" {
+			sop["action"] = route.action
+		}
+		if 0 < len(fields) {
+			sop["fields"] = fields
+		}
+		session[key] = sop
+		return sop
+	}
+
+	first, size := 1, map[string]any{}
+	if part != nil {
+		var count map[string]any
+		for _, arg := range part.numbers {
+			if isNumericSchema(arg.schema) {
+				count = mapAt(throughNull(arg.schema))
+				break
+			}
+		}
+		if minimum, bounded := boundOf(count["minimum"]); bounded && minimum == 0 && count["exclusiveMinimum"] != true {
+			first = 0
+		}
+		if maximum, bounded := boundOf(count["maximum"]); bounded && first <= maximum && count["exclusiveMaximum"] != true {
+			size["count"] = maximum - first + 1
+		}
+		if sop := operation("part", &part.route); first == 0 {
+			sop["first"] = first
+		}
+	}
+	if completion != nil {
+		sop := operation("complete", &completion.route)
+		if list != nil {
+			held, lacking := entryItem(def, *list, part)
+			sop["list"] = list.name
+			if held != nil {
+				sop["item"] = held
+			}
+			unsourced = append(unsourced, lacking...)
+		}
+	}
+
+	own := slices.DeleteFunc(slices.Clone(routes), func(route partsRoute) bool {
+		return ename != route.entity || !beneathPath(segmentsOf(route.path), item)
+	})
+	abort := firstRoute(own, func(route partsRoute) bool {
+		return route.op == "remove" && route.action == "" && 0 < len(item) && samePath(segmentsOf(route.path), item)
+	})
+	if abort == nil {
+		abort = firstRoute(own, func(route partsRoute) bool {
+			return slices.Contains(partsWrites, route.method) && 0 <= actionVerb(route.action, partsAbortWords)
+		})
+	}
+	operation("abort", abort)
+	operation("held", firstRoute(routes, func(route partsRoute) bool {
+		path := segmentsOf(route.path)
+		return route.op == "list" && 0 < len(item) && len(item)+1 == len(path) && beneathPath(path, item) &&
+			slices.Contains(heldLiterals, flatName(path[len(item)]))
+	}))
+
+	if at := sizePath(places.records); at != "" {
+		size["part"] = at
+	}
+	if 0 < len(size) {
+		session["size"] = size
+	}
+
+	reasons := []string{}
+	if part == nil || completion == nil {
+		reasons = append(reasons, "parts-weak")
+	}
+	for _, one := range []struct {
+		reason string
+		names  []string
+	}{{"parts-fill", unfilled}, {"parts-item", unsourced}} {
+		if 0 < len(one.names) {
+			reasons = append(reasons, one.reason+": "+strings.Join(distinctNames(one.names), ", "))
+		}
+	}
+	if 0 < len(reasons) {
+		session["active"], session["why_inactive"] = false, strings.Join(reasons, "; ")
+	}
+	return session
+}
+
+func distinctNames(names []string) []string {
+	out := []string{}
+	for _, name := range names {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func sizePath(records []heldProps) string {
+	for _, record := range records {
+		for _, name := range sortedKeys(record.props) {
+			if slices.Contains(partSizes, flatName(name)) && isNumericSchema(record.props[name]) {
+				return record.at + name
+			}
+		}
+	}
+	return ""
+}
+
+// markParts mirrors ts/src/transform/parts.ts: an entity whose upload arrives
+// in parts, by an operation that takes a part and an action that completes it,
+// is a session. Either without the other leaves the session switched off, where
+// it says enough by itself.
+func markParts(guide map[string]any, def map[string]any) {
+	if def["paths"] == nil {
+		return
+	}
+	entities := mapAt(guide, "entity")
+	names := sortedKeys(entities)
+	routes, items := []partsRoute{}, map[string][][]string{}
+	for _, ename := range names {
+		routes = append(routes, routesOf(mapAt(entities, ename), ename)...)
+		items[ename] = itemPaths(mapAt(entities, ename))
+	}
+	slices.SortStableFunc(routes, func(a, b partsRoute) int { return strings.Compare(a.path, b.path) })
+	parts, completions := []*partTaker{}, []*partsCompletion{}
+	for _, route := range routes {
+		if !slices.Contains(partsWrites, route.method) {
+			continue
+		}
+		if part := partOp(def, route); part != nil {
+			parts = append(parts, part)
+		}
+		if completion := completionOp(def, route); completion != nil {
+			completions = append(completions, completion)
+		}
+	}
+	mark := func(ename string, completion *partsCompletion, part *partTaker) {
+		gent := mapAt(entities, ename)
+		gent["session"] = partsOf(def, gent, ename, routes, completion, part)
+	}
+
+	paired := map[*partTaker]bool{}
+	for _, ename := range names {
+		if mapAt(entities, ename)["session"] != nil {
+			continue
+		}
+		own := slices.DeleteFunc(slices.Clone(completions), func(one *partsCompletion) bool {
+			return ename != one.route.entity
+		})
+		completion, part := bestPair(items[ename], own, slices.DeleteFunc(slices.Clone(parts), func(one *partTaker) bool {
+			return ename != one.route.entity && deepestPath(items[ename], segmentsOf(one.route.path)) == nil
+		}))
+		if part != nil {
+			paired[part] = true
+			mark(ename, completion, part)
+		}
+	}
+
+	for way := partRaw; way <= partLink; way++ {
+		for _, part := range parts {
+			if part.way != way || part.strength != partStrong || paired[part] {
+				continue
+			}
+			path := segmentsOf(part.route.path)
+			owner, depth := part.route.entity, len(deepestPath(items[part.route.entity], path))
+			for _, ename := range names {
+				if under := len(deepestPath(items[ename], path)); depth < under {
+					owner, depth = ename, under
+				}
+			}
+			if mapAt(entities, owner)["session"] == nil {
+				mark(owner, nil, part)
+			}
+		}
+	}
+
+	for done := 0; done <= len(partsDoneWords); done++ {
+		for _, one := range completions {
+			if one.done == done && one.list != nil && (done < len(partsDoneWords) || holdsReceipts(*one.list)) &&
+				mapAt(entities, one.route.entity)["session"] == nil {
+				mark(one.route.entity, one, nil)
+			}
+		}
+	}
 }
 
 func pointArgs(mpoint map[string]any) []map[string]any {
@@ -868,8 +1537,10 @@ func warnUnmet(ctx *ApiDefContext, ename string, ops []resolvedOp, session map[s
 			}
 			names := []string{}
 			for _, arg := range routeArgs(ctx.Def, routes[one.key][i]) {
+				route := routes[one.key][i]
 				if arg.required && slices.Contains(known, arg.as) && mapAt(given, "fields")[arg.as] == nil &&
-					arg.as != given["list"] && !needlessArg(arg, routes[one.key][i], places, ename == one.entity) {
+					arg.as != given["list"] && !callersArg(arg, route, places) && !outsideArg(ctx.Def, arg, route, places,
+					ename == one.entity, one.key == "part" && wayOf(ctx.Def, route) != partLink) {
 					names = append(names, tick(arg.as))
 				}
 			}

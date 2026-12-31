@@ -1862,6 +1862,8 @@ function authored(base, own) {
             const entity = JSON.parse(row.guide);
             for (const name of Object.keys(entity))
                 entity[name].name = name;
+            (0, link_1.markLinks)({ entity }, def);
+            (0, parts_1.markParts)({ entity }, def);
             const found = { guide: sessions(entity) };
             const guide = { entity: authored(entity, JSON.parse(row.author)) };
             const errors = (0, parts_1.partsErrors)(guide);

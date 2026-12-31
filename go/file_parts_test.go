@@ -27,6 +27,7 @@ type filePartsExpectation struct {
 		Notes    []string       `json:"notes"`
 		Files    []any          `json:"files"`
 		Link     any            `json:"link"`
+		Lines    []string       `json:"lines"`
 	} `json:"cases"`
 	Refused []struct {
 		Name   string   `json:"name"`
@@ -122,11 +123,26 @@ func fileFlowSteps(flows map[string]any) []any {
 	return out
 }
 
+func fileSessionLines(t *testing.T, folder string) []string {
+	t.Helper()
+	guide, err := os.ReadFile(filepath.Join(folder, "guide", "base-guide.aontu"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := []string{}
+	for _, line := range strings.Split(string(guide), "\n") {
+		if strings.HasPrefix(line, "    session: ") || (strings.HasPrefix(line, "    # Not ") && strings.Contains(line, "session")) {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
 func TestFileParts(t *testing.T) {
 	expected := filePartsExpected(t)
 	for _, one := range expected.Cases {
 		t.Run(one.Name, func(t *testing.T) {
-			res, _, err := generateFileParts(t, expected.Defs[one.Def], one.Guide, false)
+			res, folder, err := generateFileParts(t, expected.Defs[one.Def], one.Guide, false)
 			entities := fileLinkEntities(t, res, err)
 			if got := partsSessions(entities); !jsonEqual(got, one.Sessions) {
 				t.Errorf("sessions\ngot  %s\nwant %s", asJSON(got), asJSON(one.Sessions))
@@ -136,6 +152,9 @@ func TestFileParts(t *testing.T) {
 			}
 			if got := fileLinkCompletions(entities); one.Link != nil && !jsonEqual(got, []any{one.Link}) {
 				t.Errorf("completions\ngot  %s\nwant %s", asJSON(got), asJSON(one.Link))
+			}
+			if got := fileSessionLines(t, folder); one.Lines != nil && !jsonEqual(got, one.Lines) {
+				t.Errorf("base guide\ngot  %s\nwant %s", strings.Join(got, "\n"), strings.Join(one.Lines, "\n"))
 			}
 			flows := mapAt(res.ApiModel, "main", KIT, "flow")
 			if got := fileFlowSteps(flows); one.Files != nil && !jsonEqual(got, one.Files) {
@@ -168,19 +187,19 @@ func TestFilePartsWrittenModelReadsBack(t *testing.T) {
 	}
 	for _, one := range expected.Cases {
 		res, folder, err := generateFileParts(t, expected.Defs[one.Def], one.Guide, true)
-		read := map[string]any{}
+		texts := []string{string(schema)}
 		for _, ename := range sortedKeys(fileLinkEntities(t, res, err)) {
 			text, err := os.ReadFile(filepath.Join(folder, "entity", ename+".aontu"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := aontu.New().Generate(string(schema) + "\n" + string(text))
-			if err != nil {
-				t.Fatal(err)
-			}
-			read[ename] = mapAt(out, "main", KIT, "entity", ename)
+			texts = append(texts, string(text))
 		}
-		if got := partsSessions(read); !jsonEqual(got, one.Sessions) {
+		read, err := aontu.New().Generate(strings.Join(texts, "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := partsSessions(mapAt(read, "main", KIT, "entity")); !jsonEqual(got, one.Sessions) {
 			t.Errorf("%s\ngot  %s\nwant %s", one.Name, asJSON(got), asJSON(one.Sessions))
 		}
 	}
