@@ -1447,11 +1447,9 @@ function openEnvelope(mdesc) {
     const props = null == key || /[.`$]/.test(key) ? undefined : (0, utility_2.mergedProperties)(body?.[key]);
     return null == key || null == props ? null : { key, props, body };
 }
-// Names that wrap an answer without naming what it is.
 const ENVELOPE_RE = /^(data|results?|body|payload|contents?|elements?|_?embedded)$|response$/i;
 // The list inside an envelope, such as `data.payees`: the one the route or the
-// entity is named for, else that of a page. Under a part of such a name, as the
-// `offers` of a hotel are, a list beside data of its record is a field of it.
+// entity is named for, else that of a page. A hotel's `offers` stay its field.
 function nestedList(data, mdesc, entdesc) {
     const outer = openEnvelope(mdesc);
     const lists = (0, utility_1.recordLists)(outer?.props ?? {}).filter((k) => !(0, utility_1.isStatusWord)(k));
@@ -1462,9 +1460,10 @@ function nestedList(data, mdesc, entdesc) {
     const named = isParam((0, utility_2.guideParts)(mdesc.path).pop() ?? '') ? null :
         namedList(lists, word) ?? entityRecordList(data, outer.props, entdesc.name);
     const beside = (0, struct_1.keysof)(outer.props).filter((k) => k !== (named ?? lists[0]) && !(0, utility_1.describesAnswer)(outer.props, k));
-    const field = null != named && ![word, entdesc.name].includes((0, utility_2.canonize)(named)) &&
-        beside.some((k) => (0, utility_1.isEntityWrapperProp)(outer.props[k]));
-    const page = 0 === beside.length && 1 === lists.length &&
+    const plain = !beside.some((k) => (0, utility_1.isEntityWrapperProp)(outer.props[k]));
+    const field = null != named && ![word, entdesc.name].includes((0, utility_2.canonize)(named)) && !plain;
+    const paged = plain && null == outer.props.id && (0, utility_1.holdsPagePosition)(outer.props);
+    const page = 1 === lists.length && (0 === beside.length || paged) &&
         (ENVELOPE_RE.test(outer.key) || (0, utility_2.canonize)(outer.key) === (0, utility_2.canonize)(lists[0]));
     return field || (null == named && !page) ? null : nestedRead(outer, named ?? lists[0], named);
 }

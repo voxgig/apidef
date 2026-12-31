@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -1117,6 +1118,59 @@ func TestRulingRecordEnvelopeFields(t *testing.T) {
 	}
 	if got, want := sortedKeys(rulingFields(entities, "sample")), []string{"at", "value"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("sample fields = %v, want %v", got, want)
+	}
+}
+
+// Mirrors the TS `nested-envelope-def.json fields` case.
+func TestRulingNestedEnvelopeFields(t *testing.T) {
+	res := rulingModel(t, "nested-envelope-def.json", "")
+	entities := modelEntities(res)
+	for name, want := range map[string][]string{
+		"budget": {"id", "name"}, "payee": {"id", "name"}, "app": {"Id", "Name"},
+		"setting": {"language", "theme"}, "template": {"fields", "id", "pages"},
+		"account": {"account_ref", "title"},
+	} {
+		if got := sortedKeys(rulingFields(entities, name)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s fields = %v, want %v", name, got, want)
+		}
+	}
+	account, _ := entities["account"].(map[string]any)
+	if id, _ := account["id"].(map[string]any); id["field"] != "account_ref" {
+		t.Errorf("account id = %v, want the field account_ref", id)
+	}
+	want := []string{"create POST /budgets/{budget_id}/payees reads `body.data.payee` and drops `server_knowledge`: " +
+		"declare the one it reads in guide.aontu"}
+	reads := slices.DeleteFunc(warningNotes(res), func(note string) bool { return !strings.Contains(note, " reads ") })
+	if !reflect.DeepEqual(reads, want) {
+		t.Errorf("warnings = %q, want %q", reads, want)
+	}
+}
+
+// Mirrors the TS `example-shape-def.json fields` case.
+func TestRulingExampleShapeFields(t *testing.T) {
+	entities := rulingEntities(t, "example-shape-def.json")
+	for name, want := range map[string]map[string]any{
+		"genre":   {"name": "`$STRING`", "slug": "`$STRING`"},
+		"group":   {"id": "`$INTEGER`", "name": "`$STRING`"},
+		"label":   {"id": "`$INTEGER`", "name": "`$STRING`"},
+		"setting": {"emails": "`$ARRAY`", "mode": "`$STRING`", "muted": "`$BOOLEAN`"},
+	} {
+		got := map[string]any{}
+		for field, entry := range rulingFields(entities, name) {
+			held, _ := entry.(map[string]any)
+			got[field] = held["t"]
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s fields = %v, want %v", name, got, want)
+		}
+	}
+	label, _ := entities["label"].(map[string]any)
+	ops, _ := label["op"].(map[string]any)
+	if got, want := sortedKeys(ops), []string{"list", "load"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("label ops = %v, want %v", got, want)
+	}
+	if got, want := requiredFields(rulingFields(entities, "label")), []string{"id", "name"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("label requires %v, want %v", got, want)
 	}
 }
 

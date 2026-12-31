@@ -2674,9 +2674,13 @@ func resolveOperation(data map[string]any, mdesc map[string]any) {
 	if standardOpname == "load" {
 		view := safeBool(ment["view_on_parent"])
 		listedRecords, _ := work["listed"].(map[string]bool)
-		if !view && !safeBool(ment["singleton"]) &&
-			isListResponse(mdesc, getPM(ment), pathStr, &whyOp, listedRecords) {
-			opname = "list"
+		if !view && !safeBool(ment["singleton"]) {
+			if answersList(ResponseSchema, mdesc, getPM(ment), pathStr, &whyOp, listedRecords) {
+				opname = "list"
+			} else if nested := nestedList(data, mdesc, entdesc); nested != nil {
+				opname = "list"
+				whyOp = append(whyOp, "nested-list:"+nested.key)
+			}
 		}
 		if view {
 			whyOp = append(whyOp, "view")
@@ -2770,47 +2774,38 @@ func backtickedKeys(keys []string) string {
 
 // warnListBody mirrors ts/src/guide/heuristic01.ts: a list that drops lists of
 // records beside the one it reads, or reads one beside other data, is named.
-func warnListBody(ctx *ApiDefContext, method string, path string, res any, props map[string]any, listed string) {
-	if props == nil || res == nil {
+func warnListBody(ctx *ApiDefContext, method string, path string, read answerRead) {
+	if read.key == "" || read.props == nil {
 		return
 	}
-	where := "list " + method + " " + path
-	read := bodyKey(res)
-	lists := recordLists(props)
-	var dropped []string
-	if read != "" {
-		for _, k := range lists {
-			if k != read {
-				dropped = append(dropped, k)
-			}
-		}
-	}
+	reads := "list " + method + " " + path + " reads " + safeStr(read.res)
+	lists := recordLists(read.props)
+	dropped := slices.DeleteFunc(slices.Clone(lists), func(k string) bool { return k == read.key })
 	if 0 < len(dropped) {
-		readWarning(ctx, method, path, where+" reads `body."+read+"` and drops "+backtickedKeys(dropped),
+		readWarning(ctx, method, path, reads+" and drops "+backtickedKeys(dropped),
 			"declare the one it reads in guide.aontu")
-	} else if read != "" && read != listed && slices.Contains(lists, read) &&
-		read != singleEnvelope(props, "list") {
-		readWarning(ctx, method, path, where+" reads `body."+read+"`, beside data of the object it is in",
+	} else if read.key != read.listed && slices.Contains(lists, read.key) &&
+		read.key != singleEnvelope(read.props, "list") {
+		readWarning(ctx, method, path, reads+", beside data of the object it is in",
 			"declare what it lists in guide.aontu")
 	}
 }
 
 // warnRecordBody mirrors ts/src/guide/heuristic01.ts: what one record's read
 // leaves out, such as the password of a new server.
-func warnRecordBody(ctx *ApiDefContext, opname string, method string, path string, res any, props map[string]any) {
-	read := bodyKey(res)
-	if read == "" || props == nil {
+func warnRecordBody(ctx *ApiDefContext, opname string, method string, path string, read answerRead) {
+	if read.key == "" || read.props == nil {
 		return
 	}
-	lists := recordLists(props)
+	lists := recordLists(read.props)
 	var dropped []string
-	for _, k := range sortedKeys(props) {
-		if k != read && !isStatusWord(k) && (slices.Contains(lists, k) || !describesAnswer(props, k)) {
+	for _, k := range sortedKeys(read.props) {
+		if k != read.key && !isStatusWord(k) && (slices.Contains(lists, k) || !describesAnswer(read.props, k)) {
 			dropped = append(dropped, k)
 		}
 	}
 	if 0 < len(dropped) {
-		readWarning(ctx, method, path, opname+" "+method+" "+path+" reads `body."+read+"` and drops "+
+		readWarning(ctx, method, path, opname+" "+method+" "+path+" reads "+safeStr(read.res)+" and drops "+
 			backtickedKeys(dropped), "declare the one it reads in guide.aontu")
 	}
 }
@@ -2839,28 +2834,28 @@ func routeRecordList(props map[string]any, path string, rescmp string) string {
 	if len(lists) < 2 {
 		return ""
 	}
-	only := func(fits func(k string) bool) string {
-		found := ""
-		for _, k := range lists {
-			if fits(k) {
-				if found != "" {
-					return ""
-				}
-				found = k
-			}
-		}
-		return found
-	}
-	named := func(word string) string {
-		if k := only(func(k string) bool { return Canonize(k) == word }); k != "" {
+	words := routeWords(path)
+	if 0 < len(words) {
+		if k := namedList(lists, words[0]); k != "" {
 			return k
 		}
-		return only(func(k string) bool {
-			name := Canonize(k)
-			return strings.HasSuffix(name, "_"+word) || strings.HasSuffix(word, "_"+name)
-		})
 	}
+	if !holdsOwnData(props) || holdsPagePosition(props) {
+		if k := onlyOne(lists, listNameRE.MatchString); k != "" {
+			return k
+		}
+	}
+	for i := 1; i < len(words); i++ {
+		if k := namedList(lists, words[i]); k != "" {
+			return k
+		}
+	}
+	return ""
+}
 
+// routeWords is what a route's literals after its last parameter name, the last
+// first.
+func routeWords(path string) []string {
 	var words []string
 	for _, part := range pathSepRE.Split(path, -1) {
 		if part == "" {
@@ -2873,22 +2868,30 @@ func routeRecordList(props map[string]any, path string, rescmp string) string {
 		}
 	}
 	slices.Reverse(words)
-	if 0 < len(words) {
-		if k := named(words[0]); k != "" {
-			return k
+	return words
+}
+
+func namedList(lists []string, word string) string {
+	if k := onlyOne(lists, func(k string) bool { return Canonize(k) == word }); k != "" {
+		return k
+	}
+	return onlyOne(lists, func(k string) bool {
+		name := Canonize(k)
+		return strings.HasSuffix(name, "_"+word) || strings.HasSuffix(word, "_"+name)
+	})
+}
+
+func onlyOne(lists []string, fits func(k string) bool) string {
+	found := ""
+	for _, k := range lists {
+		if fits(k) {
+			if found != "" {
+				return ""
+			}
+			found = k
 		}
 	}
-	if !holdsOwnData(props) || holdsPagePosition(props) {
-		if k := only(listNameRE.MatchString); k != "" {
-			return k
-		}
-	}
-	for i := 1; i < len(words); i++ {
-		if k := named(words[i]); k != "" {
-			return k
-		}
-	}
-	return ""
+	return found
 }
 
 // entityRecordList mirrors ts/src/guide/heuristic01.ts: named for the entity,
@@ -2930,18 +2933,161 @@ func entityRecordList(data map[string]any, props map[string]any, name string, re
 	return ""
 }
 
+// answerEnvelope is the one envelope of an answer: its key, what it holds, and
+// the body it is in.
+type answerEnvelope struct {
+	key   string
+	props map[string]any
+	body  map[string]any
+}
+
+// answerRead is where an operation reads its records: key is the property of
+// props it reads.
+type answerRead struct {
+	res    any
+	key    string
+	props  map[string]any
+	listed string
+	outer  *answerEnvelope
+}
+
+func openEnvelope(mdesc map[string]any) *answerEnvelope {
+	responses, _ := mdesc["responses"].(map[string]any)
+	body := mergedProperties(ResponseSchema(successResponse(responses)))
+	key := singleEnvelope(lessRequestProps(body), "load")
+	if key == "" || strings.ContainsAny(key, ".`$") {
+		return nil
+	}
+	props := mergedProperties(body[key])
+	if props == nil {
+		return nil
+	}
+	return &answerEnvelope{key: key, props: props, body: body}
+}
+
+// Names that wrap an answer without naming what it is.
+var envelopeNameRE = regexp.MustCompile(`(?i)^(data|results?|body|payload|contents?|elements?|_?embedded)$|response$`)
+
+// nestedList mirrors ts/src/guide/heuristic01.ts: the list inside an envelope,
+// such as `data.payees`: the one the route or the entity is named for, else that
+// of a page. Under a part of such a name, as the `offers` of a hotel are, a list
+// beside an object is a field of its record.
+func nestedList(data map[string]any, mdesc map[string]any, entdesc map[string]any) *answerRead {
+	outer := openEnvelope(mdesc)
+	if outer == nil {
+		return nil
+	}
+	lists := slices.DeleteFunc(recordLists(outer.props), isStatusWord)
+	if len(lists) == 0 {
+		return nil
+	}
+	path, _ := mdesc["path"].(string)
+	parts := guideParts(path)
+	names := []string{safeStr(entdesc["name"])}
+	named := ""
+	if words := routeWords(path); 0 < len(words) {
+		names = append(names, words[0])
+	}
+	if len(parts) == 0 || !isParam(parts[len(parts)-1]) {
+		if 1 < len(names) {
+			named = namedList(lists, names[1])
+		}
+		if named == "" {
+			named = entityRecordList(data, outer.props, names[0], "")
+		}
+	}
+	key := named
+	if key == "" {
+		key = lists[0]
+	}
+	beside, plain := false, true
+	for _, k := range sortedKeys(outer.props) {
+		if k != key && !describesAnswer(outer.props, k) {
+			beside = true
+			plain = plain && !isEntityWrapperProp(outer.props[k])
+		}
+	}
+	paged := plain && outer.props["id"] == nil && holdsPagePosition(outer.props)
+	page := len(lists) == 1 && (!beside || paged) &&
+		(envelopeNameRE.MatchString(outer.key) || Canonize(outer.key) == Canonize(lists[0]))
+	if (named == "" && !page) || (named != "" && !plain && !slices.Contains(names, Canonize(named))) {
+		return nil
+	}
+	return nestedRead(outer, key, named)
+}
+
+// nestedRecord mirrors ts/src/guide/heuristic01.ts: the record named for the
+// entity inside an envelope, such as `data.payee`: all the envelope holds, but
+// for values beside it where the envelope names nothing.
+func nestedRecord(data map[string]any, mdesc map[string]any, entdesc map[string]any) *answerRead {
+	outer := openEnvelope(mdesc)
+	entname := safeStr(entdesc["name"])
+	isNamed := func(name string) bool {
+		return name != "" && (name == entname || name == safeStr(entdesc["origname"]))
+	}
+	if outer == nil || isNamed(Snakify(outer.key)) {
+		return nil
+	}
+	single, plural := "", ""
+	for _, k := range sortedKeys(outer.props) {
+		prop, _ := outer.props[k].(map[string]any)
+		ref := safeStr(prop["x-ref"])
+		if single == "" && (isNamed(k) || isNamed(Snakify(k)) || (ref != "" && cleanCmp(data, cmpRefName(ref)) == entname)) {
+			single = k
+		}
+		if plural == "" && isNamed(Canonize(k)) {
+			plural = k
+		}
+	}
+	key := single
+	if key == "" {
+		key = plural
+	}
+	prop := outer.props[key]
+	if islist, _ := propIsList(prop); key == "" || !isEntityWrapperProp(prop) || mayBeScalar(prop) || islist {
+		return nil
+	}
+	// Under a plural name an object of undeclared names is a map of records, and
+	// XML's container, `Tokens: { Token }`, is one more envelope.
+	held := sortedKeys(mergedProperties(prop))
+	if (len(held) == 0 && single == "") || (len(held) == 1 && Canonize(held[0]) == Canonize(key)) {
+		return nil
+	}
+	path, _ := mdesc["path"].(string)
+	entPaths, _ := entdesc["path"].(map[string]any)
+	pathdesc, _ := entPaths[path].(map[string]any)
+	actions, _ := pathdesc["action"].(map[string]any)
+	loose := single != "" && len(actions) == 0 && envelopeNameRE.MatchString(outer.key)
+	for _, k := range sortedKeys(outer.props) {
+		if k != key && !describesAnswer(outer.props, k) &&
+			(!loose || isEntityWrapperProp(outer.props[k]) || slices.Contains([]string{"id", entname + "_id"}, Snakify(k))) {
+			return nil
+		}
+	}
+	return nestedRead(outer, key, "")
+}
+
+func nestedRead(outer *answerEnvelope, key string, listed string) *answerRead {
+	return &answerRead{res: "`body." + outer.key + "." + key + "`", key: key, props: outer.props, listed: listed, outer: outer}
+}
+
 // responseRead mirrors ts/src/guide/heuristic01.ts: what an operation reads
 // from its response, its response's properties, and the entity's list it reads.
-func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]any,
-	opname string) (any, map[string]any, string) {
+func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]any, opname string) answerRead {
 	ment, _ := mdesc["MethodEntity"].(map[string]any)
 	pathStr, _ := mdesc["path"].(string)
 	methodName, _ := mdesc["method"].(string)
 
+	if opname == "list" {
+		if nested := nestedList(data, mdesc, entdesc); nested != nil {
+			return *nested
+		}
+	}
+
 	var res any
 
 	responses, _ := mdesc["responses"].(map[string]any)
-	resschema := getResponseSchema(successResponse(responses))
+	resschema := ResponseSchema(successResponse(responses))
 	resprops, _ := resschema["properties"].(map[string]any)
 	DebugPath(pathStr, methodName, "TRANSFORM-RES", resprops)
 
@@ -3090,10 +3236,15 @@ func responseRead(data map[string]any, mdesc map[string]any, entdesc map[string]
 		res = nil
 	}
 
+	if opname != "list" {
+		if inner := nestedRecord(data, mdesc, entdesc); inner != nil && res == "`body."+inner.outer.key+"`" {
+			return *inner
+		}
+	}
 	if res == nil {
 		listed = ""
 	}
-	return res, partprops, listed
+	return answerRead{res: res, key: bodyKey(res), props: partprops, listed: listed}
 }
 
 // otherRecord mirrors ts/src/guide/heuristic01.ts: whether a component is the
@@ -3167,45 +3318,43 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 	opname := safeStr(ment["opname"])
 	op, _ := pathdesc["op"].(map[string]any)
 
-	res, props, listed := responseRead(data, mdesc, entdesc, opname)
+	read := responseRead(data, mdesc, entdesc, opname)
 
 	// Mirrors ts/src/guide/heuristic01.ts: a read whose list would find no
 	// records, but one object or the whole body, answers one record, and a read
 	// of one record that finds none, but a list named for the entity, is a list.
-	place := props[bodyKey(res)]
+	place := read.props[read.key]
 	placeIsList, _ := propIsList(place)
 	oneRecord := !placeIsList && isEntityWrapperProp(place)
-	if res == nil {
-		oneRecord = 0 < len(props)
+	if read.res == nil {
+		oneRecord = 0 < len(read.props)
 	}
 	last := pathStr[strings.LastIndex(pathStr, "/")+1:]
-	lists := slices.DeleteFunc(recordLists(props), func(k string) bool { return !statesArray(props[k]) })
+	lists := slices.DeleteFunc(recordLists(read.props), func(k string) bool { return !statesArray(read.props[k]) })
 	if opname == "list" && oneRecord && op != nil {
 		opname = rekeyRead(mdesc, op, "load", "one-record")
-		res, props, listed = responseRead(data, mdesc, entdesc, opname)
-	} else if opname == "load" && res == nil && op != nil && !safeBool(ment["singleton"]) && !isParam(last) &&
+		read = responseRead(data, mdesc, entdesc, opname)
+	} else if opname == "load" && read.res == nil && op != nil && !safeBool(ment["singleton"]) && !isParam(last) &&
 		(slices.Contains(lists, safeStr(entdesc["origname"])) || slices.Contains(lists, safeStr(entdesc["name"]))) {
 		opname = rekeyRead(mdesc, op, "list", "records")
-		res, props, listed = responseRead(data, mdesc, entdesc, opname)
+		read = responseRead(data, mdesc, entdesc, opname)
 	}
 
 	// The request transform is the operation step's, read from the body the
 	// guide names.
 	transform := map[string]any{
-		"res": res,
+		"res": read.res,
 	}
 
 	if opname == "list" {
-		warnListBody(ctx, methodName, pathStr, res, props, listed)
+		warnListBody(ctx, methodName, pathStr, read)
 
 		// Mirrors ts/src/guide/heuristic01.ts: the page a list reads its
 		// records from keeps its metadata beside them, and its operation
 		// declares the parameters that ask for another one.
 		page := map[string]any{}
-		if read := bodyKey(res); read != "" {
-			if islist, _ := propIsList(props[read]); islist {
-				maps.Copy(page, pageTransform(props, read))
-			}
+		if islist, _ := propIsList(read.props[read.key]); islist && read.key != "" {
+			maps.Copy(page, pageTransform(read.props, read.key, read.outer))
 		}
 		def, _ := data["def"].(map[string]any)
 		maps.Copy(page, pageParams(askedNames(def, mdesc), page))
@@ -3213,7 +3362,7 @@ func resolveTransform(ctx *ApiDefContext, data map[string]any, mdesc map[string]
 			transform["page"] = page
 		}
 	} else {
-		warnRecordBody(ctx, opname, methodName, pathStr, res, props)
+		warnRecordBody(ctx, opname, methodName, pathStr, read)
 	}
 
 	opkey := opname
@@ -5844,6 +5993,11 @@ func selectorRoute(parts []string, pathdef map[string]any, entname string) bool 
 // parameter filters; a component some route lists is a record. The naming
 // passes give no `listed`.
 func isListResponse(mdesc map[string]any, pm *PathMatchResult, pathStr string, why *[]string, listed ...map[string]bool) bool {
+	return answersList(getResponseSchema, mdesc, pm, pathStr, why, listed...)
+}
+
+func answersList(read func(map[string]any) map[string]any, mdesc map[string]any, pm *PathMatchResult, pathStr string,
+	why *[]string, listed ...map[string]bool) bool {
 	islist := false
 
 	endParamAnchored := pm != nil && strings.HasSuffix(pm.Expr, "p/")
@@ -5852,7 +6006,7 @@ func isListResponse(mdesc map[string]any, pm *PathMatchResult, pathStr string, w
 	if endParamAnchored {
 		if 0 < len(listed) && listed[0] != nil {
 			responses, _ := mdesc["responses"].(map[string]any)
-			schema := getResponseSchema(successResponse(responses))
+			schema := read(successResponse(responses))
 			xref, _ := schema["x-ref"].(string)
 			if responses != nil && answersPage(schema) && !listed[0][xref] {
 				*why = append(*why, "end-param-page")
@@ -5868,7 +6022,7 @@ func isListResponse(mdesc map[string]any, pm *PathMatchResult, pathStr string, w
 	var schema map[string]any
 
 	if responses != nil {
-		schema = getResponseSchema(successResponse(responses))
+		schema = read(successResponse(responses))
 	}
 
 	if schema == nil {
@@ -6173,9 +6327,14 @@ func routeRecordRef(def map[string]any, pathStr string, method string, collectio
 	return xref
 }
 
-// getResponseSchema extracts schema from a response definition.
+// getResponseSchema is the schema a response declares; a shape that only an
+// example shows names nothing.
 func getResponseSchema(response map[string]any) map[string]any {
-	return ResponseSchema(response)
+	schema := ResponseSchema(response)
+	if isShown(schema) {
+		schema, _ = schema[declaredKey].(map[string]any)
+	}
+	return schema
 }
 
 // updateAction adds an action to an entity path descriptor.

@@ -1377,6 +1377,32 @@ func TestAnswersRecordMap(t *testing.T) {
 	}
 }
 
+// Mirrors tsv-example-shape in ts/test/tsv.test.ts.
+func TestTsvExampleShape(t *testing.T) {
+	rows := loadTsv(t, "example-shape")
+	if len(rows) == 0 {
+		t.Fatal("no example-shape rows loaded")
+	}
+	for _, row := range rows {
+		t.Run(row["name"], func(t *testing.T) {
+			var item, want map[string]any
+			unmarshalCol(t, row, "item", &item)
+			unmarshalCol(t, row, "expected", &want)
+			paths := map[string]any{row["path"]: item}
+			describeByExample(map[string]any{"paths": paths})
+			response, _ := valueAt(paths, []string{row["path"], "get", "responses", "200"}).(map[string]any)
+			got := ResponseSchema(response)
+			if !isShown(got) {
+				got = nil
+			}
+			delete(got, declaredKey)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("shape = %v, want %s", got, row["expected"])
+			}
+		})
+	}
+}
+
 // Mirrors tsv-page-transform in ts/test/tsv.test.ts.
 func TestTsvPageTransform(t *testing.T) {
 	rows := loadTsv(t, "page-transform")
@@ -1388,7 +1414,12 @@ func TestTsvPageTransform(t *testing.T) {
 			var props, want map[string]any
 			unmarshalCol(t, row, "props", &props)
 			unmarshalCol(t, row, "page", &want)
-			if got := pageTransform(props, row["records"]); !reflect.DeepEqual(got, want) {
+			var outer *answerEnvelope
+			if row["body"] != "" {
+				outer = &answerEnvelope{key: row["envelope"], props: props}
+				unmarshalCol(t, row, "body", &outer.body)
+			}
+			if got := pageTransform(props, row["records"], outer); !reflect.DeepEqual(got, want) {
 				t.Errorf("pageTransform = %v, want %s", got, row["page"])
 			}
 		})

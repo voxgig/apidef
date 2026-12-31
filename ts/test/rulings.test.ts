@@ -1023,6 +1023,40 @@ describe('rulings', () => {
     assert.deepStrictEqual(Object.keys(entity.sample.fields).sort(), ['at', 'value'])
   })
 
+  // The fields of a record inside an envelope are its own, as its key is, and
+  // a write that leaves out a value beside it is named.
+  test('nested-envelope-def.json fields', async () => {
+    const bres = await build('nested-envelope-def.json', 'heuristic01', true)
+    const names = (ent: string) => Object.keys(bres.apimodel.main.kit.entity[ent].fields).sort()
+    assert.deepStrictEqual(names('budget'), ['id', 'name'])
+    assert.deepStrictEqual(names('payee'), ['id', 'name'])
+    assert.deepStrictEqual(names('app'), ['Id', 'Name'])
+    assert.deepStrictEqual(names('setting'), ['language', 'theme'])
+    assert.deepStrictEqual(names('template'), ['fields', 'id', 'pages'])
+    assert.deepStrictEqual(names('account'), ['account_ref', 'title'])
+    assert.strictEqual(bres.apimodel.main.kit.entity.account.id.field, 'account_ref')
+    const reads = bres.ctx.warn.history.map((w: any) => w.note).filter((note: string) => note.includes(' reads '))
+    assert.deepStrictEqual(reads, [
+      'create POST /budgets/{budget_id}/payees reads `body.data.payee` and drops `server_knowledge`: ' +
+      'declare the one it reads in guide.aontu',
+    ])
+  })
+
+  // The fields of an answer that only its example describes are the example's,
+  // which says nothing of what is required.
+  test('example-shape-def.json fields', async () => {
+    const entity = (await build('example-shape-def.json', 'heuristic01', true))
+      .apimodel.main.kit.entity
+    const types = (ent: string) => Object.fromEntries(Object.values(entity[ent].fields as any[])
+      .map((field: any) => [field.n, field.t]))
+    assert.deepStrictEqual(types('genre'), { name: '`$STRING`', slug: '`$STRING`' })
+    assert.deepStrictEqual(types('group'), { id: '`$INTEGER`', name: '`$STRING`' })
+    assert.deepStrictEqual(types('label'), { id: '`$INTEGER`', name: '`$STRING`' })
+    assert.deepStrictEqual(types('setting'), { emails: '`$ARRAY`', mode: '`$STRING`', muted: '`$BOOLEAN`' })
+    assert.deepStrictEqual(Object.keys(entity.label.op).sort(), ['list', 'load'])
+    assert.deepStrictEqual([entity.label.fields.id.r, entity.label.fields.name.r], [true, true])
+  })
+
   // A field is required only where every copy of the record requires it, and
   // a 202 answer, which describes the request, is no copy.
   test('record-copies-def.json requiredness', async () => {

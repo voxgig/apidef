@@ -286,6 +286,17 @@ envelope-def.json	POST /{year}/greenhouse	greenhouse	true	create
 envelope-def.json	POST /{year}/kennel	kennel	true	create				
 envelope-def.json	POST /{year}/survey/{id}/close	tally	true	create		id->survey_id	{"res":"`body.data`"}	0/response/close<path
 envelope-def.json	POST /{year}/vault	deposit	true	create				0/response/vault<path
+example-shape-def.json	GET /alerts/settings	setting	true	load				
+example-shape-def.json	GET /genres/{type}	genre	true	list				
+example-shape-def.json	GET /groups	group	true	list			{"page":{"next":"`body.data.next_page_url`","size":"`body.data.per_page`","total":"`body.data.total`"},"res":"`body.data.data`"}	
+example-shape-def.json	GET /groups/{group_id}	group	true	load		group_id->id	{"res":"`body.data`"}	
+example-shape-def.json	GET /labels	label	true	list				
+example-shape-def.json	GET /labels/{label_id}	label	true	load		label_id->id		
+example-shape-def.json	GET /ports/{port_id}	port	true	load		port_id->id		
+example-shape-def.json	GET /ratings	rating	true	load				
+example-shape-def.json	GET /reports/{report_id}	report	true	load		report_id->id		
+example-shape-def.json	GET /sites	site	true	list			{"page":{"next":"`body.next`"},"res":"`body.sites`"}	
+example-shape-def.json	PUT /ports/{port_id}	port	true	update		port_id->id		
 fastapi-def.json	DELETE /api/v1/insights/{insight_id}	insight	true	remove		insight_id->id		
 fastapi-def.json	GET /api/v1/insights/	insight	true	list			{"page":{"pages":"`body.pages`","param":{"limit":"size"},"total":"`body.total`"},"res":"`body.items`"}	
 fastapi-def.json	GET /api/v1/insights/{insight_id}	insight	true	load		insight_id->id		
@@ -538,6 +549,23 @@ namespace-prefix-def.json	GET /vaults/{id}	store	true	load	vault
 namespace-prefix-def.json	POST /check	check	true	create				
 namespace-prefix-def.json	POST /encode	encode	true	create				
 namespace-prefix-def.json	POST /hold	payment	true	create				0/response/hold<path
+nested-envelope-def.json	DELETE /budgets/{budget_id}/payees/{payee_id}	payee	true	remove		payee_id->id	{"res":"`body.data.payee`"}	
+nested-envelope-def.json	GET /accounts	account	true	list			{"page":{"cursor":"`body.data.paging.next_token`","total":"`body.meta.total`"},"res":"`body.data.accounts`"}	
+nested-envelope-def.json	GET /accounts/{account_ref}	account	true	load		account_ref->id	{"res":"`body.data.account`"}	
+nested-envelope-def.json	GET /admins/{admin_id}	admin	true	load		admin_id->id	{"res":"`body.Admin`"}	
+nested-envelope-def.json	GET /apps	app	true	list			{"page":{"cursor":"`body.ApplicationsResponse.NextToken`"},"res":"`body.ApplicationsResponse.Item`"}	
+nested-envelope-def.json	GET /balances/{balance_id}	balance	true	load		balance_id->id	{"res":"`body.result`"}	
+nested-envelope-def.json	GET /budgets	budget	true	list			{"res":"`body.data.budgets`"}	
+nested-envelope-def.json	GET /budgets/{budget_id}/payees	payee	true	list			{"res":"`body.data.payees`"}	
+nested-envelope-def.json	GET /budgets/{budget_id}/payees/{payee_id}	payee	true	load		payee_id->id	{"res":"`body.data.payee`"}	
+nested-envelope-def.json	GET /hotel-offers	hotel_offer	true	load			{"res":"`body.data`"}	
+nested-envelope-def.json	GET /hotels/{hotel_id}	hotel	true	load		hotel_id->id	{"res":"`body.data`"}	
+nested-envelope-def.json	GET /hotels/{hotel_id}/offers	offer	true	list			{"res":"`body.data.offers`"}	
+nested-envelope-def.json	GET /settings	setting	true	load			{"res":"`body.data.settings`"}	
+nested-envelope-def.json	GET /templates/{template_id}	template	true	load		template_id->id	{"res":"`body.results`"}	
+nested-envelope-def.json	GET /tokens/{token_id}	token	true	load		token_id->id	{"res":"`body.Results`"}	
+nested-envelope-def.json	POST /budgets/{budget_id}/payees	payee	true	create			{"res":"`body.data.payee`"}	
+nested-envelope-def.json	POST /devices:query	device	true	create	query		{"res":"`body.payload`"}	
 no-body-def.json	DELETE /v1/things/{id}	thing	true	remove				
 no-body-def.json	GET /v1/things/{id}	thing	true	load				
 no-body-def.json	POST /v1/things	thing	true	create				

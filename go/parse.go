@@ -109,6 +109,7 @@ func parseOpenAPI(source string, meta map[string]string) (map[string]any, error)
 
 	dropIgnoredHeaders(parsed)
 	dropDuplicateParams(parsed)
+	describeByExample(parsed)
 
 	// Skip Decircular for now — addXRefsAndResolve uses identity tracking
 	// which prevents true circular references from being created.

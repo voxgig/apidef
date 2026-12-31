@@ -534,6 +534,64 @@ data nor a second candidate, so in Microsoft Graph `allOf[{ @odata.count,
 the `guide-page-side` tests pin it in both builds, on
 [`ts/test/def/page-side-def.json`](../../ts/test/def/page-side-def.json).
 
+An envelope may hold another. Where the one object of an answer holds the
+records in turn, the operation reads them there. YNAB answers its payees as
+`{ data: { payees, server_knowledge } }` and one of them as
+`{ data: { payee } }`, so its list reads `` `body.data.payees` `` and its load
+reads `` `body.data.payee` ``. A `GET` that answers such a list is a `list`,
+though the body itself holds none. The list it reads is the one that the last
+word of the route names, else the one that the entity does. Where no name
+settles it, and on a route that ends in a parameter, the envelope has to hold a
+page: one list beside nothing but what describes a page, or beside plain values
+where one of them says where the page is and none is an `id`. The envelope then
+also bears a name that says nothing of its content (`data`, `result`,
+`response`, `body`, `payload`, `content`, `elements`, `_embedded`, or a name
+that ends in `response`), or the name of its list. A list whose name is only a
+part of that word or of the entity's name is a field where an object stands
+beside it, so hotel offers answered as `{ data: { hotel, offers } }` load
+`body.data`.
+
+The one record inside an envelope is the object named for the entity, or the one
+whose component is. It is read where the envelope holds nothing else but what
+describes the answer. It is read past plain values too, where the envelope's own
+name says nothing, no `id` is among them, and the route is no action. A warning
+then names what it leaves out, such as the `server_knowledge` beside a payee
+that a `POST` answers. An object under the plural name that declares no names of
+its own is a map of records, and stays in its place.
+
+`transform.page` names the page's metadata where it stands: beside the records,
+in an object of metadata there, or around the envelope. So
+`{ data: { accounts, paging: { next_token } }, meta: { total } }` gives
+``{ cursor: "`body.data.paging.next_token`", total: "`body.meta.total`" }``. The
+rows of [`test/page-transform.tsv`](../../test/page-transform.tsv) and
+[`test/def-routes.tsv`](../../test/def-routes.tsv) pin these rules in both
+builds, on
+[`ts/test/def/nested-envelope-def.json`](../../ts/test/def/nested-envelope-def.json).
+
+An answer whose schema says nothing of its shape takes the shape of its example.
+A schema says nothing where it is missing, empty, or a bare `type: object`. The
+example is the one under the media type, its `examples` or its schema, or in
+Swagger 2 the one under `examples`, and it may be JSON written as text. So
+genres answered as `[{ "name": "Action" }]` make their route a `list`, and
+`{ "http_code": 200, "data": { "list_id": 428 } }` loads `body.data`. The items
+of a list are read together: a `null` says nothing of a type, a whole number
+beside a decimal one is a number, and values of different types leave the type
+open. Where every name in an object holds a digit and stands for an object or a
+list, the names are ids and the object is a map.
+
+An example shows what one call answered, so it decides less than a schema does.
+It gives no name: the entity, its actions, and the renamed parameters are those
+that the routes and the declared schemas give. It counts only where it shows one
+record, a list that is all the answer holds, a list of a general name beside
+plain values, or a list that the route is named for. Settings that hold their
+`emails` beside a `mode` are loaded whole, and so is a list on the path of one
+record that the API can change or remove. A schema that refers to a component is
+left as the component declares it. The rows of
+[`test/example-shape.tsv`](../../test/example-shape.tsv) pin the shape in both
+builds, and those of [`test/def-routes.tsv`](../../test/def-routes.tsv) the
+operations, on
+[`ts/test/def/example-shape-def.json`](../../ts/test/def/example-shape-def.json).
+
 A list that reads its records from a page also names, in `transform.page`,
 where the page keeps its metadata, so a generated SDK can read the total and
 fetch the page after. Where a page names no next one, its number of `pages`,

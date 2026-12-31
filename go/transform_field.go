@@ -1112,7 +1112,7 @@ func pointFields(mtarget map[string]any, def map[string]any, namespace string, o
 	// The response property the schema was read through, so an example is too.
 	envelope := ""
 
-	fromAccepted := false
+	noCopy := false
 
 	if responses != nil {
 		fieldSets = fieldResponseSchema(responses)
@@ -1120,11 +1120,12 @@ func pointFields(mtarget map[string]any, def map[string]any, namespace string, o
 		// response, the record is read there, but the answer is no copy.
 		if fieldSets == nil && answersOnlyAccepted(responses) {
 			fieldSets = responseSchemaOf(responses["202"])
-			fromAccepted = fieldSets != nil
+			noCopy = fieldSets != nil
 		}
 		if fieldSets == nil && methodLower == "put" && opname != "list" {
 			fieldSets = responseSchemaOf(responses["201"])
 		}
+		noCopy = noCopy || isShown(fieldSets)
 		tr, _ := mtarget["t"].(map[string]any)
 		fieldSets, envelope = transformPlace(fieldSets, tr["res"])
 	}
@@ -1172,7 +1173,7 @@ func pointFields(mtarget map[string]any, def map[string]any, namespace string, o
 		fielddefs = append(fielddefs, carrierDef(c))
 	}
 
-	if fromAccepted {
+	if noCopy {
 		return fielddefs, nil
 	}
 	return fielddefs, copyOf(record)
@@ -1683,36 +1684,11 @@ func findExampleObject(opdef map[string]any, envelope string) any {
 		return nil
 	}
 
-	// OpenAPI 3.x, then Swagger 2.0. Only an object or a list is an example
-	// here; anything else is passed over for the next place to look.
-	content, _ := resdef["content"].(map[string]any)
-	appjson := JSONContent(content)
-	if isExampleObject(appjson["example"]) {
-		return unwrapExample(appjson["example"], envelope)
+	place := examplePlace(resdef)
+	if place == nil {
+		return nil
 	}
-	if examples, ok := appjson["examples"].(map[string]any); ok {
-		for _, name := range exampleOrder(examples) {
-			named, _ := examples[name].(map[string]any)
-			if isExampleObject(named["value"]) {
-				return unwrapExample(named["value"], envelope)
-			}
-		}
-	}
-	if schema, ok := appjson["schema"].(map[string]any); ok && isExampleObject(schema["example"]) {
-		return unwrapExample(schema["example"], envelope)
-	}
-
-	if isExampleObject(resdef["example"]) {
-		return unwrapExample(resdef["example"], envelope)
-	}
-	if examples, ok := resdef["examples"].(map[string]any); ok && isExampleObject(examples["application/json"]) {
-		return unwrapExample(examples["application/json"], envelope)
-	}
-	if schema, ok := resdef["schema"].(map[string]any); ok && isExampleObject(schema["example"]) {
-		return unwrapExample(schema["example"], envelope)
-	}
-
-	return nil
+	return unwrapExample(exampleNode(valueAt(resdef, place)), envelope)
 }
 
 func isExampleObject(v any) bool {
@@ -2031,10 +2007,15 @@ func answeredProps(
 		return acc
 	}
 
-	add := func(schema any, opname string) {
+	add := func(schema any, opname string, res any) {
+		var nested map[string]any
+		if 1 < len(bodyKeys(res)) {
+			record, _ := transformPlace(schema, res)
+			nested, _ = record.(map[string]any)
+		}
 		for _, props := range propsOf(schema) {
-			var inner map[string]any
-			if envelope := envelopeProp(props, opname); "" != envelope {
+			inner := nested
+			if envelope := envelopeProp(props, opname); inner == nil && "" != envelope {
 				inner = resolveRef(props[envelope], def)
 			}
 			if whole || inner == nil {
@@ -2080,6 +2061,7 @@ func answeredProps(
 				continue
 			}
 			responses, _ := method["responses"].(map[string]any)
+			transform, _ := ptMap["t"].(map[string]any)
 
 			for _, code := range sortedKeys(responses) {
 				if !strings.HasPrefix(code, "2") {
@@ -2101,18 +2083,18 @@ func answeredProps(
 					}
 					if "" != json {
 						if ct, ok := content[json].(map[string]any); ok {
-							add(ct["schema"], opname)
+							add(ct["schema"], opname, transform["res"])
 						}
 					} else {
 						for _, c := range ctypes {
 							if ct, ok := content[c].(map[string]any); ok {
-								add(ct["schema"], opname)
+								add(ct["schema"], opname, transform["res"])
 							}
 						}
 					}
 				}
 
-				add(resdef["schema"], opname)
+				add(resdef["schema"], opname, transform["res"])
 			}
 		}
 	}

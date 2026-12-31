@@ -1967,12 +1967,11 @@ function jsonMediaType(content) {
 }
 // The place, within a response, of its first example that is an object or a list.
 function examplePlace(response) {
-    const type = jsonMediaType(response?.content);
-    const media = null == type ? [] : ['content', type];
+    const media = ['content', jsonMediaType(response?.content) ?? ''];
     const named = Object.keys(valueAt(response, [...media, 'examples']) ?? {});
     return [
         [...media, 'example'],
-        ...(null == type ? [] : named.map((name) => [...media, 'examples', name, 'value'])),
+        ...named.map((name) => [...media, 'examples', name, 'value']),
         [...media, 'schema', 'example'],
         ['example'],
         ['examples', 'application/json'],
@@ -2515,10 +2514,10 @@ function isStatusWord(name) {
 const WRAPPER_RE = /^(data|results?|response|body|payload)$/i;
 // What describes the request beside such a member, and what repeats it beside `data`.
 const REQUEST_PROPS = new Set([
-    'currenttime', 'errordescription', 'msg', 'responsecode', 'responsemessage',
-    'responsestatus', 'resultcode', 'resultmessage', 'returncode', 'returnmessage',
-    'servertime', 'statuscode', 'statusmessage', 'statusreason', 'statustext',
-    'timeexec', 'timeserver',
+    'currenttime', 'errordescription', 'httpcode', 'iserror', 'msg', 'responsecode',
+    'responseexception', 'responsemessage', 'responsemsg', 'responsestatus',
+    'resultcode', 'resultmessage', 'returncode', 'returnmessage', 'servertime',
+    'statuscode', 'statusmessage', 'statusreason', 'statustext', 'timeexec', 'timeserver',
 ]);
 const REPEATED_PROPS = new Set(['action', 'operation', 'resource', 'result', 'service']);
 // What answers one record, less what describes the request, such as its lists

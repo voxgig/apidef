@@ -63,7 +63,9 @@ import {
   ownModelFile,
   pathsProblem,
   cutOffProblem,
+  responseSchema,
 } from '../dist/utility'
+import { DECLARED_KEY, describeByExample } from '../dist/parse/example'
 
 import {
   bodyRequires,
@@ -1060,12 +1062,34 @@ describe('tsv-holds-page', () => {
 })
 
 
+// The answer of each `get` as it is read, where its example shows it: null where
+// the declared one stays.
+describe('tsv-example-shape', () => {
+  const rows = loadTsv('example-shape')
+  test('has rows', () => assert.ok(0 < rows.length))
+  for (const row of rows) {
+    test(row.name, () => {
+      const item = JSON.parse(row.item)
+      const def: any = { paths: { [row.path]: item } }
+      describeByExample(def)
+      const { [DECLARED_KEY]: declared, ...shape } = responseSchema(def.paths[row.path].get.responses['200']) ?? {}
+      if (undefined === declared) {
+        assert.strictEqual(def.paths[row.path], item)
+      }
+      const shown = undefined === declared ? null : JSON.parse(JSON.stringify(shape))
+      assert.deepStrictEqual(shown, JSON.parse(row.expected))
+    })
+  }
+})
+
+
 describe('tsv-page-transform', () => {
   const rows = loadTsv('page-transform')
   test('has rows', () => assert.ok(0 < rows.length))
   for (const row of rows) {
     test(row.name, () => {
-      assert.deepStrictEqual(pageTransform(JSON.parse(row.props), row.records) ?? null,
+      const outer = '' === row.body ? undefined : { key: row.envelope, body: JSON.parse(row.body) }
+      assert.deepStrictEqual(pageTransform(JSON.parse(row.props), row.records, outer) ?? null,
         JSON.parse(row.page))
     })
   }

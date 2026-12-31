@@ -43,6 +43,7 @@ const Path = __importStar(require("node:path"));
 const node_test_1 = require("node:test");
 const node_assert_1 = __importDefault(require("node:assert"));
 const utility_1 = require("../dist/utility");
+const example_1 = require("../dist/parse/example");
 const field_1 = require("../dist/transform/field");
 const resolved_1 = require("../dist/resolved");
 const credential_1 = require("../dist/credential");
@@ -833,12 +834,32 @@ function loadTsv(name, dir = SHARED_TSV_DIR) {
         });
     }
 });
+// The answer of each `get` as it is read, where its example shows it: null where
+// the declared one stays.
+(0, node_test_1.describe)('tsv-example-shape', () => {
+    const rows = loadTsv('example-shape');
+    (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
+    for (const row of rows) {
+        (0, node_test_1.test)(row.name, () => {
+            const item = JSON.parse(row.item);
+            const def = { paths: { [row.path]: item } };
+            (0, example_1.describeByExample)(def);
+            const { [example_1.DECLARED_KEY]: declared, ...shape } = (0, utility_1.responseSchema)(def.paths[row.path].get.responses['200']) ?? {};
+            if (undefined === declared) {
+                node_assert_1.default.strictEqual(def.paths[row.path], item);
+            }
+            const shown = undefined === declared ? null : JSON.parse(JSON.stringify(shape));
+            node_assert_1.default.deepStrictEqual(shown, JSON.parse(row.expected));
+        });
+    }
+});
 (0, node_test_1.describe)('tsv-page-transform', () => {
     const rows = loadTsv('page-transform');
     (0, node_test_1.test)('has rows', () => node_assert_1.default.ok(0 < rows.length));
     for (const row of rows) {
         (0, node_test_1.test)(row.name, () => {
-            node_assert_1.default.deepStrictEqual((0, utility_1.pageTransform)(JSON.parse(row.props), row.records) ?? null, JSON.parse(row.page));
+            const outer = '' === row.body ? undefined : { key: row.envelope, body: JSON.parse(row.body) };
+            node_assert_1.default.deepStrictEqual((0, utility_1.pageTransform)(JSON.parse(row.props), row.records, outer) ?? null, JSON.parse(row.page));
         });
     }
 });

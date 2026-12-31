@@ -1458,24 +1458,75 @@ var jsonMediaRE = regexp.MustCompile(`(?i)^[^/;]+/([^;]*\+)?json\s*(;.*)?$`)
 
 // JSONContent mirrors jsonContent in ts/src/utility.ts.
 func JSONContent(content map[string]any) map[string]any {
-	if content == nil {
-		return nil
-	}
-	if media, ok := content["application/json"].(map[string]any); ok {
-		return media
+	media, _ := content[jsonMediaType(content)].(map[string]any)
+	return media
+}
+
+// jsonMediaType mirrors ts/src/utility.ts; "" is for none.
+func jsonMediaType(content map[string]any) string {
+	if _, ok := content["application/json"].(map[string]any); ok {
+		return "application/json"
 	}
 	for _, media := range sortedKeys(content) {
 		if jsonMediaRE.MatchString(media) {
-			found, _ := content[media].(map[string]any)
-			return found
+			return media
 		}
 	}
 	anyType, _ := content["*/*"].(map[string]any)
 	schema, _ := anyType["schema"].(map[string]any)
-	if schema != nil && schema["type"] == "string" && schema["format"] == "binary" {
+	if anyType == nil || (schema["type"] == "string" && schema["format"] == "binary") {
+		return ""
+	}
+	return "*/*"
+}
+
+// examplePlace mirrors ts/src/utility.ts: the place, within a response, of its
+// first example that is an object or a list.
+func examplePlace(response map[string]any) []string {
+	content, _ := response["content"].(map[string]any)
+	media := []string{"content", jsonMediaType(content)}
+	at := func(place ...string) []string { return append(slices.Clone(media), place...) }
+
+	places := [][]string{at("example")}
+	if named, ok := valueAt(response, at("examples")).(map[string]any); ok {
+		for _, name := range exampleOrder(named) {
+			places = append(places, at("examples", name, "value"))
+		}
+	}
+	places = append(places, at("schema", "example"),
+		[]string{"example"}, []string{"examples", "application/json"}, []string{"schema", "example"})
+	for _, place := range places {
+		if exampleNode(valueAt(response, place)) != nil {
+			return place
+		}
+	}
+	return nil
+}
+
+// exampleNode is an object or a list, or the text of one as JSON.
+func exampleNode(value any) any {
+	if text, ok := value.(string); ok {
+		text = strings.TrimLeft(text, " \t\r\n")
+		if !strings.HasPrefix(text, "{") && !strings.HasPrefix(text, "[") {
+			return nil
+		}
+		value = nil
+		if err := json.Unmarshal([]byte(text), &value); err != nil {
+			return nil
+		}
+	}
+	if !isExampleObject(value) {
 		return nil
 	}
-	return anyType
+	return value
+}
+
+func valueAt(node any, place []string) any {
+	for _, name := range place {
+		held, _ := node.(map[string]any)
+		node = held[name]
+	}
+	return node
 }
 
 // ResponseSchema mirrors responseSchema in ts/src/utility.ts.
@@ -3286,7 +3337,8 @@ var wrapperNameRE = regexp.MustCompile(`(?i)^(data|results?|response|body|payloa
 // request beside a record under a wrapper's name, and what repeats it beside
 // `data`.
 var REQUEST_PROPS = map[string]bool{
-	"currenttime": true, "errordescription": true, "msg": true, "responsecode": true,
+	"currenttime": true, "errordescription": true, "httpcode": true, "iserror": true, "msg": true,
+	"responsecode": true, "responseexception": true, "responsemsg": true,
 	"responsemessage": true, "responsestatus": true, "resultcode": true, "resultmessage": true,
 	"returncode": true, "returnmessage": true, "servertime": true, "statuscode": true,
 	"statusmessage": true, "statusreason": true, "statustext": true, "timeexec": true,
@@ -3655,44 +3707,49 @@ func holdsLink(schema any) bool {
 // pageTransform mirrors ts/src/utility.ts: where a page keeps its total, the
 // cursor or link to the page after it, whether there is one, how many pages
 // there are and how many records each holds, as body paths; nil when it keeps
-// none of them.
-func pageTransform(props map[string]any, records string) map[string]any {
+// none of them. The records of a page may stand in an outer envelope.
+func pageTransform(props map[string]any, records string, outer *answerEnvelope) map[string]any {
 	if props == nil {
 		return nil
 	}
 	type level struct {
-		prefix string
-		props  map[string]any
+		at      string
+		props   map[string]any
+		records string
+		counts  bool
 	}
-	levels := []level{{"", props}}
-	for _, k := range sortedKeys(props) {
-		if k == records || !pageHolderRE.MatchString(pageNorm(k)) {
-			continue
+	around := func(at string, props map[string]any, records string) []level {
+		rest := map[string]any{}
+		for k, v := range props {
+			if !isPageRoleName(k) {
+				rest[k] = v
+			}
 		}
-		if meta := mergedProperties(props[k]); meta != nil {
-			levels = append(levels, level{k + ".", meta})
+		levels := []level{{at, props, records, !holdsOwnData(rest)}}
+		for _, k := range sortedKeys(props) {
+			if k == records || !pageHolderRE.MatchString(pageNorm(k)) {
+				continue
+			}
+			if meta := mergedProperties(props[k]); meta != nil {
+				levels = append(levels, level{at + k + ".", meta, "", true})
+			}
 		}
+		return levels
 	}
-	rest := map[string]any{}
-	for k, v := range props {
-		if !isPageRoleName(k) {
-			rest[k] = v
-		}
+	levels := around("", props, records)
+	if outer != nil {
+		levels = append(around(outer.key+".", props, records), around("", outer.body, outer.key)...)
 	}
-	ownData := holdsOwnData(rest)
 	find := func(name string, role string) string {
 		for _, lv := range levels {
-			if name == "count" && lv.prefix == "" && ownData {
+			if name == "count" && !lv.counts {
 				continue
 			}
 			for _, k := range sortedKeys(lv.props) {
-				if lv.prefix == "" && k == records {
-					continue
-				}
 				islist, known := propIsList(lv.props[k])
-				if name == pageNorm(k) && known && !islist &&
+				if k != lv.records && name == pageNorm(k) && known && !islist &&
 					(!isObjectSchema(lv.props[k]) || (role == "next" && holdsLink(lv.props[k]))) {
-					return "`body." + lv.prefix + k + "`"
+					return "`body." + lv.at + k + "`"
 				}
 			}
 		}

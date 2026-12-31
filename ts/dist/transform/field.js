@@ -15,6 +15,7 @@ exports.transformPlace = transformPlace;
 const jostraca_1 = require("jostraca");
 const utility_1 = require("../utility");
 const decycle_1 = require("../decycle");
+const example_1 = require("../parse/example");
 const body_1 = require("./body");
 const graphql_1 = require("./graphql");
 const types_1 = require("../types");
@@ -263,11 +264,13 @@ function answeredProps(ment, def, opnames, keep, whole) {
         return (recordBranches(node) ?? [nullableBranch(node)])
             .flatMap((branch) => propsOf(branch));
     };
-    const add = (schema, opname) => {
+    const add = (schema, opname, res) => {
+        const nested = 1 < bodyKeys(res).length ? transformPlace(schema, res).record : null;
         for (const props of propsOf(schema)) {
-            // One level in, but ONLY through the envelope property.
+            // One level in, but ONLY through the envelope property, or where the
+            // response transform reads deeper.
             const envelope = (0, utility_1.envelopeProp)(props, opname);
-            const inner = null == envelope ? null : resolveRef(props[envelope], def);
+            const inner = nested ?? (null == envelope ? null : resolveRef(props[envelope], def));
             if (whole || null == inner) {
                 out.push(props);
             }
@@ -296,14 +299,14 @@ function answeredProps(ment, def, opnames, keep, whole) {
                 // Prefer JSON; fall back to whatever single type is offered.
                 const json = ctypes.find((c) => c.includes('json'));
                 if (null != json) {
-                    add(content[json]?.schema, opname);
+                    add(content[json]?.schema, opname, mpoint.t?.res);
                 }
                 else {
                     for (const ctype of ctypes) {
-                        add(content[ctype]?.schema, opname);
+                        add(content[ctype]?.schema, opname, mpoint.t?.res);
                     }
                 }
-                add(resdef.schema, opname);
+                add(resdef.schema, opname, mpoint.t?.res);
             }
         }
     }
@@ -770,7 +773,7 @@ function pointFields(ment, mop, mpoint, def, media) {
     const opdef = pathdef?.[method];
     // The response property the schema was read through, so an example is too.
     let envelope = null;
-    let fromAccepted = false;
+    let noCopy = false;
     if (opdef) {
         const responses = opdef.responses;
         const requestBody = opdef.requestBody;
@@ -779,11 +782,12 @@ function pointFields(ment, mop, mpoint, def, media) {
             fieldSets = (0, utility_1.responseSchema)(responses['200'] ?? responses['201'] ?? (0, utility_1.rangeResponse)(responses));
             if (null == fieldSets && answersOnlyAccepted(responses)) {
                 fieldSets = (0, utility_1.responseSchema)(responses['202']);
-                fromAccepted = null != fieldSets;
+                noCopy = null != fieldSets;
             }
             if (null == fieldSets && 'put' === method && 'list' !== mop.name) {
                 fieldSets = (0, utility_1.responseSchema)(responses['201']);
             }
+            noCopy = noCopy || (0, example_1.isShown)(fieldSets);
             const place = transformPlace(fieldSets, mpoint.t?.res);
             fieldSets = place.record;
             envelope = place.envelope;
@@ -823,7 +827,7 @@ function pointFields(ment, mop, mpoint, def, media) {
     if (null != carrier) {
         fielddefs.push(carrierDef(carrier));
     }
-    return { defs: fielddefs, copy: fromAccepted ? undefined : copyOf(record) };
+    return { defs: fielddefs, copy: noCopy ? undefined : copyOf(record) };
 }
 function copyOf(record) {
     return 0 === record.length ? undefined : new Set(record

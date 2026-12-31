@@ -399,6 +399,15 @@ names, it declares an identifier beside three or more values of its own,
 as `/me` answering the signed-in account with its list of email addresses
 does.
 
+The list may stand one object deeper, as in `{ data: { payees } }`, and it may
+be known only from an example, where the definition declares no schema for the
+answer. Both are read, but with more care, because an SDK that reads the wrong
+part of an answer hides the rest of it. A list inside an envelope is read where
+the route or the entity is named for it, or where the envelope holds a page. An
+example decides the shape of an answer and never a name, since it shows what one
+call answered rather than what the API promises. See [Response
+envelopes](../reference/guide.md#response-envelopes) for both rules.
+
 Only the method keys of a path item are classified: `get`, `put`, `post`,
 `delete`, `options`, `head`, `patch`, `query` and `trace`. A `TRACE` is kept
 in the guide as `OPTIONS` is, and gives no SDK operation. Its `parameters`,

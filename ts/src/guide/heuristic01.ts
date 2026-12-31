@@ -1853,7 +1853,6 @@ function entityRecordList(data: any, props: any, name: string, rescmp?: string):
 // The one envelope of an answer: its key, what it holds, and the body it is in.
 type Envelope = { key: string, props: any, body: any }
 
-// Where an operation reads its records: `key` is the property of `props` it reads.
 type AnswerRead = { res: any, key?: string, props: any, listed: string | null, outer?: Envelope }
 
 function openEnvelope(mdesc: any): Envelope | null {
@@ -1864,12 +1863,10 @@ function openEnvelope(mdesc: any): Envelope | null {
 }
 
 
-// Names that wrap an answer without naming what it is.
 const ENVELOPE_RE = /^(data|results?|body|payload|contents?|elements?|_?embedded)$|response$/i
 
 // The list inside an envelope, such as `data.payees`: the one the route or the
-// entity is named for, else that of a page. Under a part of such a name, as the
-// `offers` of a hotel are, a list beside data of its record is a field of it.
+// entity is named for, else that of a page. A hotel's `offers` stay its field.
 function nestedList(data: any, mdesc: any, entdesc: any): AnswerRead | null {
   const outer = openEnvelope(mdesc)
   const lists = recordLists(outer?.props ?? {}).filter((k: string) => !isStatusWord(k))
@@ -1880,9 +1877,10 @@ function nestedList(data: any, mdesc: any, entdesc: any): AnswerRead | null {
   const named = isParam(guideParts(mdesc.path).pop() ?? '') ? null :
     namedList(lists, word) ?? entityRecordList(data, outer.props, entdesc.name)
   const beside = keysof(outer.props).filter((k: string) => k !== (named ?? lists[0]) && !describesAnswer(outer.props, k))
-  const field = null != named && ![word, entdesc.name].includes(canonize(named)) &&
-    beside.some((k: string) => isEntityWrapperProp(outer.props[k]))
-  const page = 0 === beside.length && 1 === lists.length &&
+  const plain = !beside.some((k: string) => isEntityWrapperProp(outer.props[k]))
+  const field = null != named && ![word, entdesc.name].includes(canonize(named)) && !plain
+  const paged = plain && null == outer.props.id && holdsPagePosition(outer.props)
+  const page = 1 === lists.length && (0 === beside.length || paged) &&
     (ENVELOPE_RE.test(outer.key) || canonize(outer.key) === canonize(lists[0]))
   return field || (null == named && !page) ? null : nestedRead(outer, named ?? lists[0], named)
 }
