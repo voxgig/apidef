@@ -1029,6 +1029,213 @@
         }
       }
     },
+    "joined": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Crates",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://crates.example.com"
+        }
+      ],
+      "paths": {
+        "/crates/{crate_id}": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "patch": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "label": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/chunks/{chunk_no}": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "chunk_no",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken",
+                "headers": {
+                  "ETag": {
+                    "schema": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/finish": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "crate_id": {
+                        "type": "string"
+                      },
+                      "chunks": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "chunk_no": {
+                              "type": "integer"
+                            },
+                            "etag": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "chunk_no",
+                            "etag"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "crate_id",
+                      "chunks"
+                    ]
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "odd": {
       "openapi": "3.0.3",
       "info": {
@@ -1477,6 +1684,51 @@
         "    session: complete: item: \"part_number\": *\"{number}\"|top",
         "    session: abort: op: *\"remove\"|top",
         "    session: size: part: *\"part_size\"|top"
+      ]
+    },
+    {
+      "name": "a found session whose completion the model has as an update",
+      "def": "joined",
+      "guide": "",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "notes": [],
+      "lines": [
+        "    session: dialect: *\"parts\"|top",
+        "    session: part: entity: *\"chunk\"|top",
+        "    session: part: op: *\"update\"|top",
+        "    session: part: fields: \"chunk_no\": *\"{number}\"|top",
+        "    session: part: fields: \"crate_id\": *\"crate_id\"|top",
+        "    session: complete: op: *\"create\"|top",
+        "    session: complete: action: *\"finish\"|top",
+        "    session: complete: fields: \"crate_id\": *\"crate_id\"|top",
+        "    session: complete: list: *\"chunks\"|top",
+        "    session: complete: item: \"chunk_no\": *\"{number}\"|top",
+        "    session: complete: item: \"etag\": *\"header:etag\"|top"
       ]
     },
     {

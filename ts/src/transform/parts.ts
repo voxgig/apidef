@@ -4,7 +4,7 @@ import { snakify } from 'jostraca'
 
 import {
   activeActions, bodyRequestTransform, depluralize, fieldName, guideActive, guideOpName, guideParts,
-  isParam, listItems, opsNamed, paramName, paramOf, propIsList, renameTarget, routeParams, sortedKeys,
+  isParam, listItems, paramName, paramOf, propIsList, renameTarget, routeParams, sortedKeys,
 } from '../utility'
 
 import { arrayBodyField, verbActionName } from '../guide/heuristic01'
@@ -22,6 +22,8 @@ import { composedFields, throughNull } from './field'
 import { byCodePoint } from '../refcount'
 
 import { flat, heldObjects, wordsOf } from './link'
+
+import { asciiLower } from './top'
 
 import { KIT } from '../types'
 
@@ -468,7 +470,7 @@ function outside(def: any, arg: Arg, route: Route, places: Around, own: boolean,
     const security = def.paths?.[route.path]?.[route.method.toLowerCase()]?.security ?? def.security
     return OWN_HEADERS.includes(flat(arg.name)) || (!sends && 'contentlength' === flat(arg.name)) ||
       credentialHeaders(def.components?.securitySchemes ?? def.securityDefinitions, security)
-        .has(arg.name.toLowerCase())
+        .has(asciiLower(arg.name))
   }
   const place = placeOf(arg, route, places)
   return arg.bytes || 'shared' === place || ('key' === place && own && null == ownKeyPath(arg, places))
@@ -856,17 +858,22 @@ function modelField(points: ModelPoint[], name: string): string | undefined {
 }
 
 
-// The same for an argument, or else a body field, and whether the definition
-// spells it so.
-function modelName(points: ModelPoint[], name: string): { name: string, wire: boolean } | undefined {
-  const args = points.flatMap(pointArgs)
+// The model's names for what the definition calls so, which can be a path's
+// argument and a body field at once, or else for the one that a header or the
+// model has under this name. Also whether it is the definition's spelling.
+function modelNames(points: ModelPoint[], name: string): { names: string[], wire: boolean } {
   const spelled = (marg: any) => String(marg.or ?? marg.n)
-  const exact = args.find((marg) => name === spelled(marg))
-  const arg = exact ?? args.find((marg) =>
-    'header' === marg.k && name.toLowerCase() === spelled(marg).toLowerCase()) ??
+  for (const mpoint of points) {
+    const exact = pointArgs(mpoint).filter((marg) => name === spelled(marg)).map((marg) => String(marg.n))
+    if (0 < exact.length) {
+      return { names: [...new Set([...exact, modelField([mpoint], name) ?? exact[0]])], wire: true }
+    }
+  }
+  const args = points.flatMap(pointArgs)
+  const arg = args.find((marg) => 'header' === marg.k && asciiLower(name) === asciiLower(spelled(marg))) ??
     args.find((marg) => name === marg.n)
   const found = arg?.n ?? modelField(points, name)
-  return null == found ? undefined : { name: found, wire: null == arg ? name !== found : arg === exact }
+  return null == found ? { names: [], wire: false } : { names: [found], wire: null == arg && name !== found }
 }
 
 
@@ -874,28 +881,15 @@ function modelName(points: ModelPoint[], name: string): { name: string, wire: bo
 // none. The heuristic spells a name as the definition does, so of two for one
 // argument the other is the author's.
 function modelFields(points: ModelPoint[], fields: any): { fields: Record<string, string>, unknown: string[] } {
-  const named = sortedKeys(fields ?? {}).map((key) => ({ key, value: fields[key], found: modelName(points, key) }))
-    .sort((a, b) => Number(true === b.found?.wire) - Number(true === a.found?.wire))
-  const given = new Map(named.map(({ key, value, found }) => [found?.name ?? key, value]))
+  const named = sortedKeys(fields ?? {}).map((key) => ({ key, value: fields[key], ...modelNames(points, key) }))
+    .sort((a, b) => Number(b.wire) - Number(a.wire))
+  const given = new Map(named.flatMap(({ key, value, names }) =>
+    (0 < names.length ? names : [key]).map((name): [string, any] => [name, value])))
   return {
     fields: Object.fromEntries([...given].filter(([, value]) => 'string' === typeof value)),
-    unknown: named.filter(({ value, found }) => null == found && 'string' === typeof value).map(({ key }) => key),
+    unknown: named.filter(({ value, names }) => 0 === names.length && 'string' === typeof value)
+      .map(({ key }) => key),
   }
-}
-
-
-// The points of a guide operation, and the operation that has them in the
-// model: update takes in a patch that is alone, and a create of actions only.
-function modelPoints(
-  guide: any, entities: any, ename: string, op: string, action?: string,
-): { op: string, points: ModelPoint[] } {
-  const taking = (opname: string): ModelPoint[] => (entities[ename]?.op?.[opname]?.points ?? [])
-    .filter((mpoint: ModelPoint) => action === mpoint.q?.$action)
-  const own = taking(op)
-  const moved = 0 < own.length || !['create', 'patch'].includes(op) ? [] :
-    taking('update').filter((mpoint) => opsNamed(guide?.entity?.[ename]?.path?.[mpoint.o], op).some((gop) =>
-      String(gop?.method).toUpperCase() === String(mpoint.m).toUpperCase()))
-  return 0 < moved.length ? { op: 'update', points: moved } : { op, points: own }
 }
 
 
@@ -916,6 +910,39 @@ type Resolved = {
 }
 
 
+// The points of a guide operation, first the one that suits best what it is
+// given, and the model's name for it. That can be another: a patch without a
+// plain update and a create of actions only join the update, and of routes that
+// a call cannot tell apart all but one take an action.
+function modelPoints(
+  guide: any, entities: any, ename: string, gsop: any, own: boolean,
+): Pick<Resolved, 'op' | 'action' | 'points'> {
+  const asked = { op: gsop.op, action: textOf(gsop.action) }
+  const given = [...sortedKeys(gsop.fields ?? {}), textOf(gsop.list)].filter((name) => null != name)
+  // An operation of another entity is given every key that it requires.
+  const apart = (mpoint: ModelPoint) => {
+    const names = given.map((name) => modelNames([mpoint], name).names)
+    const lacking = own ? [] : mpoint.q.exist.filter((name) => !names.flat().includes(name))
+    return names.filter((one) => 0 === one.length).length + lacking.length
+  }
+
+  const mops = entities[ename]?.op ?? {}
+  const all = sortedKeys(mops).flatMap((op) => (mops[op]?.points ?? []).map((mpoint: ModelPoint) => {
+    const action = mpoint.q.$action
+    return { op, action, mpoint, rank: [apart(mpoint), asked.op === op && asked.action === action ? 0 : 1] }
+  }))
+  const routes = routesOf(guide.entity[ename], ename)
+    .filter((route) => asked.op === route.op && asked.action === route.action)
+  const routed = all.filter(({ mpoint }) => routes.some((route) =>
+    mpoint.o === route.path && String(mpoint.m).toUpperCase() === route.method))
+  const found = (0 < routed.length ? routed : all.filter(({ rank }) => 0 === rank[1]))
+    .sort((a, b) => byRank(a.rank, b.rank))
+  const { op, action } = found[0] ?? asked
+  const points = found.filter((one) => op === one.op && action === one.action).map(({ mpoint }) => mpoint)
+  return { op, action, points }
+}
+
+
 // The session of each entity that takes a file in parts. It names operations of
 // other entities, so every entity's points are final by now.
 function applyParts(ctx: any) {
@@ -932,8 +959,7 @@ function applyParts(ctx: any) {
         return []
       }
       const entity = textOf(gsop.entity) ?? ename
-      const action = textOf(gsop.action)
-      return [{ key, gsop, entity, action, ...modelPoints(guide, entities, entity, gsop.op, action) }]
+      return [{ key, gsop, entity, ...modelPoints(guide, entities, entity, gsop, ename === entity) }]
     })
 
     const session: any = { dialect: DIALECT }

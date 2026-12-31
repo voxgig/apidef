@@ -696,7 +696,7 @@ func placeOf(arg partsArg, route partsRoute, places partsAround) string {
 // has under the argument's name in the model.
 func ownKeyPath(arg partsArg, places partsAround) string {
 	for _, record := range places.records {
-		if record.at == "" && record.props[arg.as] != nil {
+		if _, known := record.props[arg.as]; known && record.at == "" {
 			return ""
 		}
 		for _, name := range []string{arg.name, arg.as} {
@@ -722,7 +722,7 @@ func outsideArg(def map[string]any, arg partsArg, route partsRoute, places parts
 		if schemes == nil {
 			schemes = def["securityDefinitions"]
 		}
-		_, credential := credentialHeaders(schemes, security)[strings.ToLower(arg.name)]
+		_, credential := credentialHeaders(schemes, security)[asciiLower(arg.name)]
 		return containsString(partsOwnHeaders, flatName(arg.name)) ||
 			(!sends && flatName(arg.name) == "contentlength") || credential
 	}
@@ -1411,32 +1411,47 @@ func modelBodyField(points []map[string]any, name string) (string, bool) {
 	return "", false
 }
 
-// modelName mirrors ts/src/transform/parts.ts: the same for an argument, or
-// else a body field, and whether the definition spells it so.
-func modelName(points []map[string]any, name string) (string, bool, bool) {
-	args := []map[string]any{}
-	for _, mpoint := range points {
-		args = append(args, pointArgs(mpoint)...)
-	}
+// modelNames mirrors ts/src/transform/parts.ts: the model's names for what the
+// definition calls so, which can be a path's argument and a body field at once,
+// or else for the one that a header or the model has under this name. Also
+// whether it is the definition's spelling.
+func modelNames(points []map[string]any, name string) ([]string, bool) {
 	spelled := func(marg map[string]any) string {
 		if text, ok := marg["or"].(string); ok {
 			return text
 		}
 		return safeStr(marg["n"])
 	}
-	for i, wanted := range []func(map[string]any) bool{
-		func(marg map[string]any) bool { return name == spelled(marg) },
+	args := []map[string]any{}
+	for _, mpoint := range points {
+		exact := []string{}
+		for _, marg := range pointArgs(mpoint) {
+			if name == spelled(marg) && !slices.Contains(exact, safeStr(marg["n"])) {
+				exact = append(exact, safeStr(marg["n"]))
+			}
+		}
+		if 0 < len(exact) {
+			if field, has := modelBodyField([]map[string]any{mpoint}, name); has && !slices.Contains(exact, field) {
+				exact = append(exact, field)
+			}
+			return exact, true
+		}
+		args = append(args, pointArgs(mpoint)...)
+	}
+	for _, wanted := range []func(map[string]any) bool{
 		func(marg map[string]any) bool {
-			return marg["k"] == "header" && strings.ToLower(name) == strings.ToLower(spelled(marg))
+			return marg["k"] == "header" && asciiLower(name) == asciiLower(spelled(marg))
 		},
 		func(marg map[string]any) bool { return name == marg["n"] },
 	} {
 		if at := slices.IndexFunc(args, wanted); 0 <= at {
-			return safeStr(args[at]["n"]), i == 0, true
+			return []string{safeStr(args[at]["n"])}, false
 		}
 	}
-	found, has := modelBodyField(points, name)
-	return found, has && name != found, has
+	if found, has := modelBodyField(points, name); has {
+		return []string{found}, name != found
+	}
+	return nil, false
 }
 
 // modelFields mirrors ts/src/transform/parts.ts: each value under the model's
@@ -1447,20 +1462,22 @@ func modelFields(points []map[string]any, fields map[string]any) (map[string]any
 	given, unknown := map[string]any{}, []string{}
 	for _, wired := range []bool{true, false} {
 		for _, key := range sortedKeys(fields) {
-			name, wire, has := modelName(points, key)
+			names, wire := modelNames(points, key)
 			if wire != wired {
 				continue
 			}
 			_, isText := fields[key].(string)
-			if !has {
-				name = key
+			if len(names) == 0 {
+				names = []string{key}
 				if isText {
 					unknown = append(unknown, key)
 				}
 			}
-			delete(given, name)
-			if isText {
-				given[name] = fields[key]
+			for _, name := range names {
+				delete(given, name)
+				if isText {
+					given[name] = fields[key]
+				}
 			}
 		}
 	}
@@ -1476,27 +1493,6 @@ func pointsAt(entities map[string]any, ename string, op string, action string) [
 		}
 	}
 	return out
-}
-
-// modelPoints mirrors ts/src/transform/parts.ts: the points of a guide
-// operation, and the operation that has them in the model. An update takes in a
-// patch that is alone, and a create of actions only.
-func modelPoints(guide map[string]any, entities map[string]any, ename string, op string,
-	action string) (string, []map[string]any) {
-	own := pointsAt(entities, ename, op, action)
-	if 0 < len(own) || (op != "create" && op != "patch") {
-		return op, own
-	}
-	moved := slices.DeleteFunc(pointsAt(entities, ename, "update", action), func(mpoint map[string]any) bool {
-		gpath := mapAt(guide, "entity", ename, "path", safeStr(mpoint["o"]))
-		return !slices.ContainsFunc(opsNamed(gpath, op), func(gop map[string]any) bool {
-			return sameMethod(gop, safeStr(mpoint["m"]))
-		})
-	})
-	if 0 < len(moved) {
-		return "update", moved
-	}
-	return op, own
 }
 
 func pointRoute(guide map[string]any, ename string, mpoint map[string]any) partsRoute {
@@ -1525,6 +1521,78 @@ type resolvedOp struct {
 	points []map[string]any
 }
 
+// modelPoints mirrors ts/src/transform/parts.ts: the points of a guide
+// operation, first the one that suits best what it is given, and the model's
+// name for it. That can be another: a patch without a plain update and a create
+// of actions only join the update, and of routes that a call cannot tell apart
+// all but one take an action.
+func modelPoints(guide map[string]any, entities map[string]any, ename string,
+	gsop map[string]any, own bool) (string, string, []map[string]any) {
+	op, action := safeStr(gsop["op"]), safeStr(gsop["action"])
+	given := sortedKeys(mapAt(gsop, "fields"))
+	if list := safeStr(gsop["list"]); list != "" {
+		given = append(given, list)
+	}
+	// An operation of another entity is given every key that it requires.
+	apart := func(mpoint map[string]any) int {
+		names, count := []string{}, 0
+		for _, name := range given {
+			found, _ := modelNames([]map[string]any{mpoint}, name)
+			if len(found) == 0 {
+				count++
+			}
+			names = append(names, found...)
+		}
+		exist, _ := mapAt(mpoint, "q")["exist"].([]any)
+		for _, name := range exist {
+			if !own && !slices.Contains(names, safeStr(name)) {
+				count++
+			}
+		}
+		return count
+	}
+
+	type named struct {
+		op, action string
+		mpoint     map[string]any
+		rank       []int
+	}
+	all := []named{}
+	mops := mapAt(entities, ename, "op")
+	for _, mop := range sortedKeys(mops) {
+		points, _ := mapAt(mops, mop)["points"].([]any)
+		for _, pt := range points {
+			one := named{op: mop, action: safeStr(mapAt(pt, "q")["$action"]), mpoint: mapAt(pt)}
+			one.rank = []int{apart(one.mpoint), 1}
+			if one.op == op && one.action == action {
+				one.rank[1] = 0
+			}
+			all = append(all, one)
+		}
+	}
+	routes := routesOf(mapAt(guide, "entity", ename), ename)
+	found := slices.DeleteFunc(slices.Clone(all), func(one named) bool {
+		return !slices.ContainsFunc(routes, func(route partsRoute) bool {
+			return op == route.op && action == route.action && one.mpoint["o"] == route.path &&
+				strings.ToUpper(safeStr(one.mpoint["m"])) == route.method
+		})
+	})
+	if len(found) == 0 {
+		found = slices.DeleteFunc(all, func(one named) bool { return one.rank[1] != 0 })
+	}
+	slices.SortStableFunc(found, func(a, b named) int { return slices.Compare(a.rank, b.rank) })
+	if 0 < len(found) {
+		op, action = found[0].op, found[0].action
+	}
+	points := []map[string]any{}
+	for _, one := range found {
+		if op == one.op && action == one.action {
+			points = append(points, one.mpoint)
+		}
+	}
+	return op, action, points
+}
+
 // applyParts mirrors ts/src/transform/parts.ts: the session of each entity that
 // takes a file in parts. It names operations of other entities, so every
 // entity's points are final by now.
@@ -1542,11 +1610,11 @@ func applyParts(ctx *ApiDefContext) {
 			if gsop == nil {
 				continue
 			}
-			one := resolvedOp{key: key, gsop: gsop, entity: safeStr(gsop["entity"]), action: safeStr(gsop["action"])}
+			one := resolvedOp{key: key, gsop: gsop, entity: safeStr(gsop["entity"])}
 			if one.entity == "" {
 				one.entity = ename
 			}
-			one.op, one.points = modelPoints(ctx.Guide, entities, one.entity, safeStr(gsop["op"]), one.action)
+			one.op, one.action, one.points = modelPoints(ctx.Guide, entities, one.entity, gsop, ename == one.entity)
 			ops = append(ops, one)
 		}
 		for _, one := range ops {
