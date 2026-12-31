@@ -1176,7 +1176,8 @@ and those `origins` lists, and to no other.
 The guide sets or refuses each fact, as
 [Links to a file](./guide.md#links-to-a-file) describes, and a link it
 leaves switched off is not listed. A definition says nothing of the last
-four, so a link has them only where the guide states them.
+four, so a link has them only where the guide states them. `complete` has the
+model's names, which can differ from the guide's.
 
 ```jsonic
 # GET /reports/{report_id}

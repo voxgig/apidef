@@ -19,7 +19,7 @@ import { applySession, pointBinary } from './file'
 
 import { pointLinks } from './link'
 
-import { applyParts, modelFields } from './parts'
+import { applyParts, modelFields, modelPoints } from './parts'
 
 import type {
   KitModel,
@@ -300,16 +300,16 @@ function warnSharedSelectors(ctx: any, ment: ModelEntity, mop: ModelOp) {
 }
 
 
-// The operation a link's guide entry says completes an upload, with its
-// arguments under the model's names.
+// The operation a link's guide entry says completes an upload, and its
+// arguments, under the model's names.
 function resolveCompletions(ctx: any, ment: ModelEntity) {
+  const entities = ctx.apimodel.main[KIT].entity
   each(ment.op, (mop: ModelOp) => {
     each(mop.points, (mpoint: ModelPoint) => {
       for (const link of mpoint.bn?.link ?? []) {
         const { url, complete } = link
         if (null == complete) continue
-        const points = (ment.op[complete.op as OpName]?.points ?? [])
-          .filter((other) => complete.action === other.q.$action)
+        const { op, action, points } = modelPoints(ctx.guide, entities, ment.name, complete, true)
         const warn = (text: string) => ctx.warn?.({
           note: `Link ${url} of ${mpoint.m} ${mpoint.o} on entity=${ment.name} op=${mop.name}` +
             ` is completed by op=${complete.op}` +
@@ -324,8 +324,8 @@ function resolveCompletions(ctx: any, ment: ModelEntity) {
           continue
         }
         const { fields, unknown } = modelFields(points, complete.fields)
-        if (null != complete.fields) {
-          link.complete = { ...complete, fields }
+        link.complete = {
+          ...complete, op, ...(null == action ? {} : { action }), ...(null == complete.fields ? {} : { fields }),
         }
         for (const name of unknown) {
           warn(`has no argument or body field for \`${name}\`. Name another in guide.aontu.`)

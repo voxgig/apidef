@@ -1161,6 +1161,98 @@
             }
           }
         },
+        "/crates/{crate_id}/label_upload_url": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "upload_url": {
+                          "type": "string"
+                        },
+                        "expires_at": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/crates/{crate_id}/label_done": {
+          "parameters": [
+            {
+              "name": "crate_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "note": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "done",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "type": "object",
+                      "properties": {
+                        "crate_id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        },
+                        "state": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "responses": {
+              "204": {
+                "description": "marked"
+              }
+            }
+          }
+        },
         "/crates/{crate_id}/finish": {
           "parameters": [
             {
@@ -1524,6 +1616,160 @@
       },
       "notes": [
         "Link upload_url of POST /recordings/{recording_id}/transcript_upload_url on entity=recording op=create is completed by op=create $action=transcript_done, which has no argument or body field for `ref`. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link that the model has as an update",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_done\", fields: { crate_id: \"crate_id\" } }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done",
+        "fields": {
+          "id": "crate_id"
+        }
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link by the model's own name for it",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"update\", action: \"post_label_done\" }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done"
+      },
+      "notes": []
+    },
+    {
+      "name": "a completion of a link that lacks an argument it is given",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_done\", fields: { label: \"crate_id\" } }\n",
+      "link": {
+        "op": "update",
+        "action": "post_label_done",
+        "fields": {
+          "label": "crate_id"
+        }
+      },
+      "notes": [
+        "Link upload_url of POST /crates/{crate_id}/label_upload_url on entity=crate op=update is completed by op=create $action=label_done, which has no argument or body field for `label`. Name another in guide.aontu."
+      ]
+    },
+    {
+      "name": "a completion of a link that the entity does not have",
+      "def": "joined",
+      "sessions": {
+        "crate": {
+          "dialect": "parts",
+          "part": {
+            "entity": "chunk",
+            "op": "update",
+            "fields": {
+              "crate_id": "crate_id",
+              "id": "{number}"
+            }
+          },
+          "complete": {
+            "op": "update",
+            "action": "finish",
+            "fields": {
+              "id": "crate_id",
+              "crate_id": "crate_id"
+            },
+            "list": "chunks",
+            "item": {
+              "chunk_no": "{number}",
+              "etag": "header:etag"
+            }
+          }
+        }
+      },
+      "guide": "guide: entity: crate: path: \"/crates/{crate_id}/label_upload_url\": op: create: link: \"upload_url\": complete: { op: \"create\", action: \"label_sent\" }\n",
+      "link": {
+        "op": "create",
+        "action": "label_sent"
+      },
+      "notes": [
+        "Link upload_url of POST /crates/{crate_id}/label_upload_url on entity=crate op=update is completed by op=create $action=label_sent, which the entity does not have, so nothing tells the API that the file has arrived. Name another in guide.aontu."
       ]
     },
     {

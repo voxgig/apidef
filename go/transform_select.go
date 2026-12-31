@@ -451,10 +451,11 @@ func warnSharedSelectors(ctx *ApiDefContext, ment map[string]any, mop map[string
 }
 
 // resolveCompletions mirrors ts/src/transform/select.ts: the operation a
-// link's guide entry says completes an upload, with its arguments under the
+// link's guide entry says completes an upload, and its arguments, under the
 // model's names.
 func resolveCompletions(ctx *ApiDefContext, ment map[string]any) {
 	entname, _ := ment["name"].(string)
+	entities := mapAt(getKit(ctx), "entity")
 	ops, _ := ment["op"].(map[string]any)
 	for _, opname := range sortedKeys(ops) {
 		mop, _ := ops[opname].(map[string]any)
@@ -487,18 +488,22 @@ func resolveCompletions(ctx *ApiDefContext, ment map[string]any) {
 						"link":   safeStr(link["url"]),
 					})
 				}
-				completing := pointsAt(map[string]any{entname: ment}, entname, op, action)
+				modelOp, modelAction, completing := modelPoints(ctx.Guide, entities, entname, complete, true)
 				if len(completing) == 0 {
 					warn("the entity does not have, so nothing tells the API that the file has arrived." +
 						" Name another in guide.aontu.")
 					continue
 				}
 				fields, unknown := modelFields(completing, mapAt(complete, "fields"))
-				if complete["fields"] != nil {
-					complete = maps.Clone(complete)
-					complete["fields"] = fields
-					link["complete"] = complete
+				complete = maps.Clone(complete)
+				complete["op"] = modelOp
+				if modelAction != "" {
+					complete["action"] = modelAction
 				}
+				if complete["fields"] != nil {
+					complete["fields"] = fields
+				}
+				link["complete"] = complete
 				for _, name := range unknown {
 					warn("has no argument or body field for `" + name + "`. Name another in guide.aontu.")
 				}

@@ -13,7 +13,10 @@ const partsDialect = "parts"
 
 var partsSessionOps = []string{"part", "complete", "abort", "held"}
 
+// What can stand in braces. A completion is of the whole file, which has no
+// number, range, or offset, while an entry of its list is of one part.
 var partsComputed = []string{"number", "range", "offset", "size", "md5", "sha1", "sha256", "sha512"}
+var partsComputedFor = map[string][]string{"part": partsComputed, "complete": partsComputed[3:]}
 var partsComputedRE = regexp.MustCompile(`\{(?:number|range|offset|size|(?:md5|sha1|sha256|sha512)(?::hex)?)\}`)
 
 var partsWrites = []string{"POST", "PUT", "PATCH"}
@@ -156,23 +159,33 @@ func sessionOp(session map[string]any, key string) map[string]any {
 	return nil
 }
 
+type sessionValue struct {
+	name  string
+	value string
+	known []string
+}
+
 // sessionValues mirrors ts/src/transform/parts.ts: the values one operation is
-// given, each under the words that name it.
-func sessionValues(sop map[string]any) [][2]string {
-	out := [][2]string{}
-	add := func(at string, value any) {
-		if text := safeStr(value); text != "" {
-			out = append(out, [2]string{at, text})
+// given, each under the words that name it, and what can stand in braces there.
+func sessionValues(key string, sop map[string]any) []sessionValue {
+	out := []sessionValue{}
+	for _, one := range []struct {
+		at    string
+		held  any
+		known []string
+	}{{"", sop["fields"], partsComputedFor[key]}, {"item ", sop["item"], partsComputed}} {
+		add := func(at string, value any) {
+			if text := safeStr(value); text != "" {
+				out = append(out, sessionValue{at, text, one.known})
+			}
 		}
-	}
-	for _, one := range [][2]string{{"", "fields"}, {"item ", "item"}} {
-		held, isMap := sop[one[1]].(map[string]any)
+		held, isMap := one.held.(map[string]any)
 		if !isMap {
-			add(strings.TrimSpace(one[0]), sop[one[1]])
+			add(strings.TrimSpace(one.at), one.held)
 			continue
 		}
 		for _, name := range sortedKeys(held) {
-			add(one[0]+"`"+name+"`", held[name])
+			add(one.at+"`"+name+"`", held[name])
 		}
 	}
 	return out
@@ -200,10 +213,23 @@ func partsErrors(guide map[string]any) []string {
 			if safeStr(sop["op"]) == "" {
 				errs = append(errs, where+key+" has no op, so nothing says which operation it is")
 			}
-			for _, one := range sessionValues(sop) {
-				if strings.ContainsAny(partsComputedRE.ReplaceAllString(one[1], ""), "{}") {
-					errs = append(errs, where+key+" gives "+one[0]+" the value `"+one[1]+"`, and what stands in"+
-						" braces is one of "+strings.Join(partsComputed, ", "))
+			for _, one := range sessionValues(key, sop) {
+				rest := partsComputedRE.ReplaceAllStringFunc(one.value, func(found string) string {
+					if name, _, _ := strings.Cut(strings.Trim(found, "{}"), ":"); slices.Contains(one.known, name) {
+						return ""
+					}
+					return found
+				})
+				if strings.ContainsAny(rest, "{}") {
+					at := ""
+					if len(one.known) != len(partsComputed) {
+						at = " in a field of " + key
+					}
+					what := "what stands in braces" + at + " is one of " + strings.Join(one.known, ", ")
+					if len(one.known) == 0 {
+						what = "no field of " + key + " takes a value in braces"
+					}
+					errs = append(errs, where+key+" gives "+one.name+" the value `"+one.value+"`, and "+what)
 				}
 			}
 			if itemOf(sop["item"]) != nil && safeStr(sop["list"]) == "" {
@@ -730,6 +756,13 @@ func outsideArg(def map[string]any, arg partsArg, route partsRoute, places parts
 	return arg.bytes || place == "shared" || (place == "key" && own && ownKeyPath(arg, places) == "")
 }
 
+// ownSize mirrors ts/src/transform/parts.ts: a size that a part has to be given
+// is its own, and not the file's that the record or the caller has. One that it
+// can go without may mean the file's.
+func ownSize(key string, arg partsArg) bool {
+	return key == "part" && arg.required && flatName(arg.name) == "size"
+}
+
 // callersArg mirrors callers in ts/src/transform/parts.ts: one that opening the
 // session requires as well, so its caller has it.
 func callersArg(arg partsArg, route partsRoute, places partsAround) bool {
@@ -943,6 +976,9 @@ func fillArgs(def map[string]any, key string, route partsRoute, places partsArou
 		value := ""
 		if key == "part" && place == "" {
 			value = map[string]string{"contentrange": "{range}", "contentmd5": "{md5}", "contentlength": "{size}"}[name]
+			if ownSize(key, arg) {
+				value = "{size}"
+			}
 			if part != nil && slices.ContainsFunc(part.numbers, func(one partsArg) bool {
 				return one.at == arg.at && one.name == arg.name
 			}) {
@@ -1484,17 +1520,6 @@ func modelFields(points []map[string]any, fields map[string]any) (map[string]any
 	return given, unknown
 }
 
-func pointsAt(entities map[string]any, ename string, op string, action string) []map[string]any {
-	points, _ := mapAt(entities, ename, "op", op)["points"].([]any)
-	out := []map[string]any{}
-	for _, pt := range points {
-		if mpoint := mapAt(pt); safeStr(mapAt(mpoint, "q")["$action"]) == action {
-			out = append(out, mpoint)
-		}
-	}
-	return out
-}
-
 func pointRoute(guide map[string]any, ename string, mpoint map[string]any) partsRoute {
 	path, method := safeStr(mpoint["o"]), strings.ToUpper(safeStr(mpoint["m"]))
 	gpath := mapAt(guide, "entity", ename, "path", path)
@@ -1730,8 +1755,9 @@ func warnUnmet(ctx *ApiDefContext, ename string, ops []resolvedOp, session map[s
 			for _, arg := range routeArgs(ctx.Def, routes[one.key][i]) {
 				route := routes[one.key][i]
 				if arg.required && slices.Contains(known, arg.as) && mapAt(given, "fields")[arg.as] == nil &&
-					arg.as != given["list"] && !callersArg(arg, route, places) && !outsideArg(ctx.Def, arg, route, places,
-					ename == one.entity, one.key == "part" && wayOf(ctx.Def, route) != partLink) {
+					arg.as != given["list"] && (ownSize(one.key, arg) || !callersArg(arg, route, places)) &&
+					!outsideArg(ctx.Def, arg, route, places, ename == one.entity,
+						one.key == "part" && wayOf(ctx.Def, route) != partLink) {
 					names = append(names, tick(arg.as))
 				}
 			}

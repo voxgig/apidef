@@ -1574,9 +1574,10 @@ request:
 Text around the braces is sent as it is, so `sha={sha1}` is a `Digest` header,
 and `{number}`, `{offset}`, or `{size}` alone is sent as a number. On
 `complete`, `{size}` and the hashes are those of the whole file, and the other
-three have no value. What the caller gave to find the session goes to each
-operation that has an argument of the same name, so `fields` need not repeat
-it. A name that a path and a body share gives its value to both.
+three have no value. On `abort` and `held`, none of them has one. What the
+caller gave to find the session goes to each operation that has an argument of
+the same name, so `fields` need not repeat it. A name that a path and a body
+share gives its value to both.
 
 `list` is the body field of `complete` that lists the parts, and `item` is
 what one entry of the list holds: a value, or a map with a value for each key.
@@ -1622,12 +1623,13 @@ whose entries hold neither an `ETag` nor a part's number.
 The heuristic writes each value it can prove: the session's id, the part's
 number, the range, a `Content-MD5`, a `Digest` whose example shows the
 algorithm, and what the session's record holds under the argument's own name.
-An argument that opening the session requires as well is the caller's to give,
-and needs no value here. Any other required argument of `part` or `complete`
-that is left without one switches the session off as `parts-fill`, and a
-required key of the list's entries as `parts-item`. One of `abort` or `held`
-switches off that operation alone. The comment names each one, and an entry in
-`guide.aontu` gives it a value:
+A `size` that a part requires is `{size}`, the part's own and not the file's,
+and one that it can go without gets no value. Any other argument that opening
+the session requires as well is the caller's to give, and needs no value here.
+A required argument of `part` or `complete` that is left without one switches
+the session off as `parts-fill`, and a required key of the list's entries as
+`parts-item`. One of `abort` or `held` switches off that operation alone. The
+comment names each one, and an entry in `guide.aontu` gives it a value:
 
 ```jsonic
 # The API wants a hash of each part, and does not show which.
@@ -1647,9 +1649,10 @@ guide: entity: import: session: {
 
 The build fails, naming the session, where an active one has no `part`, an
 operation has no `op`, `first` is not a whole number, a value in braces is none
-of these, or an `item` has no `list`. It warns where the entity has no such
-operation or action, the operation has no such argument, or a required argument
-has no value. The model's
+of these, `complete` has `{number}`, `{range}`, or `{offset}` in its `fields`,
+`abort` or `held` has any of them there, or an `item` has no `list`. It warns
+where the entity has no such operation or action, the operation has no such
+argument, or a required argument has no value. The model's
 [`ModelSession`](./model.md#modelsession) is what an entity carries, and
 [`test/parts.tsv`](../../test/parts.tsv) pins each case in both builds.
 

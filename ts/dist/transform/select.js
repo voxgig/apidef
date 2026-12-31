@@ -222,17 +222,17 @@ function warnSharedSelectors(ctx, ment, mop) {
         });
     }
 }
-// The operation a link's guide entry says completes an upload, with its
-// arguments under the model's names.
+// The operation a link's guide entry says completes an upload, and its
+// arguments, under the model's names.
 function resolveCompletions(ctx, ment) {
+    const entities = ctx.apimodel.main[types_1.KIT].entity;
     (0, jostraca_1.each)(ment.op, (mop) => {
         (0, jostraca_1.each)(mop.points, (mpoint) => {
             for (const link of mpoint.bn?.link ?? []) {
                 const { url, complete } = link;
                 if (null == complete)
                     continue;
-                const points = (ment.op[complete.op]?.points ?? [])
-                    .filter((other) => complete.action === other.q.$action);
+                const { op, action, points } = (0, parts_1.modelPoints)(ctx.guide, entities, ment.name, complete, true);
                 const warn = (text) => ctx.warn?.({
                     note: `Link ${url} of ${mpoint.m} ${mpoint.o} on entity=${ment.name} op=${mop.name}` +
                         ` is completed by op=${complete.op}` +
@@ -247,9 +247,9 @@ function resolveCompletions(ctx, ment) {
                     continue;
                 }
                 const { fields, unknown } = (0, parts_1.modelFields)(points, complete.fields);
-                if (null != complete.fields) {
-                    link.complete = { ...complete, fields };
-                }
+                link.complete = {
+                    ...complete, op, ...(null == action ? {} : { action }), ...(null == complete.fields ? {} : { fields }),
+                };
                 for (const name of unknown) {
                     warn(`has no argument or body field for \`${name}\`. Name another in guide.aontu.`);
                 }

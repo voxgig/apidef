@@ -4,6 +4,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.applyParts = applyParts;
 exports.markParts = markParts;
 exports.modelFields = modelFields;
+exports.modelPoints = modelPoints;
 exports.partsErrors = partsErrors;
 exports.withoutParts = withoutParts;
 const jostraca_1 = require("jostraca");
@@ -19,7 +20,10 @@ const top_1 = require("./top");
 const types_1 = require("../types");
 const DIALECT = 'parts';
 const SESSION_OPS = ['part', 'complete', 'abort', 'held'];
+// What can stand in braces. A completion is of the whole file, which has no
+// number, range, or offset, while an entry of its list is of one part.
 const COMPUTED = ['number', 'range', 'offset', 'size', 'md5', 'sha1', 'sha256', 'sha512'];
+const COMPUTED_FOR = { part: COMPUTED, complete: COMPUTED.slice(3), abort: [], held: [] };
 const COMPUTED_RE = /\{(?:number|range|offset|size|(?:md5|sha1|sha256|sha512)(?::hex)?)\}/g;
 const WRITES = ['POST', 'PUT', 'PATCH'];
 // How the bytes get to an operation: as its body, in a form, or by a link it answers.
@@ -78,12 +82,13 @@ function sessionOp(session, key) {
     const sop = session[key];
     return null != sop && 'object' === typeof sop && (0, utility_1.guideActive)(sop) ? sop : undefined;
 }
-// The values one operation is given, each under the words that name it.
-function sessionValues(sop) {
-    const listed = [['', sop.fields], ['item ', sop.item]];
-    return listed.flatMap(([at, held]) => null != held && 'object' === typeof held ?
-        (0, utility_1.sortedKeys)(held).map((name) => [at + '`' + name + '`', held[name]]) : [[at.trim(), held]])
-        .filter((one) => null != textOf(one[1]));
+// The values one operation is given, each under the words that name it, and
+// what can stand in braces there.
+function sessionValues(key, sop) {
+    const listed = [['', sop.fields, COMPUTED_FOR[key]], ['item ', sop.item, COMPUTED]];
+    return listed.flatMap(([at, held, known]) => null != held && 'object' === typeof held ?
+        (0, utility_1.sortedKeys)(held).map((name) => ({ name: at + '`' + name + '`', value: held[name], known })) :
+        [{ name: at.trim(), value: held, known }]).filter(({ value }) => null != textOf(value));
 }
 // What is wrong with each session in parts that is on, as the guide leaves it.
 function partsErrors(guide) {
@@ -105,10 +110,12 @@ function partsErrors(guide) {
             if (null == textOf(sop.op)) {
                 errs.push(where + key + ' has no op, so nothing says which operation it is');
             }
-            for (const [name, value] of sessionValues(sop)) {
-                if (/[{}]/.test(value.replace(COMPUTED_RE, ''))) {
-                    errs.push(where + `${key} gives ${name} the value \`${value}\`, and what stands in braces` +
-                        ` is one of ${COMPUTED.join(', ')}`);
+            for (const { name, value, known } of sessionValues(key, sop)) {
+                const rest = value.replace(COMPUTED_RE, (found) => known.includes(found.slice(1, -1).split(':')[0]) ? '' : found);
+                if (/[{}]/.test(rest)) {
+                    errs.push(where + `${key} gives ${name} the value \`${value}\`, and ` + (0 === known.length ?
+                        `no field of ${key} takes a value in braces` : 'what stands in braces' +
+                        (COMPUTED === known ? '' : ` in a field of ${key}`) + ` is one of ${known.join(', ')}`));
                 }
             }
             if (null != itemOf(sop.item) && null == textOf(sop.list)) {
@@ -351,6 +358,11 @@ function outside(def, arg, route, places, own, sends) {
     const place = placeOf(arg, route, places);
     return arg.bytes || 'shared' === place || ('key' === place && own && null == ownKeyPath(arg, places));
 }
+// A size that a part has to be given is its own, and not the file's that the
+// record or the caller has. One that it can go without may mean the file's.
+function ownSize(key, arg) {
+    return 'part' === key && arg.required && 'size' === (0, link_1.flat)(arg.name);
+}
 // One that opening the session requires as well, so its caller has it.
 function callers(arg, route, places) {
     return 'key' !== placeOf(arg, route, places) && places.opens.has((0, link_1.flat)(arg.name));
@@ -462,7 +474,7 @@ function fill(def, key, route, places, own, part, list) {
         }
         const taking = 'part' !== key || null != place ? undefined :
             part?.numbers.some((one) => one.at === arg.at && one.name === arg.name) ? '{number}' :
-                PART_VALUES.get((0, link_1.flat)(arg.name));
+                ownSize(key, arg) ? '{size}' : PART_VALUES.get((0, link_1.flat)(arg.name));
         const value = taking ?? (['part', 'complete'].includes(key) ? digestOf(arg) : undefined) ??
             (!arg.required ? undefined : 'key' !== place ? recordPath(places, arg.name) :
                 own ? ownKeyPath(arg, places) : recordPath(places, arg.name, 'id') ?? 'id');
@@ -811,7 +823,8 @@ function warnUnmet(ctx, ename, ops, session) {
             const known = [...pointArgs(mpoint).map((marg) => marg.n), ...pointFields(mpoint)];
             return {
                 mpoint, names: routeArgs(def, routes[i][j]).filter((arg) => arg.required && known.includes(arg.as) &&
-                    !given.includes(arg.as) && !callers(arg, routes[i][j], places) && !outside(def, arg, routes[i][j], places, ename === entity, 'part' === key && LINK !== wayOf(def, routes[i][j]))).map((arg) => arg.as),
+                    !given.includes(arg.as) && (ownSize(key, arg) || !callers(arg, routes[i][j], places)) &&
+                    !outside(def, arg, routes[i][j], places, ename === entity, 'part' === key && LINK !== wayOf(def, routes[i][j]))).map((arg) => arg.as),
             };
         }).sort((a, b) => a.names.length - b.names.length)[0];
         if (null != lacking && 0 < lacking.names.length) {
