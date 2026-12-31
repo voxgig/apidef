@@ -372,12 +372,14 @@ function handsOut(route: Route): boolean {
 
 
 // How an operation takes bytes, if it does. A request that says which of a
-// file's bytes it holds need not declare a body.
+// file's bytes it holds need not declare a body. A read takes them by a link alone.
 function wayOf(def: any, route: Route): number {
-  const body = requestBody(def, route.method, route.path, textOf(route.gop?.body?.media))
+  const writes = WRITES.includes(route.method)
+  const body = !writes ? undefined : requestBody(def, route.method, route.path, textOf(route.gop?.body?.media))
   const form = (body?.fields ?? []).some((field) => true === field.binary)
   return [
-    true === body?.binary || (!form && headerNamed(namedArgs(def, route), 'contentrange')), form, handsOut(route),
+    true === body?.binary || (writes && !form && headerNamed(namedArgs(def, route), 'contentrange')),
+    form, handsOut(route),
   ].indexOf(true)
 }
 
@@ -598,7 +600,7 @@ function examplesOf(node: any): any[] {
   const examples = node?.examples
   const listed = Array.isArray(examples) ? examples :
     null != examples && 'object' === typeof examples ? sortedKeys(examples).map((key) => examples[key]) : []
-  return [node?.example, ...listed.map((one) => one?.value ?? one), node?.default, node?.['x-example']]
+  return [node?.example, ...listed.map((one) => one?.value ?? one), node?.default]
 }
 
 
@@ -791,7 +793,9 @@ function markParts(guide: any, def: any) {
   const routes = names.flatMap((ename) => routesOf(entities[ename], ename))
     .sort((a, b) => byCodePoint(a.path, b.path))
   const writes = routes.filter((route) => WRITES.includes(route.method))
-  const parts = writes.map((route) => partOp(def, route)).filter((one) => null != one)
+  // Of two that hand out the same link, the write goes first.
+  const parts = [...writes, ...routes.filter((route) => !WRITES.includes(route.method))]
+    .map((route) => partOp(def, route)).filter((one) => null != one)
   const completions = writes.map((route) => {
     const path = segmentsOf(route.path)
     const ending = path.slice(above(route)[0]?.length ?? path.length)
@@ -862,6 +866,11 @@ function pointArgs(mpoint: ModelPoint): any[] {
 
 function pointFields(mpoint: ModelPoint): string[] {
   return [...(Array.isArray(mpoint.bf) ? mpoint.bf : []), ...(mpoint.rb?.fields ?? []).map((field) => field.name)]
+}
+
+
+function pointNames(mpoint: ModelPoint): string[] {
+  return [...pointArgs(mpoint).map((marg) => marg.n), ...pointFields(mpoint)]
 }
 
 
@@ -1042,7 +1051,7 @@ function warnUnmet(ctx: any, ename: string, ops: Resolved[], session: any) {
   ops.forEach(({ key, entity, op, points }, i) => {
     const given = [...Object.keys(session[key].fields ?? {}), session[key].list]
     const lacking = points.map((mpoint, j) => {
-      const known = [...pointArgs(mpoint).map((marg) => marg.n), ...pointFields(mpoint)]
+      const known = pointNames(mpoint)
       return {
         mpoint, names: routeArgs(def, routes[i][j]).filter((arg) => arg.required && known.includes(arg.as) &&
           !given.includes(arg.as) && (ownSize(key, arg) || !callers(arg, routes[i][j], places)) &&
@@ -1075,7 +1084,12 @@ function withoutParts(entities: Record<string, ModelEntity>, ment: ModelEntity):
     const moving = named.filter((mpoint) => true === mpoint.rb?.binary ||
       (mpoint.rb?.fields ?? []).some((field) => true === field.binary) ||
       (mpoint.bn?.link ?? []).some((link) => 'write' === link.dir))
-    const kept = points.filter((mpoint) => !(0 < moving.length ? moving : named).includes(mpoint))
+    // The whole file can go by the same operation, which then lacks what a part is given.
+    const lacking = (mpoint: ModelPoint) =>
+      Object.keys(part.fields ?? {}).filter((name) => !pointNames(mpoint).includes(name)).length
+    const taken = 0 < moving.length ? moving : named
+    const least = Math.min(...taken.map(lacking))
+    const kept = points.filter((mpoint) => !taken.includes(mpoint) || least < lacking(mpoint))
     op[part.op] = 0 === kept.length ? undefined : { ...op[part.op], points: kept }
   }
   return 0 === taking.length ? ment : { ...ment, op }

@@ -87,7 +87,8 @@ describe('file-parts', () => {
       }
       if (null != one.files) {
         const flows = Object.values<any>(kit.flow).filter((flow) => 'file' === flow.kind)
-        assert.deepStrictEqual(flows.flatMap((flow) => flow.step).map((step) => [step.o, step.f ?? null]), one.files)
+        assert.deepStrictEqual(flows.flatMap((flow) => flow.step)
+          .map((step) => [step.o, step.m ?? null, step.f ?? null]), one.files)
       }
     })
   }

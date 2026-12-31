@@ -538,16 +538,19 @@ func handsOut(route partsRoute) bool {
 
 // wayOf mirrors ts/src/transform/parts.ts: how an operation takes bytes, if it
 // does. A request that says which of a file's bytes it holds need not declare a
-// body.
+// body. A read takes them by a link alone.
 func wayOf(def map[string]any, route partsRoute) int {
-	body := requestBody(def, route.method, route.path, route.media())
-	form := hasBinaryField(body)
-	switch {
-	case body["binary"] == true || (!form && headerNamed(namedArgs(def, route), "contentrange")):
-		return partRaw
-	case form:
-		return partForm
-	case handsOut(route):
+	if slices.Contains(partsWrites, route.method) {
+		body := requestBody(def, route.method, route.path, route.media())
+		form := hasBinaryField(body)
+		if body["binary"] == true || (!form && headerNamed(namedArgs(def, route), "contentrange")) {
+			return partRaw
+		}
+		if form {
+			return partForm
+		}
+	}
+	if handsOut(route) {
 		return partLink
 	}
 	return partNoBytes
@@ -938,7 +941,7 @@ func examplesOf(node map[string]any) []any {
 	for _, one := range listed {
 		add(one)
 	}
-	return append(out, node["default"], node["x-example"])
+	return append(out, node["default"])
 }
 
 // digestOf mirrors ts/src/transform/parts.ts: a digest header, with the hash in
@@ -1296,6 +1299,15 @@ func markParts(guide map[string]any, def map[string]any) {
 			completions = append(completions, completion)
 		}
 	}
+	// Of two that hand out the same link, the write goes first.
+	for _, route := range routes {
+		if slices.Contains(partsWrites, route.method) {
+			continue
+		}
+		if part := partOp(def, route); part != nil {
+			parts = append(parts, part)
+		}
+	}
 
 	// Each operation of a pair, with the length of the item path that the pair is at.
 	pairedParts, paired := map[*partTaker]int{}, map[*partsCompletion]bool{}
@@ -1428,6 +1440,14 @@ func pointBodyFields(mpoint map[string]any) []string {
 	fields, _ := mapAt(mpoint, "rb")["fields"].([]any)
 	for _, field := range fields {
 		out = append(out, safeStr(mapAt(field)["name"]))
+	}
+	return out
+}
+
+func pointNames(mpoint map[string]any) []string {
+	out := pointBodyFields(mpoint)
+	for _, marg := range pointArgs(mpoint) {
+		out = append(out, safeStr(marg["n"]))
 	}
 	return out
 }
@@ -1747,11 +1767,7 @@ func warnUnmet(ctx *ApiDefContext, ename string, ops []resolvedOp, session map[s
 		given := mapAt(session, one.key)
 		lacking, at := []string{}, -1
 		for i, mpoint := range one.points {
-			known := pointBodyFields(mpoint)
-			for _, marg := range pointArgs(mpoint) {
-				known = append(known, safeStr(marg["n"]))
-			}
-			names := []string{}
+			known, names := pointNames(mpoint), []string{}
 			for _, arg := range routeArgs(ctx.Def, routes[one.key][i]) {
 				route := routes[one.key][i]
 				if arg.required && slices.Contains(known, arg.as) && mapAt(given, "fields")[arg.as] == nil &&
@@ -1799,11 +1815,27 @@ func withoutParts(entities map[string]any, ment map[string]any) map[string]any {
 			return named(pt) && (mapAt(pt, "rb")["binary"] == true || hasBinaryField(mapAt(pt, "rb")) ||
 				slices.ContainsFunc(links, func(link any) bool { return mapAt(link)["dir"] == "write" }))
 		}
-		taking := named
+		taken := named
 		if slices.ContainsFunc(points, moving) {
-			taking = moving
+			taken = moving
 		}
-		kept := slices.DeleteFunc(slices.Clone(points), taking)
+		// The whole file can go by the same operation, which then lacks what a part is given.
+		lacking := func(pt any) int {
+			names, count := pointNames(mapAt(pt)), 0
+			for name := range mapAt(part, "fields") {
+				if !slices.Contains(names, name) {
+					count++
+				}
+			}
+			return count
+		}
+		least := -1
+		for _, pt := range points {
+			if count := lacking(pt); taken(pt) && (least < 0 || count < least) {
+				least = count
+			}
+		}
+		kept := slices.DeleteFunc(slices.Clone(points), func(pt any) bool { return taken(pt) && lacking(pt) == least })
 		if len(kept) == 0 {
 			delete(ops, opname)
 			continue

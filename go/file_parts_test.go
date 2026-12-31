@@ -117,7 +117,7 @@ func fileFlowSteps(flows map[string]any) []any {
 		}
 		steps, _ := flow["step"].([]any)
 		for _, step := range steps {
-			out = append(out, []any{mapAt(step)["o"], mapAt(step)["f"]})
+			out = append(out, []any{mapAt(step)["o"], mapAt(step)["m"], mapAt(step)["f"]})
 		}
 	}
 	return out

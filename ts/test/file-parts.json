@@ -1385,6 +1385,323 @@
           }
         }
       }
+    },
+    "whole": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Studio",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://studio.example.com"
+        }
+      ],
+      "paths": {
+        "/takes": {
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}/parts/{part_number}": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            },
+            {
+              "name": "part_number",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "integer"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/takes/{take_id}/complete": {
+          "parameters": [
+            {
+              "name": "take_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "post": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Take"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Take": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "joint": {
+      "openapi": "3.0.3",
+      "info": {
+        "title": "Darkroom",
+        "version": "1.0.0"
+      },
+      "servers": [
+        {
+          "url": "https://darkroom.example.com"
+        }
+      ],
+      "paths": {
+        "/rolls": {
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "title": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "responses": {
+              "201": {
+                "description": "opened",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/rolls/{roll_id}": {
+          "parameters": [
+            {
+              "name": "roll_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "get": {
+            "responses": {
+              "200": {
+                "description": "ok",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "post": {
+            "requestBody": {
+              "content": {
+                "application/octet-stream": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "200": {
+                "description": "taken",
+                "content": {
+                  "application/json": {
+                    "schema": {
+                      "$ref": "#/components/schemas/Roll"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "/rolls/{roll_id}/cover": {
+          "parameters": [
+            {
+              "name": "roll_id",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string"
+              }
+            }
+          ],
+          "put": {
+            "requestBody": {
+              "content": {
+                "image/png": {
+                  "schema": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            },
+            "responses": {
+              "204": {
+                "description": "taken"
+              }
+            }
+          }
+        }
+      },
+      "components": {
+        "schemas": {
+          "Roll": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "cases": [
@@ -1397,10 +1714,14 @@
       "files": [
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "recording01"
+          },
           [
             {
               "via": "slot",
@@ -1414,6 +1735,9 @@
         ],
         [
           "update",
+          {
+            "id": "recording01"
+          },
           [
             {
               "via": "slot",
@@ -1427,6 +1751,9 @@
         ],
         [
           "load",
+          {
+            "id": "recording01"
+          },
           [
             {
               "via": "slot",
@@ -1440,6 +1767,9 @@
         ],
         [
           "remove",
+          {
+            "id": "recording01"
+          },
           null
         ]
       ]
@@ -1470,10 +1800,14 @@
       "files": [
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "recording01"
+          },
           [
             {
               "via": "slot",
@@ -1487,6 +1821,9 @@
         ],
         [
           "load",
+          {
+            "id": "recording01"
+          },
           [
             {
               "via": "slot",
@@ -1500,6 +1837,9 @@
         ],
         [
           "remove",
+          {
+            "id": "recording01"
+          },
           null
         ]
       ]
@@ -1842,10 +2182,14 @@
       "files": [
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "reel01"
+          },
           [
             {
               "via": "slot",
@@ -1859,14 +2203,21 @@
         ],
         [
           "remove",
+          {
+            "id": "reel01"
+          },
           null
         ],
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "scan01"
+          },
           [
             {
               "via": "body",
@@ -2018,6 +2369,10 @@
       "files": [
         [
           "update",
+          {
+            "id": "part01",
+            "reel_id": "reel01"
+          },
           [
             {
               "via": "body",
@@ -2031,10 +2386,14 @@
         ],
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "reel01"
+          },
           [
             {
               "via": "slot",
@@ -2048,14 +2407,21 @@
         ],
         [
           "remove",
+          {
+            "id": "reel01"
+          },
           null
         ],
         [
           "create",
+          null,
           null
         ],
         [
           "update",
+          {
+            "id": "scan01"
+          },
           [
             {
               "via": "body",
@@ -2257,6 +2623,137 @@
         }
       },
       "notes": []
+    },
+    {
+      "name": "a file that goes whole or in parts by one operation",
+      "def": "whole",
+      "guide": "",
+      "sessions": {
+        "take": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "part_number": "{number}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete"
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "take01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a part that is given a value nothing takes",
+      "def": "whole",
+      "guide": "guide: entity: take: session: part: fields: \"X-Note\": \"title\"\n",
+      "sessions": {
+        "take": {
+          "dialect": "parts",
+          "part": {
+            "op": "update",
+            "fields": {
+              "X-Note": "title",
+              "part_number": "{number}"
+            }
+          },
+          "complete": {
+            "op": "create",
+            "action": "complete"
+          }
+        }
+      },
+      "notes": [
+        "Session in parts on entity=take: part gives `X-Note` a value, which PUT /takes/{take_id}/parts/{part_number} or PUT /takes/{take_id} has no argument or body field for."
+      ],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "take01"
+          },
+          [
+            {
+              "via": "body",
+              "action": "",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "a part that shares an operation with the record's create",
+      "def": "joint",
+      "guide": "guide: entity: roll: session: {\n  dialect: \"parts\"\n  part: { op: \"create\", fields: title: \"title\" }\n  complete: active: false\n}\n",
+      "sessions": {
+        "roll": {
+          "dialect": "parts",
+          "part": {
+            "op": "create",
+            "fields": {
+              "title": "title"
+            }
+          }
+        }
+      },
+      "notes": [],
+      "files": [
+        [
+          "create",
+          null,
+          null
+        ],
+        [
+          "update",
+          {
+            "id": "roll01"
+          },
+          [
+            {
+              "via": "slot",
+              "action": "cover",
+              "dir": "put",
+              "content": "bytes",
+              "size": 512,
+              "seed": 1
+            }
+          ]
+        ]
+      ]
     }
   ],
   "refused": [

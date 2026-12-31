@@ -102,7 +102,8 @@ function completions(entities) {
             }
             if (null != one.files) {
                 const flows = Object.values(kit.flow).filter((flow) => 'file' === flow.kind);
-                node_assert_1.default.deepStrictEqual(flows.flatMap((flow) => flow.step).map((step) => [step.o, step.f ?? null]), one.files);
+                node_assert_1.default.deepStrictEqual(flows.flatMap((flow) => flow.step)
+                    .map((step) => [step.o, step.m ?? null, step.f ?? null]), one.files);
             }
         });
     }
